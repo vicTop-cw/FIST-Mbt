@@ -1850,24 +1850,21 @@ pub fn SqliteStore::assistant_set_status(
 }
 
 ///|
-/// 行 -> AssistantReg（列序与上面 SELECT 一致；解析失败返回 None，不让单行坏数据打死调用方）。
+/// 行 -> AssistantReg（列序与上面 SELECT 一致）。取值函数全为全函数，坏行只会读出空串，
+/// 不会打死调用方；None 由调用方的 prepare/step 守卫产生。
 fn SqliteStore::assistant_from_row(
   self : SqliteStore,
   stmt : @sqlite.Statement,
 ) -> AssistantReg? {
   let _ = self
-  match
-    (try? AssistantReg::{
-      agent: str_from_bytes(stmt.column_text(0)),
-      mode: str_from_bytes(stmt.column_text(1)),
-      is_primary: stmt.column_int(2) == 1,
-      registered_at: str_from_bytes(stmt.column_text(3)),
-      heartbeat_at: str_from_bytes(stmt.column_text(4)),
-      status: str_from_bytes(stmt.column_text(5)),
-    }) {
-    Ok(r) => Some(r)
-    Err(_) => None
-  }
+  Some(AssistantReg::{
+    agent: str_from_bytes(stmt.column_text(0)),
+    mode: str_from_bytes(stmt.column_text(1)),
+    is_primary: stmt.column_int(2) == 1,
+    registered_at: str_from_bytes(stmt.column_text(3)),
+    heartbeat_at: str_from_bytes(stmt.column_text(4)),
+    status: str_from_bytes(stmt.column_text(5)),
+  })
 }
 
 // —— executions 表（执行元数据，供成本统计使用）——
@@ -2212,7 +2209,7 @@ pub fn SqliteStore::write_heartbeat_interval(
 pub fn SqliteStore::list_heartbeat_intervals(
   self : SqliteStore,
   task_id : String,
-  limit? : Int = 100,
+  limit~ : Int = 100,
 ) -> Array[Int] {
   let out : Array[Int] = []
   match self.db {
@@ -2252,10 +2249,10 @@ pub fn SqliteStore::list_heartbeat_intervals(
 /// 幂等覆盖——重登记会把 status 重置为 pending（重试安全），created_at 刷新。
 pub fn SqliteStore::write_saga_action(
   self : SqliteStore,
-  ns? : String = "default",
+  ns~ : String = "default",
   root_task_id~ : String,
   step~ : String,
-  task_id? : String = "",
+  task_id~ : String = "",
   compensation~ : String,
   created_at~ : String,
 ) -> Result[Unit, String] {
@@ -2357,7 +2354,7 @@ pub fn SqliteStore::list_saga_actions(
 /// 把指定 Saga 补偿步骤标记为 done（已补偿/已消费），幂等。
 pub fn SqliteStore::mark_saga_actions_done(
   self : SqliteStore,
-  ns? : String = "default",
+  ns~ : String = "default",
   root_task_id~ : String,
   ids~ : Array[Int],
 ) -> Result[Unit, String] {
@@ -2568,7 +2565,7 @@ pub fn SqliteStore::write_call_log(
 /// 读取最近 N 条调用日志（按自增 id DESC，新的在前；seq 仅作同进程单调定位）。
 pub fn SqliteStore::recent_call_logs(
   self : SqliteStore,
-  limit? : Int = 50,
+  limit~ : Int = 50,
 ) -> Array[Json] {
   let out : Array[Json] = []
   match self.db {

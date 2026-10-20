@@ -92,8 +92,8 @@ test "parse_hat_args：空串回退默认三帽；非法串整批 Err；WHITE �
   assert_eq(wb_hat_ok(parse_hat_args("")).length(), 3)
   let mixed = wb_hat_ok(parse_hat_args("white、black，yellow"))
   assert_eq(mixed.length(), 3)
-  assert_eq(parse_hat_args("white,WHITE").is_err(), true)
-  assert_eq(parse_hat_args("white,unknown").is_err(), true)
+  assert_true(parse_hat_args("white,WHITE") is Err(_))
+  assert_true(parse_hat_args("white,unknown") is Err(_))
 }
 
 ///|
@@ -138,17 +138,16 @@ test "hat_verdict_json / debate_summary_json：键与数值完整" {
 
 ///|
 test "valid_verdict：evidence 为空拒绝、verdict 非法拒绝" {
-  assert_eq(
-    @ops.valid_verdict(@ops.hat_verdict("white", "pass", "")).is_err(),
-    true,
+  assert_true(
+    @ops.valid_verdict(@ops.hat_verdict("white", "pass", "")) is Err(_),
   )
-  assert_eq(
-    @ops.valid_verdict(@ops.hat_verdict("white", "maybe", "有证据")).is_err(),
-    true,
+  assert_true(
+    @ops.valid_verdict(@ops.hat_verdict("white", "maybe", "有证据"))
+    is Err(_),
   )
-  assert_eq(
-    @ops.valid_verdict(@ops.hat_verdict("black", "reject", "有反例")).is_ok(),
-    true,
+  assert_true(
+    @ops.valid_verdict(@ops.hat_verdict("black", "reject", "有反例"))
+    is Ok(_),
   )
 }
 
@@ -228,5 +227,5 @@ test "会话流：convene 登记 → register 收敛 → verdict 输出 summary"
 
 ///|
 test "debate_get_session：不存在的 session 返回明确错误" {
-  assert_eq(debate_get_session("debate-not-there").is_err(), true)
+  assert_true(debate_get_session("debate-not-there") is Err(_))
 }
