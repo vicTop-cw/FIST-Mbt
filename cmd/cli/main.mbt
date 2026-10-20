@@ -294,6 +294,69 @@ fn run_demo() -> Unit {
 }
 
 ///|
+/// doctor 检查 4 的闭环本体：publish → claim → plan → 叶子生命周期 → 归档。
+/// 每步的 Err 带步名上抛，不再被吞成 Bool——本检查长期恒红正因无人能看到
+/// 是哪一步、哪句拒绝把它拦下的。
+/// 根任务 verify 是必需一步：verify(叶子) 只把父任务自动归并到「待验收」，
+/// 直接 archive 必被「仅已完成任务可归档」拒绝。
+fn doctor_closed_loop() -> Result[Unit, String] {
+  let now = "2026-09-27T10:00:00Z"
+  let e = @engine.FistEngine::new()
+  let root_id = match
+    e.publish(
+      project_dir="./",
+      description="doctor 闭环最小版",
+      created_by="human_steward",
+      now~,
+      ns="doctor-check",
+    ) {
+    Ok(id) => id
+    Err(m) => return Err("publish: \{m}")
+  }
+  match e.claim(task_id=root_id, assignee="leader", now~) {
+    Ok(_) => ()
+    Err(m) => return Err("claim(root): \{m}")
+  }
+  match e.plan(task_id=root_id, split_n=1, by="agent", now~) {
+    Ok(_) => ()
+    Err(m) => return Err("plan(root): \{m}")
+  }
+  let kids = e.children_of(root_id)
+  if kids.is_empty() {
+    return Err("plan(root): 无子任务")
+  }
+  let kid_id = kids[0].get_id()
+  let _ = e.claim(task_id=kid_id, assignee="w", now~)
+  // 审计门禁(R10)会拒绝 "done"/"完成"/"ok" 等占位符交付物，
+  // 闭环探针须用真实交付物，否则 execute 被拒导致 [4/5] 恒红。
+  match
+    e.execute(
+      task_id=kid_id,
+      deliverable="doctor 闭环探针：七态机最小闭环通过",
+      now~,
+    ) {
+    Ok(_) => ()
+    Err(m) => return Err("execute(kid): \{m}")
+  }
+  match e.submit(task_id=kid_id, now~) {
+    Ok(_) => ()
+    Err(m) => return Err("submit(kid): \{m}")
+  }
+  match e.verify(task_id=kid_id, verifier="leader", now~) {
+    Ok(_) => ()
+    Err(m) => return Err("verify(kid): \{m}")
+  }
+  match e.verify(task_id=root_id, verifier="leader", now~) {
+    Ok(_) => ()
+    Err(m) => return Err("verify(root): \{m}")
+  }
+  match e.archive(task_id=root_id, by="human_steward", now~) {
+    Ok(_) => Ok(())
+    Err(m) => return Err("archive(root): \{m}")
+  }
+}
+
+///|
 /// doctor：5 项只读健康检查，输出 ✅/❌
 /// 全程不修改任何持久化数据（store 用内存后端）
 fn run_doctor() -> Unit {
@@ -371,70 +434,12 @@ fn run_doctor() -> Unit {
 
   // —— 检查 4：七态机闭环最小版（depth=2，单叶子）——
   ref_total[0] = ref_total[0] + 1
-  let e4 = @engine.FistEngine::new()
-  let now = "2026-09-27T10:00:00Z"
-  let c4 = e4.publish(
-    project_dir="./",
-    description="doctor 闭环最小版",
-    created_by="human_steward",
-    now~,
-    ns="doctor-check",
-  )
-  let e4_ok = match c4 {
-    Err(_) => false
-    Ok(root_id) =>
-      match e4.claim(task_id=root_id, assignee="leader", now~) {
-        Err(_) => false
-        Ok(_) =>
-          match e4.plan(task_id=root_id, split_n=1, by="agent", now~) {
-            Err(_) => false
-            Ok(_) => {
-              let kids = e4.children_of(root_id)
-              if kids.is_empty() {
-                false
-              } else {
-                let kid_id = kids[0].get_id()
-                let _ = e4.claim(task_id=kid_id, assignee="w", now~)
-                // 审计门禁(R10)会拒绝 "done"/"完成"/"ok" 等占位符交付物，
-                // 闭环探针须用真实交付物，否则 execute 被拒导致 [4/5] 恒红。
-                let ex = match
-                  e4.execute(
-                    task_id=kid_id,
-                    deliverable="doctor 闭环探针：七态机最小闭环通过",
-                    now~,
-                  ) {
-                  Err(_) => false
-                  Ok(_) =>
-                    match e4.submit(task_id=kid_id, now~) {
-                      Err(_) => false
-                      Ok(_) =>
-                        match
-                          e4.verify(task_id=kid_id, verifier="leader", now~) {
-                          Err(_) => false
-                          Ok(_) =>
-                            match
-                              e4.archive(
-                                task_id=root_id,
-                                by="human_steward",
-                                now~,
-                              ) {
-                              Err(_) => false
-                              Ok(_) => true
-                            }
-                        }
-                    }
-                }
-                ex
-              }
-            }
-          }
-      }
-  }
-  if e4_ok {
-    ref_ok[0] = ref_ok[0] + 1
-    println("✅ [4/5] 七态机闭环（最小版 depth=2）")
-  } else {
-    println("❌ [4/5] 七态机闭环失败")
+  match doctor_closed_loop() {
+    Ok(_) => {
+      ref_ok[0] = ref_ok[0] + 1
+      println("✅ [4/5] 七态机闭环（最小版 depth=2）")
+    }
+    Err(m) => println("❌ [4/5] 七态机闭环失败：\{m}")
   }
 
   // —— 检查 5：SQLite store（真实尝试，失败自动 skip 不阻塞）——

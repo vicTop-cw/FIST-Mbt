@@ -5442,3 +5442,39 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 - evidence: semantic.py 行 1063-1079 修改：为 VarRef 和 IdRef 添加作用域检查，产生 UNDEFINED_VAR/UNDEFINED_FUNC 诊断
 
 
+
+## BUG-331 [2026-10-20T13:13:00Z] [high] FIXED
+- summary: [cmd/cli doctor] 检查 4「七态机闭环」恒红 —— 序列缺 verify(根)，archive(根) 必被「仅已完成任务可归档」拒绝
+- detail: 实跑复现（本机 2026-10-20，用已构建的命令 `node dist/fist-mbt.js`，v0.3.8）：`doctor` 稳定输出 `❌ [4/5] 七态机闭环失败`，`4/5 checks 通过`。
+  doctor 把每步 Err 吞成 Bool，只印一句「闭环失败」，所以这单长期恒红却无人能定位是哪一步拦下的。用 MCP 面（`serve`）按同一条序列逐步调用并打印真实返回：
+  publish → claim(根) → plan(split_n=1) → claim(叶) → execute(叶) → submit(叶) → verify(叶) 全绿，此后根任务状态是 **待验收**（不是已完成）——
+  `verify(叶)` 的向上归并只做 `execute → submit`（engine.mbt:542-583），把父任务推到「待验收」等人类/领导者验收，**不会**代替父任务自己 complete。
+  紧接着 `archive(根)` ⇒ `仅已完成任务可归档，当前状态: 待验收`（engine.mbt:609-613 的 is_completed 前置门）。
+  同一条序列补一步 `verify(根)` 后：`verify(根)` → 已完成 → `archive(根)` → 已归档，闭环全绿。两半都在同一次实跑里取证。
+  旁证两处：`demo` 子命令第 7 步本来就先 `verify(root_id)` 再 `archive`（main.mbt:264-273），所以 demo 全绿而 doctor 恒红——同一台机器上两种答案，差异只有这一步；
+  `src/engine/engine_doctor_closed_loop_test.mbt:54-57` 这份专门复刻 doctor 的探针也带 verify(根)，且每一步 abort 出步名。
+  修法是补这一步，并把 Err 带步名上抛：新增私有 `fn doctor_closed_loop() -> Result[Unit, String]`（publish/claim/plan/execute/submit/verify(叶)/verify(根)/archive 每步失败即 `return Err("<步名>: <原文>")`），
+  run_doctor 检查 4 改为 match 该函数，红时印 `❌ [4/5] 七态机闭环失败：<步名>: <原文>`。原先 8 层嵌套 match 的 `Err(_) => false` 一并撤掉——吞错面就是这单不可诊断的成因。
+  刻意不改的两处语义：`claim(叶)` 结果照旧丢弃（HEAD 用 `let _ =`，改成硬门会让本检查多一个失败面）；交付物文案沿用 R10 审计门禁要求的真实交付物。
+- note: 判据读数（本机，工具链 0.1.20261016 / moonc v0.10.16）：cmd/cli 在 master 上因 src/store 编译失败而被**整体跳过**（`moon check --target js --json`：26 errors / 641 warnings，main.mbt 诊断 0 条），
+  所以"改了 main.mbt 也没人给我编译"这顶帽子必须自己摘掉——本机把已在飞的 `is_ok`/`try?` 适配（BUG-328，另一条分支的 17 份 src 文件）临时取进工作树重跑：
+  `status=success`、`diagnostic_errors=0`、`diagnostic_warnings=1920`（与 BUG-328 单独跑逐项相同 ⇒ 本单 warning 增量为 0），main.mbt 只剩 3 条且全不在改动行上
+  （code 2 unused `e1` = 检查 1 存量、code 20 deprecated `Show` ×2 = 检查 5 存量）。临时取进的 src 与顺手改写的 `*.mbti`（BUG-330 的 Int→Int32 规范化）已全部还原，提交面只有 cmd/cli/main.mbt 一份文件。
+  未自证面：本机 `moon build`/`moon test` 物理跑不了（BUG-329 缺 `bundle/core.core`），所以「doctor 5/5」这条端到端读数只能由 CI/主机复核。
+- task_id: T0-slave-doctor-check4-root-verify
+
+### FIXED(2026-10-20T13:13:00Z / BUG-331)
+- evidence: cmd/cli/main.mbt 新增私有 `doctor_closed_loop() -> Result[Unit, String]`（补 `verify(根)`，每步 Err 带步名上抛），run_doctor 检查 4 改为 match 它并在 ❌ 行打印原因；
+  锁钉：`src/engine/engine_doctor_closed_loop_test.mbt`（同序列探针，带 verify(根)，abort 步名）+ 本机 MCP 面 A/B 分支实跑（A 直 archive → 「仅已完成任务可归档，当前状态: 待验收」；B 补 verify(根) → 已归档）
+
+## BUG-332 [2026-10-20T13:13:00Z] [medium] OPEN
+- summary: [cmd/cli doctor] 有检查失败仍 `exit 0` —— 安装链路 e2e 用退出码当门，恒 0 使 doctor 的红对自动化完全隐形
+- detail: 本机实跑：`node dist/fist-mbt.js doctor`（BUG-331 在场，读数 4/5）后 `echo $?` ⇒ **0**。
+  `run_doctor` 只在汇总里印 `⚠️ 有 N 项失败`，不 `cli_exit`；文件里唯一的两处 cli_exit 是 Unknown 子命令回 2（main.mbt:55）与 upgrade 失败回 1（:112）。
+  后果面不只是"人看不见"：`scripts/blackbox/e2e_irm_line.py:383` 的判据正是 `if "doctor=0" not in txt: fails.append("沙箱里 fist doctor 非 0")`，
+  安装脚本装完跑 `fist doctor` 取退出码——退出码恒 0 ⇒ 这行 FAIL 分支在当前实现下不可能触发，安装自检里它是一个空门。
+  BUG-331 修好后这条不再被现存缺陷掩盖，但也没被证实：一个 5/5 的健康检查与一个 4/5 的坏环境，在 e2e 眼里同样是 0。
+- note: 出路（属独立决策，故本单不开修）：汇总处失败数 >0 时 `cli_exit(1)`。会改变 CLI 契约——安装器/文档里「doctor 全 ✅」的口径要同步；
+  且本机 SQLite 不可用的机器会从「装完 doctor 退出 0」变成 1，触发 `e2e_irm_line.py` 的自动还原分支。要不要把检查 5 记成 skip（不阻塞）而非 fail，也需要一起定。
+  与 BUG-331 的关系只在「同一处代码、同一条隐形链」：331 让闭环真的绿，332 让绿不绿能被机器读到。
+- task_id: T0-slave-doctor-check4-root-verify
