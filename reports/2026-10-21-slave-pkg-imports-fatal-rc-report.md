@@ -111,3 +111,22 @@
   同节 R42/R43 那几条本轮做了现状更正）。
 - 规范面：`AGENTS.md`（金条四/五/八）、`docs/SOP.md:33`（禁止 `git add -A`，逐路径 staging）。
 - 上游轮次：`reports/2026-10-21-slave-mbti-sync-fatal-rc-report.md`（R43）、`memory/2026-10-21.md` R42/R43 两段。
+
+## 提交面回填（本笔 `docs:` 提交，写已存在的 hash）
+
+- 主件：`97e6bb7` —— `fix: check_pkg_imports 的 6 处 FATAL 出口真给 rc=2，退出码棘轮 8→1（BUG-369 / T0r25）`
+  （7 个显式路径：`scripts/check_pkg_imports.py` `scripts/check_exit_code_contract.py` `scripts/README.md`
+  `docs/agent-map.md` `memory/bugs.md` `memory/2026-10-21.md` 与新建的本报告；+270 −32；逐路径 `git add`、无 `-A`、无 `--no-verify`）。
+- 分支：`slave/guard/pkg-imports-fatal-rc`，链在 R43 的回填件 `15cd814` 之后；**trunk（master）未推、未合**。
+- 远端：已推 `gitcode`，`Start Git Hooks Checking [PASSED]`；仓库提示已迁移到新地址 `git@gitcode.com:VictorTop/Fist-Mbt.git`
+  （remote URL 仍是旧大小写 `FIST-Mbt`，push 仍成功 —— 记录在案，改 remote 是人的决定）。
+- MR 入口（由 owner 开）：<https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/pkg-imports-fatal-rc>
+- 待开 MR 一览：R41 `slave/guard/plan-landing-moved-face`、R42 `slave/guard/exit-code-contract`、
+  R43 `slave/guard/mbti-sync-fatal-rc`、R44 本分支 —— 四条链未合并，逐条合或整链合由指挥官定。
+- FIST 面：`temp/t25_drive.py` 走 execute → submit → verify，`T0r25` 终态 **已完成**（验证者 commander）。
+  下一单从 `T0r26` 起：BUG-369 最后一把尺 `simulate_head_commit` 的 R3 半形 + 棘轮 1→0。
+- 一处过程如实入账：本轮首跑电池曾 **失败 1**（`check_publish_payload` P1 命中「本报告未被 git 跟踪」），
+  staging 后复跑归零 —— 这是该守卫设计上应该红的形状（载荷面 = 工作树 − ignore，不是跟踪面），不是假红。
+- cleanup_artifacts 读数只作参考、不追绝对数：本轮复跑为 669（86 根 `.db` + 582 个 `temp/` 文件 + 1 个 `scripts/` 临时件），
+  它按声明的期望值命中、在电池里不算失败；`temp/` 的增长里包含本轮取证件（`r44_mutation.py`、`t24_drive.py`、`t25_drive.py`、
+  `g30.txt`、`chk44.json`、`chk44.err`、`test44.log`）。
