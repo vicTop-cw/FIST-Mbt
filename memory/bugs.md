@@ -5441,4 +5441,32 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-17T16:01:10Z / BUG-323)
 - evidence: semantic.py 行 1063-1079 修改：为 VarRef 和 IdRef 添加作用域检查，产生 UNDEFINED_VAR/UNDEFINED_FUNC 诊断
 
+## BUG-335 [2026-10-20T13:30:00Z] [medium] FIXED
+- summary: [README 离线线] `-LocalZip` 的资产名版本字面量停在 fist-mbt-js-v0.3.8.zip，落后 moon.mod 的 0.3.9 —— 判据 R13 自 0.3.9 bump 起恒红，照抄这条离线/内网线必 404
+- detail: 取证（本机 2026-10-20，在 `git worktree add --detach temp/wt-base 34ce658` 的干净检出上直接跑判据，不改工作树）：
+  `python scripts/check_release_asset_names.py` ⇒ `R13 README 的资产名版本字面量 fist-mbt-js-v0.3.8.zip ≠ moon.mod 的 "0.3.9"`、`FAIL 发布资产名/安装器版本真源不一致（用户按 irm | iex 装会 404）`、rc=1，且违例只有这一格。
+  资产名真源在流水线侧现算：`.github/workflows/release.yml:93,98` 用 `fist-mbt-js-v${{ needs.meta.outputs.version }}.zip`，version 取自 moon.mod ⇒ 0.3.9 的 Release 面上根本不存在名为 `...-v0.3.8.zip` 的资产，README:141 是照抄即失败的死链。
+  这一单真正的形状不是"有人写错一个数字"，而是**同类缺陷的第二次复发**：`c434a5c fix(docs): README 离线线的资产名版本字面量 0.3.6→0.3.8（R13 真缺陷：照抄即 404）` 已把同一格修过一次；
+  随后 `8052e67 chore(release): bump version 0.3.8 -> 0.3.9（三处真源同步）` 同步的是 `cmd/cli/help_topics.mbt`、`moon.mod`、`src/server/server.mbt` 三处，**没带 README:141**——版本字面量实际有第四处落点，而那次提交信息自称"三处真源同步"，这句自我描述就是下一格的坑。
+  为什么恰好是 R13 接这单：R1 只扫安装器（禁写死默认值）、J4 只认 `@x.y.z` 形态，README 正文里的裸版本字面量原先无人认领，BUG-120 补 R13 就是为了这一格（判据自己的文案写着「照抄离线/内网线即 404」）。
+- note: 本单只把字面量追平，绿的是判据、不是成因。**结构性出路属主机决策，故不开修**：每次 bump 都要手改 README:141，否则每发一版 R13 必红一轮。两个候选——① README 离线线改模板形态 `fist-mbt-js-v$VERSION.zip`（`check_release_asset_names --selftest` 专门有一格锁「R13 对模板形态 v$VERSION 不误红」，说明这条路判据允许）；② 把「moon.mod → README 资产名」同步做进 bump/release 步骤。
+  `docs/SOP.md` frontmatter 的 `updated:` 字段本单刻意没动：全仓 scripts 里没有任何判据读它（grep `updated:` 0 命中），且 `36b1087 docs: 移除绝对路径` 等既有文档提交也没 bump 过——不替仓库发明新约定。
+- task_id: T0-slave-docs-asset-sop
 
+### FIXED(2026-10-20T13:30:00Z / BUG-335)
+- evidence: README.md:141 `fist-mbt-js-v0.3.8.zip` → `fist-mbt-js-v0.3.9.zip`；本机读数红→绿：基线（worktree @34ce658）R13 命中该单行 rc=1 ⇒ 本树 `PASS 分发面同源（R1..R14）` rc=0，`--selftest` `SELFTEST OK（… R13×2 …）` rc=0（变异格仍必红，判据没被我改松）
+
+## BUG-336 [2026-10-20T13:30:00Z] [medium] FIXED
+- summary: [docs/SOP.md 发布段] 部署路径写死退役入口 `_build/js/debug/build/cmd/main/main.js` —— 判据 R1（check_entry_paths）恒红，人照 SOP 部署的是不发布的那棵入口
+- detail: 取证（同一基线 worktree @34ce658）：`python scripts/check_entry_paths.py` ⇒
+  `入口清单：cmd/cli, cmd/main｜发布 cmd/cli｜退役 cmd/main｜扫描面 200 份（历史面除外）`、`R1 docs/SOP.md:44 引用退役入口 cmd/main：- 部署路径：...cmd/main/main.js...`、`FAIL 现状面仍有 1 处违例`、rc=1。违例仅此一格。
+  危害两条线都要说清，因为它不是"路径不存在"这么轻：
+  ① 发布流程下这个文件根本不会被产出——`scripts/blackbox/build_release.ps1:15` 明确只 `moon build --target $target cmd/cli`，所以把 SOP 那条路径手动交给 `scripts/patch_esm_main.py` 会走它 :58-59 的 `FileNotFoundError: not found: <路径> (先 moon build --target js)`；
+  ② 若操作者为别的原因跑过全量 build，该路径确实会存在（`cmd/cli/moon.pkg:9` 与 `cmd/main/moon.pkg:6` 都是 `pkgtype(kind: "executable")`），于是这行 SOP 表面跑得通，而 Copy-Item 到 AppData 的却是不发布的那棵——`cmd/main/main.mbt` 全文 6 行、主体只有 `@lib.run_server()`，子命令派发（Doctor 等，见 cmd/cli/main.mbt:48）完全不在里面，装出来的东西没有 `fist doctor` 这一面。这正是 BUG-93 立 R1 时要钉的失效形状。
+  同族引用为什么这轮只中 SOP 一处：`scripts/patch_esm_main.py:6` 的 docstring 也提到 `cmd/main`，但那是解释兼容层为何存在的历史说明，R1 的现状面规则对"只改注释"专门配了不误红的格子；该脚本 :51 的手动示例早已是 `cmd/cli/cli.js`，且路径缺省时走 `_find_executable_js()` 扫描，不依赖退役入口。
+- note: 修法是让 SOP 与发布入口同源（改指 `cmd/cli/cli.js`），不加解释性 prose——SOP 是给人照着敲的，判据 R1 就是它的守门人。
+  更深一层仍属主机决策、本单不动：`cmd/main` 这棵退役入口至今留在可执行清单里（判据因此必须长期维护"退役名单"，而不能靠删文件来一次性消灭这一族）。删 `cmd/main/` 会牵动 `@lib` 依赖面与历史引用，需要单独一单评估。
+- task_id: T0-slave-docs-asset-sop
+
+### FIXED(2026-10-20T13:30:00Z / BUG-336)
+- evidence: docs/SOP.md:44 `_build/js/debug/build/cmd/main/main.js` → `_build/js/debug/build/cmd/cli/cli.js`；本机读数红→绿：基线 R1 命中该单行 rc=1 ⇒ 本树 `PASS R1 退役入口引用 0 处、R2 缺 serve 启动器 0 个（扫描面 200 份文件）` rc=0，`--selftest` `SELFTEST OK（8 格）` rc=0
