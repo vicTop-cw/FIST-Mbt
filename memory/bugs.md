@@ -5478,3 +5478,23 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
   且本机 SQLite 不可用的机器会从「装完 doctor 退出 0」变成 1，触发 `e2e_irm_line.py` 的自动还原分支。要不要把检查 5 记成 skip（不阻塞）而非 fail，也需要一起定。
   与 BUG-331 的关系只在「同一处代码、同一条隐形链」：331 让闭环真的绿，332 让绿不绿能被机器读到。
 - task_id: T0-slave-doctor-check4-root-verify
+
+## BUG-333 [2026-10-20T13:23:00Z] [low] OPEN
+- summary: [cmd/cli doctor] 检查 5 在仓库根落一个 `_fist_doctor_check.db`，与 run_doctor 自己的抬头声明「全程不修改任何持久化数据（store 用内存后端）」矛盾
+- detail: 实跑取证：`node dist/fist-mbt.js doctor` 后仓库根出现 `_fist_doctor_check.db`（135168 字节，mtime 与本次运行同分钟）。出处是 main.mbt 检查 5 里硬编码的相对路径 `let tmp_db = "_fist_doctor_check.db"` ⇒ `open_sqlite` 在 cwd 建库。
+  后果面不是"有个文件"这么轻：仓库自己的卫生判据 `scripts/cleanup_artifacts.py --check` 把根目录 `.db` 计入 DIRTY（本机本轮读数：45 个根 .db + 32 个 temp + 1 个 scripts `_` 临时脚本 = 78），
+  也就是 doctor 每跑一次就给这条判据添一格红；而 `check_demo_isolation.py`（BUG-122 的常驻判据面）为"spawn serve 的脚本必须交 FIST_DB_PATH"立的整套针，在 CLI 自己的探针这里是缺席的——探针不需要 spawn，但它直接落了同一个面。
+  抬头声明与实现不一致这一点更关键：doctor 被人当"只读健康检查"引用（docs 里「自动 fist-mbt.cmd doctor 自检」、安装链路 `scripts/blackbox/e2e_irm_line.py` 装完即跑），跑在干净检出上就会脏工作树。
+- note: 出路三选一，属主机决策故本单不开修：① 检查 5 的库路径改走 `FIST_DB_PATH`/`temp/` 一类的显式改道（与 BUG-122 同族口径）；② 落盘后 `delete` 收尾并只报"能开库"；③ 保留现行为但把抬头声明改成"检查 1-4 只读，检查 5 会在工作树落一个 SQLite 探针库"。
+  判据面建议同批立：doctor 跑完后 `cleanup_artifacts.py --check` 不得因 `_fist_doctor_check.db` 变红。
+- task_id: T0-slave-doctor-check4-root-verify
+
+## BUG-334 [2026-10-20T13:23:00Z] [medium] OPEN
+- summary: [js 发行面 serve] `FIST_DB_PATH` 指向 `temp\` 时，仓库根同时出现一份同名库文件 —— 改道针多写了一份 cwd 副本（观察在场，成因未定位）
+- detail: 取证经过：探针 `temp/doctor4_probe.py` 显式设 `env["FIST_DB_PATH"] = <repo>\temp\doctor4_probe.db` 后 spawn `node dist/fist-mbt.js serve` 并跑完整生命周期；跑完两处**同时**存在同名同尺寸文件（135168 字节）：`temp/doctor4_probe.db`（改道针预期）与仓库根 `doctor4-probe.db`（不该出现）。
+  第二次单独验证没拿到结论：只发 `initialize` 不发写操作时，两处都不落文件 ⇒ 说明库是**首次写操作**时才开，最小夹具必须带一次 publish 才算有效对照——这条已知的空白就是本单"成因未定位"的全部内容，不做猜测性归因。
+  为什么值得单独一账：`check_demo_isolation.py` 的全部前提就是「JS 服务端只认 FIST_DB_PATH 这一个隔离出口」（BUG-90/96 改判、BUG-122 立判据）。如果服务端另有一条按 basename 落 cwd 的路径，那所有已按规矩交针的脚本仍然会污染仓库根，判据面却显示绿——这是判据与实现之间的缝，不是脚本的错。
+  源码侧的落点候选（未验证）：`src/store/store_sqlite.mbt:75` 的 `db_path_from_env(@env.get_env_var("FIST_DB_PATH"))` 是唯一读点，`store_db_path_wbtest.mbt` 锁的是"路径由 env 决定 / 空值静默回退内存版"这两格，没有锁"不得在 cwd 另开一份"。
+- note: 复现与归因都需在能跑 `moon build` 的机器上做（本机 BUG-329：`moon build`/`moon test` 物理不可用，只有已发行的 `dist/fist-mbt.js` v0.3.8 可跑），
+  所以本单只交观察面与对照设计，不带改动。归因顺序建议：先用绝对路径 + 唯一名跑一次 publish，再看两处文件；再换成相对路径跑一次，比较是否只在绝对路径下多写。
+- task_id: T0-slave-doctor-check4-root-verify
