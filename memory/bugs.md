@@ -5441,4 +5441,18 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-17T16:01:10Z / BUG-323)
 - evidence: semantic.py 行 1063-1079 修改：为 VarRef 和 IdRef 添加作用域检查，产生 UNDEFINED_VAR/UNDEFINED_FUNC 诊断
 
-
+## BUG-338 [2026-10-20T13:44:00Z] [medium] OPEN
+- summary: [判据面 check_skill_inject] S3「落库资产反查」在干净检出上永不可达 —— 判据硬编码读仓库根 `fist-mbt.db`（gitignored），CI 上必然走「输入面退化 ⇒ 自拒 exit 2」，而那一步没有播种格子，run 块又是 `-e`，所以这格判据从未真正判过
+- detail: 本机取证（2026-10-20，发行版命令 `node dist/fist-mbt.js serve`，协议 2026-07-28，v0.3.8 面 166 工具）：
+  ① 判据输入面写死：`scripts/check_skill_inject.py:67` 是 `DB = "fist-mbt.db"`，全文不读 `FIST_DB_PATH`，S3 的 SELECT 也只认这一份文件；而 `.gitignore` 里 `*.db` 被排除 ⇒ 任何干净检出都没有这个输入。
+  ② 空档案面读数：本机默认台账 `fist-mbt.db` 有 52 条任务、`evolve_artifacts` 表 **0 条**，跑 `python scripts/check_skill_inject.py` ⇒ `FATAL evolve_artifacts 表里 0 条 [asset] 条目（档案面空）…`，rc=**2**。
+  ③ 播种后读数（证明绿路本身没坏）：按 `tools/list` 里 `evolve_asset_register` 的真 schema（required=`source,note,code`，无 `goal`/`asset_id` 参数，goal 由服务端拼成 `[asset]<source>`）发一次 `tools/call`，落库 `id=asset-code-review-2026-10-20T13:43:26Z`、`goal=[asset]code-review`、`note`/`code` 非空；再跑同一判据 ⇒ `PASS 注入路径可测命中…已注册 1 条 [asset] 资产全部 asset_id 可反查且 note/code 非空可注入`，rc=**0**。`--selftest` 两态都是 rc=0。
+  ④ 流水线面：`.github/workflows/ci.yml:197-201` 把 `--selftest` 与「现状面跑」放在**同一个 `shell: bash` run 块**（Actions 对 `shell: bash` 的既定契约是 `-e`，第一条非零即中止），该 step 自己没有 `continue-on-error`（全文件只有 :77 与 :364 两处带，都不是这一格）；且该 step 之前没有任何会往仓库根写 `fist-mbt.db` 或调用 `evolve_asset_register` 的格子（`e2e_http_contract.py`、`moon test` 那些都按 BUG-122 的针走 temp 库/内存版）。⇒ 现状面那一跑的 rc 恒为 2 ⇒ 该 step 要么直接红，要么被更上游的 `moon check`/`moon test` 失败挡到根本跑不到（master 当前正是后者）。两种情形结论一样：**S3 这支「次判据」在生产流水线上从未判过任何东西**，而它偏偏是唯一会读真实落库档案的那支。
+  ⑤ 修法必须同时解的约束：让 CI 有档案面 ⇒ 要落一个 `.db`；而 `.gitignore` 把根 `*.db` 一律排除（`git check-ignore -v` 指向那条规则），`scripts/cleanup_artifacts.py --check` 又把仓库根与 `temp/` 下的 `.db` 一律计入 DIRTY（本机读数 45 根 + 32 temp）。所以"随手在 CI 里建个库"要么被跟踪面挡掉、要么把另一支卫生判据搞红——这不是可以忽略的细节，是同一套判据里的相互约束（与 `check_host_installable` 需要根目录可安装件、而 ignore 面把根 `*.db` 全挡那一格同族）。
+- note: 只出方案（改动面含 CI 配置，属共享面，执行权留指挥官/用户）：
+  方案 A（推荐，不弱化判据）：在 `ci.yml:197` 那个 step 内、跑现状面之前插一次**用构建出的命令播种**——`FIST_DB_PATH=<workspace>/fist-mbt.db` 起 `cmd/cli` 产物，走 MCP `tools/call evolve_asset_register`（参数就三条：`source`/`note`/`code`，goal 服务端拼），播完立刻跑判据，随后 `rm` 掉该库并把这一格加进 `cleanup_artifacts` 的白名单（或让播种与判据同批，判据之后再清）。语义保持"档案面空 ⇒ 自拒"，只是让 CI 真的有档案可判。
+  方案 B（配套，建议与 A 同做）：给 `check_skill_inject.py` 加 `--db <path>`（默认仍是仓库根 `fist-mbt.db`，读法与自拒语义不变），让"输入面在哪"由调用方显式决定，判据不再假设一个 gitignored 路径。加参后 docstring 的扫描面与退出码契约要同步改写（这判据自述「范围自述 == 实现」，改实现不改自述就是新的 BUG-104 同族）。
+  不可取（预案里明确排除）：把 exit 2 降级成 exit 0 + 提示。判据自己的设计话是「不静默绿」，降级等于把「档案面空」这一格从判据面摘掉，而 `evolve_asset_register`→`inject` 这条线在 CI 上就彻底只剩 S1/S2 的静态形状。
+  复现要点（不依赖 temp 脚本，任何人可重跑）：① 空档案 ⇒ rc=2；② `tools/call evolve_asset_register {source:"code-review", note:"<非空>", code:"<非空>"}` ⇒ 库里出现 `goal=[asset]code-review` 一行；③ 再跑 ⇒ rc=0；④ 删掉该行 ⇒ 回到 rc=2。四格都构成本单的判据面证据，缺一格就不能断定"只是输入面缺失"。
+  本机副作用如实记：② 那一条探针资产**留在**本地 `fist-mbt.db`（gitignored，未进任何提交），目的是让本地档案面不再空；要清可单删 `id='asset-code-review-2026-10-20T13:43:26Z'`。
+- task_id: T0-slave-skill-inject-ci-face
