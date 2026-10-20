@@ -5442,3 +5442,14 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 - evidence: semantic.py 行 1063-1079 修改：为 VarRef 和 IdRef 添加作用域检查，产生 UNDEFINED_VAR/UNDEFINED_FUNC 诊断
 
 
+
+## BUG-326 [2026-10-20T11:58:40Z] [medium] FIXED
+- summary: [USAGE.md] 0.3.9 升版只同步了「三处真源」，漏了 USAGE.md 抬头自述 ⇒ check_doc_surface 在干净 HEAD 上红
+- detail: 8052e67 `chore(release): bump version 0.3.8 -> 0.3.9（三处真源同步）` 之后，
+  `python scripts/check_doc_surface.py` 仍报
+  `USAGE.md 自述版本 0.3.8 != moon.mod 0.3.9（若为历史陈述请放进带日期的时间线小节）`。
+  形状与 J14/BUG-136 同族：版本自述面不止一处时，「同步了三处」这句话本身会把第四处挤出口径之外——
+  数一下有几处是真源，恰恰是数错的那一步。
+- fix: USAGE.md 抬头改 `vicTop-cw/fist-mbt@0.3.9`（一行，无历史陈述需挪进时间线）。
+- evidence: 同机复跑判据 `python scripts/check_doc_surface.py` 修复前 FAIL 原文在上、修复后 rc=0
+  （PASS 行读数 170 工具 / 当前自述版本=0.3.9）。MoonBit 侧门禁因本机 moonc ICE 未自证，交 CI 兜（owner 2026-10-20 裁决）。
