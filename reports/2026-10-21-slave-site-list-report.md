@@ -133,6 +133,11 @@ S3 站点越出跟踪面 / S4 行号越界 / S4 列切片为空 / S4 站点跨�
 - 日志：`memory/2026-10-21.md` R38
 - 证据：`temp/sl_real2.log`（真源）/ `temp/sl_selftest3.log`（20 支）/ `temp/sl_M1-marker-drift.log` /
   `temp/sl_M2-col-drift.log` / `temp/sl_err-*.log`（4 支错误路径）
-- FIST：`temp/fist-selfiter.db` T0r19 全生命周期回执
+- FIST：`temp/fist-selfiter.db` T0r19 全生命周期回执（publish→claim→execute→submit→verify→get 六步 rc=0，顺序放在任何 moon 命令之前——`.mbti` 一被重写，fist.py 就用裸 moonc 自重建并 ICE）
+- 提交：`6f569b4`，分支 `slave/guard/deprecated-site-list`（链在 `2a88c75` 之后单独起一支，不与在审 MR 混线；trunk `master` 未推）
+- 推送：`gitcode` = `git@gitcode.com:VictorTop/FIST-Mbt.git`，远端 Git Hooks 检查 PASSED；MR 创建入口 https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/deprecated-site-list
+- 回归：`temp/run_guards15.py` 37 格非零 4 ⇒ 预存红 3 格（`check_py_stdout_encoding --selftest` 与 `--all`：9 份历史脚本缺 stdout UTF-8 重配，本单新工具不在其列；`cleanup_artifacts --check` DIRTY：残留 587 件，本单元 temp 件让它抬到 589、判定不变）+ 自造临时红 1 格（`check_publish_payload` 点名当时未跟踪的两件，提交后复跑 rc=0「未被 git 跟踪的 0 件」）；提交后同一 37 格复跑 ⇒ 非零降到 3（只剩预存红，日志 `temp/g15b.log`）；其余 33 格全绿
+- 测试面：`moon test` = Total tests: 1302, passed: 1302, failed: 0（rc 不作数，以该行准）；`moon check --target js` = 489 warnings / 0 errors，与基线逐字相同（本单元零 .mbt 改动）
+- 工具链坑复现：`moon test`/`moon check` 一跑就把 24 份 `pkg.generated.mbti` 写成 `Int`→`Int32`（BUG-330），已 `git restore -- '*.mbti'` 收回 HEAD，并逐路径 staging 保证这片漂移不在本提交里（SOP 禁 `git add -A`）
 
 *AIGC 说明：本报告由 AI 辅助生成，数值全部出自本机实测日志。*
