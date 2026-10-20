@@ -2,6 +2,7 @@ import {
   "vicTop-cw/fist-mbt/src/core",
   "vicTop-cw/fist-mbt/src/engine",
   "moonbitlang/x/fs",
+  "moonbitlang/core/debug",
 }
 
 import {
