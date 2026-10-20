@@ -419,7 +419,7 @@ test "plan_exec_order 输出 DAG 序执行计划：依赖先于被依赖，携�
                 Json::String(did) =>
                   assert_eq(
                     // 在集合内才校验顺序（跨子树依赖归因到根内已含）
-                    idx.get(did).is_none() ||
+                    idx.get(did) is None ||
                     idx.get(did).unwrap_or(-1) < idx.get(oid).unwrap_or(-1),
                     true,
                   )

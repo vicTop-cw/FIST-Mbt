@@ -35,7 +35,7 @@ pub fn ExecutorRegistry::register(
 ) -> ExecutorRegistry {
   let m = self.executors
   m.set(name, name)
-  if self.abilities.get(name).is_none() {
+  if self.abilities.get(name) is None {
     ignore(self.abilities.set(name, []))
   }
   { executors: m, abilities: self.abilities, }

@@ -481,7 +481,7 @@ pub fn dpll_sat(cnf : Cnf) -> Array[Bool]? {
 /// 判断表达式是否可满足
 pub fn is_satisfiable(expr : BoolExpr) -> Bool {
   let cnf = to_cnf(expr)
-  dpll_sat(cnf).is_some()
+  dpll_sat(cnf) is Some(_)
 }
 
 ///|

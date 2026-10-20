@@ -42,7 +42,7 @@ pub fn Archive::new(path : String) -> Archive {
 ///|
 /// 产物总数。
 pub fn Archive::len(self : Archive) -> Int {
-  self.items.size()
+  self.items.length()
 }
 
 ///|
@@ -240,7 +240,7 @@ pub fn tokens(s : String) -> Array[String] {
 ///|
 /// 去重后入表（Map/Array 是可变值类型，无需 mut 绑定；见 cb_json 同形写法）。
 fn tok_add(seen : Map[String, Bool], out : Array[String], k : String) -> Unit {
-  if k != "" && seen.get(k).is_none() {
+  if k != "" && seen.get(k) is None {
     seen.set(k, true)
     out.push(k)
   }
@@ -272,7 +272,7 @@ pub fn unigrams(s : String) -> Array[String] {
   let out : Array[String] = []
   for c in s.to_lower() {
     let ch = c.to_string()
-    if ch.trim() != "" && seen.get(ch).is_none() {
+    if ch.trim() != "" && seen.get(ch) is None {
       seen.set(ch, true)
       out.push(ch)
     }
@@ -322,7 +322,7 @@ pub fn jaccard(a : Array[String], b : Array[String]) -> Double {
       inter = inter + 1
     }
   }
-  let union = in_a.size() + in_b.size() - inter
+  let union = in_a.length() + in_b.length() - inter
   if union == 0 {
     0.0
   } else {
@@ -425,7 +425,7 @@ pub fn Archive::dead_ends(self : Archive, limit? : Int = 8) -> Array[String] {
 ///|
 /// 单行摘要（id 前 8 位 + score + goal）。
 fn evolve_summary_line(a : Artifact) -> String {
-  let short = if a.id.length() > 8 { a.id[0:8].to_string() } else { a.id }
+  let short = if a.id.length() > 8 { a.id[0:8].to_owned() } else { a.id }
   // R12-R4 bugfind：`(a.score * 1000.0).to_int()` 在 MoonBit Double→Int 转换时，
   // 若 |a.score*1000| > 2^31-1 会 panic。`evolve_submit` 未钳制 score，
   // 理论上可传 >2.1e6 的值。这里显式 clamp 到 [0, 2_000_000]（*1000 后 < 2^31），
