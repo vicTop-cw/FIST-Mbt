@@ -5509,3 +5509,14 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-20 轮次 R18 / BUG-342)
 - 改了什么：12 份 `moon.pkg` —— 删 12 条零引用 import（`omega`×4 连同空块、`src/decompose` 的 `src/core` 连同空块、`src/diff` 的 `json` 连同空块、`src/evolve`/`src/executor`/`src/ltl`/`src/omega`/`src/router`/`src/server` 各 1 条）；`src/engine` 的 `x/fs`、`src/ops` 的 `src/store` 收进 `for "test"` 块，`src/ops` 的 `json` 删除（同名局部变量假阳性）；`src/core` 的 `quickcheck` 由 `for "test"` 改 `for "wbtest"`。
 - 实测锁钉：`moon check --target js --json` → `status=success`、1899 warnings / 0 errors、`error_code=29` 命中数 **0**（改前 16），`error_code=71` 由 9 → 4；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`python scripts/check_pkg_imports.py` → PASS（24 份 moon.pkg 的 30 条本地 import 指向目录都在跟踪面）+ `--selftest` SELFTEST OK 6 格；`python scripts/check_mbti_sync.py` → PASS 641 条 pub 声明。
+## BUG-343 [2026-10-20T14:48:00Z] [medium] FIXED
+- summary: [依赖面] 4 条 `core_package_not_imported`(0071) 清零 —— 与 BUG-342 反向的那一格：代码用了 `moonbitlang/core/json` 却没在 `moon.pkg` 里 import
+- detail: 0071 原文是 "Package `json` from `moonbitlang/core/` is used without import. This is deprecated."。族里原有 9 条，其中 5 条是 `src/core/core_quickcheck_wbtest.mbt` 的 `@quickcheck.check`，已随 BUG-342 的 `for "wbtest"` 一并清掉；剩 4 条同一形状：`cmd/cli/upgrade_js.mbt:75/280`、`src/store/store_sqlite.mbt:309/636`，全是 `@json.parse(raw)`。
+  为什么没有"免 import 的替代写法"：查 core 库真源 `~/.moon/lib/core/json/parse.mbt:82` 只有包级 `pub fn parse`，`Json` 类型侧不存在 `from_string`（`from_string` 只在 `BigInt` 上）⇒ 想不引包就改写法这条路不存在，只能补 import。这与 `upgrade_core.mbt` 里 `Json::object({...})` 不报警是两回事：类型名走的是隐式可见面，包级函数才是 0071 判的那一格。
+  多目标一格（如实标注，不当已解决）：`cmd/cli/moon.pkg` 有 `options(targets: {"upgrade_native.mbt": ["native"], "upgrade_js.mbt": ["js"]})`，而 `@json.` 只出现在 js-only 的 `upgrade_js.mbt`（3 处），native-only 的 `upgrade_native.mbt` 0 处 ⇒ 这条 import 在 native 面理论上会反吃一条 0029。本机量不了 native（`~/.moon/lib/core/_build/native/release/bundle/cmp/cmp.mi` 缺件，BUG-329 同族的机器级缺口），且 CI 的 native job 只判 error 不判 warning（`fist-ci.yml:103`）。这一格与本支既有形状一致——`cmd/cli` 早就 import 了 js 专属的 `moonbitlang/async/js_async`——`moon.pkg` 现行文法没有"按 target 导依赖"的表达力（只有 `for "test"` / `for "wbtest"` 两种测试向作用域），属工具链边界，不靠压制或 hack 绕。
+- note: 族谱进度一并落档，免得下轮重新量：0020 deprecated 904、0025 test_unqualified_package 803 两支大的未动；0079 implicit_impl_as_method 63、0002 37、0035 reserved_keyword 13、0078 result_error_return 13、0006 unused_constructor 12、0008 unused_value 12、0004 11、0001 9、0021 6、0027 5、0009 3、0007 2、0067 1、0013 1（本轮起 0029/0071 双双归零）。
+- task_id: T0-slave-unused-package-deps
+
+### FIXED(2026-10-20 轮次 R19 / BUG-343)
+- 改了什么：`cmd/cli/moon.pkg`、`src/store/moon.pkg` 各加一条 `"moonbitlang/core/json"`。源码一行未动。
+- 实测锁钉：`moon check --target js --json` → status=success、1899 → **1895** warnings / 0 errors，`error_code=71` 命中 **0**、`error_code=29` 命中 **0**；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`python scripts/check_pkg_imports.py` PASS + `--selftest` 6 格 OK。
