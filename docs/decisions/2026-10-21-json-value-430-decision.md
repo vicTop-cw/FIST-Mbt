@@ -95,6 +95,8 @@ pub fn Json::value(self : Json, key : String) -> Json? {
 
 复现路径：`engine_dispatch_test.mbt:47` 是一处真实 `.value("…")`，在干净树（暖缓存、`moon clean` 后冷跑、touch 单文件）三种跑法里都不被报；只有把它改成新形态再跑，它才在诊断面现形。反向哨兵已加：不存在「判据报了但文本没有」的文件（0 处）。
 
+> **441 这个数只在「git 跟踪面」上成立**（`git ls-files "*.mbt"` = 290 个文件）。改用文件系统 walk 会把 `.mooncakes/moonbitlang/x/time/weekday.mbt` 里那个**同名不同物**的 `Weekday::Monday.value()` 一起数进来，得到 **448**——而 448 恰是本族 0020 判据的**总条数**，两个 448 撞在一起，很容易把人引向「盲区 18 处」这个假结论。所以：本稿全部差额数字的分母是跟踪面 441，盲区是 **11 处**不是 18 处。这一格已在 `scripts/check_deprecated_text_census.py` 里做成硬门（跟踪 .mbt 文件数 < 100 直接 FATAL 拒绝读数），宇宙被换掉时它不会静默给出另一种数字。
+
 后果（要请指挥官一并定，见 §7 ⑤）：BUG-344 那条「以 `error_code` 命中数作为收口口径」的铁律在这一族上给出的是**下界**。若按判据面收口，清完 430 处后仍有 11 处 `Json::value` 留在源码里 —— 形态已经「绿」，真源还有一处弃用调用。
 
 ---
