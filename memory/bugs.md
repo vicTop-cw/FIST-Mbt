@@ -5520,3 +5520,16 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-20 轮次 R19 / BUG-343)
 - 改了什么：`cmd/cli/moon.pkg`、`src/store/moon.pkg` 各加一条 `"moonbitlang/core/json"`。源码一行未动。
 - 实测锁钉：`moon check --target js --json` → status=success、1899 → **1895** warnings / 0 errors，`error_code=71` 命中 **0**、`error_code=29` 命中 **0**；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`python scripts/check_pkg_imports.py` PASS + `--selftest` 6 格 OK。
+## BUG-344 [2026-10-20T15:15:00Z] [medium] FIXED
+- summary: [惯用法面] 0020 deprecated 的 `not(x)` 子族 203 处清零 —— 并证实 moonc 对同一行的同族弃用告警只报一次，`--json` 清单当工单会留下"清单外残余"
+- detail: 起量（本机 `moon check --target js --json`，分支 slave/fix/core-package-imports 的 stacked 基）：1895 warnings / 0 errors，其中 0020=904，子形状 `Use !expr instead` 报 **201** 处、落在 62 份文件。改法是纯机械的 `not(arg)` → `!arg`。
+  但 201 不是真族大小：收尾 `grep -rn '\bnot('` 复核发现仍有 2 处代码命中 —— `src/server/output_validate.mbt:351`（`if not(found)`）与 `src/server/run_check_guard.mbt:325`（`if not(p.absolute) && !p.escaped ...`）。两处的共同点是**同一行还有另一个 `not(` 且那一个已被告警覆盖** ⇒ moonc 0.10.16 在同行内对同一 `error_code` 只出一条，族真实大小 203。教训写死：以 `--json` 清单为工单的族，收尾必须用文本面（grep 计数）复核残余，两数不一致就是编译器在去重而不是代码没问题。补掉这 2 处后 `--json` 里 `Use !expr instead` 命中 **0**，残余只有 `#cfg(not(...))`（2 处，属性语法不是调用）与 1 处文档注释里的 `not(avail)` 引述。
+  与格式化器的相互作用（本单真正花时间的地方）：`!(primary)` 的括号是冗余的，moonfmt 会剥掉 ⇒ 首版脚本按"含空格就保留括号"保守处理，产生 51 处 `!(...)`，直调 moonfmt 逐行比对后暴露 18 处分歧；改成按**括号/方括号深度**判深度 0 是否只含 `[A-Za-z0-9_.@]` 与 `::` 后，201 处里仅 7 处需要保留括号（`!(tight < loose)`、`!(phi2 > phi1)`、4 处 `is` 模式、1 处跨行 `||` 串）。还有一类不是括号问题：`not(a) && not(b) && not(c)` 折行写成三行，改成 `!a && !b && !c` 后短到能并行，moonfmt 要求合并 —— `src/engine/engine_supervisor.mbt` 两处、`src/server/server.mbt`、`src/server/supervisor_tools.mbt`、`src/executor/registry_test.mbt` 各一处，已按格式化器给的缩进就地合并。
+  量法（沿用既有绕法）：本机 `moon fmt` 中 `\\?` ICE（BUG-329 的 FIXED 注记里"同族第二道"），直调 `~/.moon/bin/moonfmt.exe <file> -o out`；比对时剔除 0.10.16 的两类拼写漂移（`Int`/`Int32` 与 `x? :` / `x~ :`，BUG-330 同根）只看 `!` 相关行 ⇒ 最终 **0** 处分歧，62 份文件 CRLF 全部保持（bare LF = 0）。
+- note: 本单只动 `!` 运算符一处语义面，零接口变更（`check_mbti_sync.py` 前后同 PASS）。CI 面 6 处预存红与本机 `cleanup_artifacts --check` DIRTY(265) 在改前改后逐项一致，非本单引入，按既有裁决交 CI 当门 + PR 里如实标注；native 面本机仍量不了（js bundle 之外无件，BUG-329 同族机器级缺口），而 `!` 与 `not()` 在两后端同语义，风险面限于 js 侧的格式化差异。
+- 后续建议：0020 剩余 703 条的最大子形状是 `Json::value`（430 条，建议语 "Suggestion: `if json is Object(obj) { obj.get(key) } else { None }`"）—— 该族需要一个 `priv` 辅助函数做逐包替换，与本单的"就地换运算符"不是一个工序量级，宜单独开单；次族仍是 0025 `test_unqualified_package`(803) 与 0079 `implicit_impl_as_method`(63)。
+- task_id: T0.3
+
+### FIXED(2026-10-20 轮次 R20 / BUG-344)
+- 改了什么：62 份 `.mbt` 里 203 处 `not(x)` → `!x`（7 处保留必要括号），并按 moonfmt 要求合并因此变短的 5 处折行表达式。无 API/接口/行为变更，`#cfg(not(...))` 与文档引述未动。
+- 实测锁钉：`moon check --target js --json` → status=success、1895 → **1694** warnings / 0 errors（0020 由 904 → 703，`Use !expr instead` 命中 **0**）；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；直调 moonfmt 逐行比对 `!` 相关分歧 **0**；CRLF 面 bare LF = 0；`check_pkg_imports` / `check_mbti_sync` / `gen_plugins --check` / `--selftest` / `check_plugin_sync` / `check_tools_sync` 全绿，其余红点为 6 处预存项。
