@@ -1,10 +1,12 @@
 import {
   "vicTop-cw/fist-mbt/src/core",
-  "vicTop-cw/fist-mbt/src/store",
   "vicTop-cw/fist-mbt/src/engine",
-  "moonbitlang/core/json",
   "moonbitlang/x/fs",
 }
+
+import {
+  "vicTop-cw/fist-mbt/src/store",
+} for "test"
 
 supported_targets = "js+native"
 
