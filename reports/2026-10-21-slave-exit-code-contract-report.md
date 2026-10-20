@@ -96,4 +96,5 @@
   `check_scripts_index`、`check_doc_surface` 全绿（170 工具 / v0.3.9）
 - 认知来源：`memory/bugs.md` BUG-369（R41 立单 + 本轮 `landed`）、`memory/2026-10-21.md` R41/R42 两段、`docs/agent-map.md` §五
   「一把尺不跑就等于一把坏尺」→ 本轮把它从口头纪律变成有门的判据
-- 上游任务面：`python scripts/fist.py` 的 `T0r23`（publish/claim/execute/submit/verify），DELIV 记录见 FIST 库 `temp/fist-selfiter.db`
+- 上游任务面：`python scripts/fist.py` 的 `T0r23`（publish→claim→execute→submit→verify，驱动器 `temp/t23_drive.py`），
+  终态 `status=已完成`；DELIV 十一点见 `temp/fist-selfiter.db`
