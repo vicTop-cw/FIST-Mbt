@@ -5908,3 +5908,12 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
   BUG-368 是本轮把电池跑起来之后**由电池自己暴露的第二层盲区**（预存红的依据不可核对 + `cleanup_artifacts` 把真源
   `scripts/_tool_registry.py` 数成临时脚本），入账留裁；`.githooks/pre-commit` 与 `core.hooksPath` 未设置这条留给指挥官
   （机器级动作 + 每次提交慢几十秒的代价）。
+
+- 提交面：`f73788d`（17 件 / +658 −39，新增 2 件：`scripts/run_guards.py` 与本单报告）＝分支 `slave/guard/execution-face`，
+  链在 `fc8ce7e` 之后**单独起支**（不复用已在审的 `slave/guard/doc-surface-blindspot`；trunk 未推）；已推 gitcode、
+  远端 `Start Git Hooks Checking [PASSED]`；MR 入口
+  `https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/execution-face`（MR 由 owner 开）。
+  提交后电池整跑复读 **34 格 / 失败 0 / SKIP 0 / 缺面 0**；`moon test --target js` = 1302/1302/0、
+  `moon check --target js` = 489 warnings / 0 errors 与上单基线逐字节相同。
+  BUG-368 那条「构成不可核对」在收尾时又长了一格：`cleanup_artifacts` 的残留数从 608（上一单）→ 623（本单首跑）→ **624**
+  （本单 `temp/` 新增取证件），三档数字都在同一句读数里、没有一档能自证由什么组成。

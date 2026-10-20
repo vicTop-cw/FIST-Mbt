@@ -106,3 +106,15 @@
 - 判据真源：`git show HEAD:.github/workflows/*.yml`（七条工作流的 `scripts/*.py` 调用面）、`git ls-files "*.mbt"`（守卫宇宙）
 - 历史单：BUG-357（绿着的谎）、BUG-344（收口口径）、BUG-362/363（判据面 vs 文本面、文档面盲区）、BUG-330（`.mbti` 漂移）
 - 上一单收尾：`5246a61` + 回填 `fc8ce7e`（分支 `slave/guard/doc-surface-blindspot`，MR 入口已由 owner 侧持有）
+
+## 11. 提交面回填
+
+- 提交：`f73788d`（17 件 / +658 −39，新增 `scripts/run_guards.py` 270 行 + 本报告）。
+- 分支：`slave/guard/execution-face`（链在 `fc8ce7e` 之后单独起支，不复用已在审分支；trunk 未推）⇒ 已推 gitcode，
+  远端 `Start Git Hooks Checking [PASSED]`。
+- MR 入口：`https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/execution-face`（MR 由 owner 开）。
+- 提交后复跑：电池 34 格 / **失败 0** / SKIP 0 / 缺执行面的尺 0；`moon test --target js` = 1302/1302/0；
+  `moon check --target js` = 489 warnings / 0 errors（与基线逐字节相同）；`.mbti` 23 份漂移已 restore、未入提交。
+- FIST：`T0r21` publish→claim→execute→submit→verify 五步全 rc=0，状态已完成（`temp/t21_drive.py`）。
+- 按既定裁决「交 CI 当门，PR 里如实标注」：本单 CI 面新增的是**守卫面门 + 两把尺的 selftest**，`moon check` 的 489 条
+  warning 未减少（430 条属 BUG-361 待裁族），**不虚报「零 warning」**。
