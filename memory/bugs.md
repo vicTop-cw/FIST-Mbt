@@ -5533,3 +5533,18 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-20 轮次 R20 / BUG-344)
 - 改了什么：62 份 `.mbt` 里 203 处 `not(x)` → `!x`（7 处保留必要括号），并按 moonfmt 要求合并因此变短的 5 处折行表达式。无 API/接口/行为变更，`#cfg(not(...))` 与文档引述未动。
 - 实测锁钉：`moon check --target js --json` → status=success、1895 → **1694** warnings / 0 errors（0020 由 904 → 703，`Use !expr instead` 命中 **0**）；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；直调 moonfmt 逐行比对 `!` 相关分歧 **0**；CRLF 面 bare LF = 0；`check_pkg_imports` / `check_mbti_sync` / `gen_plugins --check` / `--selftest` / `check_plugin_sync` / `check_tools_sync` 全绿，其余红点为 6 处预存项。
+## BUG-345 [2026-10-20T15:26:00Z] [low] FIXED
+- summary: [惯用法面] 纯语法噪声三族合清：0008 redundant_modifier 12 条 + 0021 missing_pattern_arguments 6 条 + 0013 unresolved_type_variable 1 条，共 19 条，零语义变更
+- detail: 起量 1694 warnings / 0 errors（BUG-344 收尾后的基线）。三族的修法都不涉及行为：
+  ① **0008**：`pub struct` 的字段默认公开，字段级 `pub` 是冗余修饰（`src/hat/hat_report_build.mbt` 8 处、`src/router/router_caf.mbt` 4 处）⇒ 删 `pub ` 两个词，字段可见性不变。
+  ② **0021**：`Json::Number` 现在带一个 `repr` 参数位，`Some(Number(n))` 属于"省略构造参数"⇒ 按编译器建议补 `..`：`Some(Number(n, ..))`（`src/server/selfdrive_round_tick.mbt` 4 处、`src/server/bugreport_status_wbtest.mbt:105`、`src/store/multi_store_test.mbt:128`）。这是模式面的放宽，匹配集不变。
+  ③ **0013**：`src/server/supervisor_tools.mbt:420` 的 `for ... nobreak { ignore([]) }` —— 空数组字面量的元素类型不可判定，`ignore` 又只在"表达式有类型"的前提上成立 ⇒ 类型为 `(Array[_/0]) -> Unit`，尾随的 `_/0` 未解析就是 0013 判的那格。`nobreak` 分支只要求尾表达式是 Unit，`ignore([])` 在这里没有任何副作用可保留 ⇒ 改 `()`，未解析类型变量随之消失。
+  净读数：1694 → **1675**（−19），0 errors；`moon test --target js -j 1` 仍 `Total tests: 1302, passed: 1302, failed: 0`；6 份文件里除 BUG-330 两类拼写漂移外与 moonfmt **0 处分歧**，CRLF 完整（bare LF 0）。
+- note: **接口面零变更已实证**：删字段 `pub` 后跑 `moon info src/hat src/router`，两份 `pkg.generated.mbti` 与 HEAD 逐行比对，在归一化掉 BUG-330 两类漂移（`Int`↔`Int32`、`? :`↔`~ :`）之后**残留 0 行** —— 生成的漂移属另一单，本单不收，`.mbti` 保持 HEAD 原样（`check_mbti_sync` PASS 641 条声明）。
+  三族刻意未动，原因写清免得下轮重复评估：① **0067 unused_async**（`src/server/github_gitcode_native.mbt:21` 的 `pub async fn gitcode_execute_batch`）—— 删 `async` 改的是**公开 API 的箭头类型**，而这个文件在 native 面（本机 native bundle 缺件，BUG-329 同族机器级缺口）量不了，调用面又跨后端 ⇒ 与 native 面一起处理，不靠"看着没事"下刀。② **0009 struct_never_constructed**(3) / **0006 unused_constructor**(12) / **0001 unused_value**(9) —— 三族都是"死代码判定"，删之前要读设计意图（0006 还被仓里 `warnings = "-6-35"` 压制着，属 owner 已表态的豁免面），不属本单的纯语法档。③ 复发确认：`git restore -- '*.mbti'` 会把 24 份 mbti 的 mtime 推到当下，于是 `scripts/fist.py` 的 BUG-32 新鲜度守卫触发自动重建，而重建会撞 `\\?` ICE 并在依赖包上失败 —— 绕法仍是先手工 `moon build cmd/cli --target js`（rc=0）再驱动 FIST 命令，本单二次实证。
+- 后续建议：剩余大头依次是 0025 test_unqualified_package(803)、0020 deprecated(703，其中 `Json::value` 一族 430)、0079 implicit_impl_as_method(63)、0002 unused_value(37)；小族只剩 0035(13)/0078(13)/0006(12)/0004(11)/0001(9)/0027(5)/0009(3)/0007(2)/0067(1)。
+- task_id: T0r2
+
+### FIXED(2026-10-20 轮次 R21 / BUG-345)
+- 改了什么：6 份 `.mbt` —— 删 12 处字段级冗余 `pub`、给 6 处 `Number(...)` 模式补 `..`、把 1 处 `ignore([])` 换成 `()`。零接口、零行为变更。
+- 实测锁钉：`moon check --target js --json` → 1694 → **1675** warnings / 0 errors，`error_code` 8/21/13 命中 **0**；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`check_pkg_imports` / `check_mbti_sync` / `check_tools_sync` PASS；直调 moonfmt.exe 逐行比对非漂移分歧 0。
