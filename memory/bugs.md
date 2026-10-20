@@ -5456,7 +5456,13 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 - note: 未自证面：`moon test --target js` 与 `moon build --target js` 在本机物理跑不了（见 BUG-329），故"测试全绿"交 CI 兜，PR 里如实标注。`.mbti` 里 `Int`→`Int32` 的 24 处改动与本单无关，是这次**成功的** `moon check` / `moonfmt` 顺手做的类型名规范化（见 BUG-330），已从提交里剔除。
 - task_id: T0-slave-moonc-0.10.16-result-api
 
-## BUG-329 [2026-10-20T12:44:00Z] [high] OPEN
+### FIXED(2026-10-20T14:10:00Z / BUG-328)
+- evidence: 20 个文件改动已在本分支 `slave/fix/moonc-0.10.16-result-api`：16 个测试文件里的 `is_ok()/is_err()` 调用点改写为 `is Ok(_)/is Err(_)`（`assert_false(x.is_ok())` 取反成 `is Err(_)`），`src/store/store_sqlite.mbt:1860` 一带的 `try? AssistantReg` 化石语法按可达性拆除。
+  基线（HEAD `34ce658`，本机实跑）：`moon check` → `Failed with 641 warnings, 26 errors`（23 条 4015 + `store_sqlite.mbt` 的 3002/4014 三条），rc=1。
+  修后（同一命令）：rc=**0**，`Finished. moon: ran 49 tasks, now up to date (1920 warnings, 0 errors)` —— 26 error 全清，warning 641→1920 的差额是 store 包编译成功后下游包全量暴露的存量（与本单改动行无关，见 detail 末段自证）。
+  补验（工具链修通后，见 BUG-329 的 FIXED 小记）：`moon test` 与 `moon test --target js -j 1` 均 rc=0、`Total tests: 1302, passed: 1302, failed: 0`；`moon build cmd/cli --target js` rc=0；发布链 `build_release.ps1 -Version 0.3.9 -SkipNative` rc=0 产出 `fist-mbt.js` 3747.3 KB 与 `fist-mbt-js-v0.3.9.zip`。本单 detail 里"测试全绿交 CI 兜"的未自证面已全部转为本机实测。
+
+## BUG-329 [2026-10-20T12:44:00Z] [high] FIXED
 - summary: [工具链/非本仓] 副机 `~/.moon/lib/core/_build/js/release/bundle/core.core` 缺失 —— 任何工程的 `moon build`/`moon test` 都在 LinkCore 步骤红，与代码无关
 - detail: 复现不依赖 FIST-Mbt：新建最小工程（`probe/probe`，单包 3 行 main，仅 import `moonbitlang/core/array`）跑 `moon build --target js` 与 `moon test --target js`，两者同报
   `probe/probe/p@Source@LinkCore:0: input ...\bundle\core.core missing`。
@@ -5467,6 +5473,15 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 
 影响：这台机器上「`moon test` 全绿」这类金条八自证**物理不可能**，只能做到 `moon check` 级自证 + CI 兜 build/test。修复属机器级、且要重建 stdlib 安装（`cli.moonbitlang.com` 出口 403，装不动），故只出方案不动手：要么从主机拷一份含 `core.core` 的 `~/.moon/lib/core/_build`，要么在能联网处装回本仓钉版 0.1.20260920。
 - task_id: T0-slave-moonc-0.10.16-result-api
+
+### FIXED(2026-10-20T14:07:00Z / BUG-329)
+- evidence: 本机已修好并实跑，**不需要联网、不需要从主机拷 `_build`** —— 缺的那一步用工具链自带的 `moonc bundle-core` 就地补上（`moonc --help` 原文：`bundle-core: bundle multiple core IR files into one`）。工序三步：
+  ① 输入正是本单 detail ③ 里重跑 stdlib 自身构建产出的那 79 个 `<pkg>.core`，路径 `~/.moon/lib/core/_build/js/release/bundle/<pkg>/<pkg>.core`，顺序照同目录 `all_pkgs.json` 的 `packages[]`（79 项，`abort` 居首）；
+  ② `moonc bundle-core <除 abort 外的 78 个 .core> -o core.core`。`abort.core` 刻意不进 bundle：`moon test --dry-run` 里每一条 `link-core` 都把 `bundle/abort/abort.core` 与 `bundle/core.core` 并列为两个输入，照此拆分即与编译器期望同形；
+  ③ 产出 `bundle/core.core` 4476287 字节 ⇒ LinkCore 的缺失输入补齐。
+- 修通后的实跑读数（同一分支、同一份代码，全部 rc 实测）：`moon test` rc=0，`Total tests: 1302, passed: 1302, failed: 0`；`moon check` rc=0（0 errors / 1920 warnings，与本单 detail 里 `--json` 的判据读数逐项一致）；`moon build cmd/cli --target js` rc=0，产物 `_build/js/debug/build/cmd/cli/cli.js`（这正好证实了 BUG-336 的判读：SOP 原来写的 `cmd/main/main.js` 在这条流水线下不会产出）；`powershell scripts/blackbox/build_release.ps1 -Version 0.3.9 -TargetDir temp/_release_probe -SkipNative` rc=0，产出 `js/fist-mbt.js` 3747.3 KB 与 `fist-mbt-js-v0.3.9.zip`；`node temp/_release_probe/js/fist-mbt.js --help` → `FIST-Mbt Help v0.3.9 (170 MCP tools)`。
+- 本单原判的修正（append-only，不改上文）："修复属机器级、要重建 stdlib 安装、出口 403 装不动"这一条**不成立**，正确定性是"安装侧缺 bundle 合成这道工序，编译器自己能做"。连带解除两条限制：① 金条八的 `moon test` 全绿自证在本机恢复可用；② 上一版交 CI 兜的 `moon test` / `moon build` 面现在可以本机实跑，BUG-328 的"未自证面"已补验。
+- 边界与副作用（如实记）：① 合成物落在 `~/.moon/lib/core/_build/js/release/bundle/core.core`，属机器级、不进仓库、不随本 PR 走，换机/重装工具链需重跑同一工序；② 同目录 `all_pkgs.json` 里那批 `\\?\` 长路径是上一轮为绕 moonc 的 Windows 长路径 ICE 手工改写留下的（`all_pkgs.json.orig-fossil` 是改写前的原件），本单沿用现状、未再动它；③ 本机仍靠 `MOONC_OVERRIDE` 指向自建 shim 才能跑 moon，这颗 ICE 未解（另单）。
 
 ## BUG-330 [2026-10-20T12:54:00Z] [medium] OPEN
 - summary: [工具链] moonc/moonfmt 0.10.16 把 `Int` 规范化打印成 `Int32` —— `moon fmt --check` 与 `.mbti` 生成面在新版下与仓库存量拼写系统性不一致

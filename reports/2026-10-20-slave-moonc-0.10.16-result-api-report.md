@@ -45,3 +45,15 @@
 - 本机实跑：`moon check --target js --json`（temp/check_after.json，未入库）、`moonfmt.exe` 直调幂等核对、最小工程 `probe/probe` 的 LinkCore 复现。
 - 子代理回传：`result-api-migrator`（110 处迁移清单、26→0 error 对照、`.mbti` 副作用自曝）。
 - 版本事实：`moon version` = moon 0.1.20261016 (1af328f)，`moonc -v` = v0.10.16+b1a0e846e，`~/.moon/lib/core/moon.mod` version = 0.10.16+b1a0e846e。
+## 复验（第 2 轮 / 2026-10-20T14:07Z）：工具链修通后的实跑补验
+
+上一节的"未自证面"（`moon test` / `moon build` 本机物理不可跑，交 CI 兜）已就地补验。根因不在本仓代码：`~/.moon/lib/core/_build/js/release/bundle/core.core` 缺，而补齐它只要编译器自带的 `moonc bundle-core`（工序与读数见 `memory/bugs.md` 的 `### FIXED(2026-10-20T14:07:00Z / BUG-329)`）。
+
+- `moon check` rc=0：**0 errors** / 1920 warnings（`ran 49 tasks`）。
+- `moon test` rc=0：**Total tests: 1302, passed: 1302, failed: 0**（金条八口径：按这一行判，不看 rc）。
+- `moon build cmd/cli --target js` rc=0 ⇒ `_build/js/debug/build/cmd/cli/cli.js`。
+- 发布链实跑：`build_release.ps1 -Version 0.3.9 -SkipNative` rc=0 ⇒ `js/fist-mbt.js` 3747.3 KB + `fist-mbt-js-v0.3.9.zip`。
+- 源建件冒烟：`node …/fist-mbt.js --help` → `FIST-Mbt Help v0.3.9 (170 MCP tools)`；同仓 `dist/fist-mbt.js` 的 `tools/list` 是 166 ⇒ 发行件落后源真源，本单不改 `dist/`（那是发布产物，归发布链）。
+- 新暴露的判据红（以前无法判）：`check_test_sync`（24 条声明 vs 实测 1302 + R2/R3 全红）、`check_badge`（1108/1108 vs 1302/1302）。两支都属"输入要一份真 moon test 日志"的守卫，本单只把读数摊开，改动落在下一发文档同步。
+
+判据修正：本单上一版写"warning 由 641→1920 不是本单引入"，本轮实跑进一步证实——1920 是 store 编译成功后下游包全量暴露的存量，与本轮补验的 test/build 面无冲突；测试面 0 失败即说明 `is_ok`/`is_err`→`is Ok(_)`/`is Err(_)` 与 `try?` 拆除在语义上没有改变断言语义（含 `assert_false` 取反那一族）。
