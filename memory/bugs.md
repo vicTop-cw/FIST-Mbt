@@ -5548,3 +5548,19 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-20 轮次 R21 / BUG-345)
 - 改了什么：6 份 `.mbt` —— 删 12 处字段级冗余 `pub`、给 6 处 `Number(...)` 模式补 `..`、把 1 处 `ignore([])` 换成 `()`。零接口、零行为变更。
 - 实测锁钉：`moon check --target js --json` → 1694 → **1675** warnings / 0 errors，`error_code` 8/21/13 命中 **0**；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`check_pkg_imports` / `check_mbti_sync` / `check_tools_sync` PASS；直调 moonfmt.exe 逐行比对非漂移分歧 0。
+## BUG-346 [2026-10-20T15:44:30Z] [medium] FIXED
+- summary: [测试面惯用法] 清零 0025 test_unqualified_package 全族 803 处：测试文件里的隐式导入名一律改 `@pkg.name` 显式限定，判据面 1675 → 872（单族占存量 48%）
+- detail: 起量 1675 warnings / 0 errors（BUG-345 收尾后的基线）。0025 是黑盒测试文件的遗留行为：`xxx_test.mbt` 不用写包名就能拿到被测包的公开名，moonc 0.10.16 判这为隐式导入并逐个给建议串 `Use `@server.foo` instead`。
+  ① 量法：803 条 loc 全部是单行标识符区间，先用 `temp/census25.py` 逐条回切源文件核对 `seg == name`（错位 0、跨行 0、已带点前缀 0），确认可以按 loc 精确改写而不必正则扫面。
+  ② 试点先行：先只对 `atgc*` 两个包下手（39 处，含带连字符的 `@atgc-old.` 这种最容易踩解析的形式），`moon check atgc atgc-old` + `moon test` = 17/17 通过，才铺满余下 40 份文件（764 处）。
+  ③ 同行同码去重二次命中：铺完后 `moon check` 仍报 6 处 —— 就是 BUG-344 记的那条量法定律（moonc 对同一 (文件, 行, error_code) 只报一次），第二轮按新 loc 补 6 处后归零。总计 803 处 = 39 + 764 + 6（第二轮 6 处里含首轮因列位漂移被主动跳过的重复项，跳过逻辑由 `seg != name` 守卫兜住，未误改）。
+  ④ 拆行连锁：加上 `@server.` 一类前缀后有 43 处调用越过 100 列，moonfmt 要求把实参拆行。用 `temp/apply_fmt25.py` 做**区间合并**：只在 norm（Int↔Int32、`~ :`↔`? :`）后仍不同的 hunk 上采纳 moonfmt 版，其余保留原行，从而只收拆行、不收 BUG-330 拼写漂移；18 份文件 43 个 hunk，其中 1 处 `desc~ :` 泄漏由手工还原为 `desc? :`。
+  净读数：1675 → **872**（−803），0 errors；`moon test --target js -j 1` 仍 `Total tests: 1302, passed: 1302, failed: 0`；43 份文件与 moonfmt **0 处分歧**（norm 后），bare LF 0，`Int32`/`~ :` 新增 0。
+- note: **本轮新坑（比 BUG-32 更直接）**：`moon check`/`moon test` 自己就会重写 24 份 `pkg.generated.mbti`（不只是 `moon info`），所以在可编译树上跑一次判据 = 立刻污染接口面；收尾必须 `git restore -- ':(exclude)*.mbt' '*'` 只回非 .mbt，再 `check_mbti_sync` 复验（641 条声明 PASS）。这条工序每轮都要走，不能靠"记得不 add"。
+  族选择理由：0025 是纯可定位、纯机械、零语义的族（编译器给全了替换文本），且占存量近一半，清掉后剩下的 872 条里 0020 deprecated(703) 成为绝对大头。
+- 后续建议：① 0020 按子族拆单打，`Json::value` 430、StringView `to_owned` 122、`str[:]` 42、`derive(Show)` 11、`is None/Some(_)` 若干；② 0079 implicit_impl_as_method(63) 需要补 `pub extend T with ...`，是接口面动作，单独一轮；③ 0002 unused_value(37) 多为测试里故意绑定的变量，改 `_` 前缀即可，属低风险小单。
+- task_id: T0r3
+
+### FIXED(2026-10-20 轮次 R22 / BUG-346)
+- 改了什么：43 份 `.mbt` 的 803 处隐式导入名 → `@pkg.name`（`@server` 210、`@display` 142、`@ops` 123、`@omega` 86、`@evolve` 54、`@router` 53、`@engine` 49、`@diff` 22、`@atgc` 20、`@atgc-old` 19、`@store` 19、`@decompose` 6）；18 份文件随之按 moonfmt 拆 43 个调用 hunk。零行为变更。
+- 实测锁钉：`moon check --target js --json` → 1675 → **872** warnings / 0 errors，`error_code` 25 命中 **0**；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；试点单独量过一次（`atgc`/`atgc-old` 17/17）；`check_mbti_sync`/`check_pkg_imports`/`check_tools_sync`/`check_plugin_sync`/`gen_plugins --check` 全 PASS；24 份被 check 重写的 `.mbti` 已还原。
