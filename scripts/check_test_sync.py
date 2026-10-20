@@ -96,6 +96,12 @@ EXEMPT = [
     ("docs/atgc-selfdrive-demo.md", "807", "该轮交付叙述里的当轮全量读数（交付记录，非现状断言面）"),
     ("docs/evolve.md", "807", "同型交付叙述：那轮改动后的当轮全量读数（非现状断言面）"),
     ("docs/features/F094-multi-butler-file-binds-positioning.md", "12", "F094 定位文档里该特性轮的**单包**读数（非全量总数声明）"),
+    # 2026-10-21（R32 现状面收口：把 AGENTS/README/README_EN/ARCHITECTURE/README.mbt/SOP/
+    # agent-map/deliverable/scoring_rubric 的 17 处旧数（1058/1112/1108/1260）全部改成实测 1302 之后，
+    # 现状面只剩下面三条——逐条判性质，它们都不是"忘了同步"：
+    ("README.md", "77", "里程碑表 `M8 | 2026-09` 行的当轮读数（同行自带日期=历史叙述，改写即伪造一次没发生的测量）"),
+    ("README.md", "162", "里程碑表 `Engine 回归 | 2026-10-17` 行里 `moon test --target js src/engine` 的**单包**读数（非全量总数声明）"),
+    ("docs/SHIP-PLAN-BLACKBOX-v2.md", "1058", "文首自述「日期：2026-09-28 ｜ v1.0」并挂「现状指针：本文件是 v0.3.0-beta 期的计划面记录」的规划快照（与 docs/improvement-plan-20261010.md 的 737 同型）"),
 ]
 
 # 历史记录类别：整路径豁免（按日期追加，改写即伪造历史）
@@ -263,8 +269,13 @@ def selftest() -> int:
     # 两条主张共存。夹具照这个形状写（否则 EXEMPT 的四条 native 条目在夹具里就是"失效豁免"，
     # R4 会当场判 baseline-clean 不绿 —— 那是设计，不是噪声）。
     native_old = "572"
+    # 2026-10-21（R32）：夹具必须跟着 EXEMPT 表长——上一轮登记了 BACKLOG 的 807/50、
+    # atgc-selfdrive-demo/evolve 的 807、F094 的 12 却没在夹具里写出对应声明，
+    # baseline-clean 当场被 R4 判红（"豁免失效"）。这一轮的三条新豁免同样各写一条。
     base = {
-        "README.md": _pair(total) + "\n> Native 后端" + _pair(native_old) + "（工作树带构建残留时）；干净树同一命令必崩，见 BUG-133",
+        "README.md": _pair(total) + "\n> Native 后端" + _pair(native_old) + "（工作树带构建残留时）；干净树同一命令必崩，见 BUG-133"
+        + "\n| M8 | 2026-09 | 36+ MCP 工具 + 77/77 测试 |"
+        + "\n| Engine 回归 | 2026-10-17 | `moon test --target js src/engine` 162/162 全绿 |",
         "AGENTS.md": _pair(total) + "\n> Native 后端" + _pair(native_old) + "，干净树必崩（BUG-133），不据任何旧数宣称双端同版全绿",
         "docs/deliverable.md": f"测试 **{total} 项全绿**\n| 43 测试数单一真源 | 当轮实测（233/233 全绿）|",
         "docs/agent-map.md": f"**{total} 项全绿**",
@@ -280,8 +291,15 @@ def selftest() -> int:
             "done(翻账全量测试 811/811 全绿)\n"
             "done(单包 `src/router` 测试 86/86 全绿)\n"
             "done(脚本自检面测试 CI 面 23/23、--all 面 62/62 全绿)\n"
-            "done(另一 done 行 JS 全量测试 737/737 全绿)"
+            "done(另一 done 行 JS 全量测试 737/737 全绿)\n"
+            "pending(native 侧自驱巡检行引述当时全量测试背景数 807/807)\n"
+            "done(Omega gate 策略自定义那轮单包测试 50/50 全绿)"
         ),
+        # 2026-10-21（R32）补齐的三条既有豁免声明面（真实文档里数还在，只是夹具此前没写过）
+        "docs/atgc-selfdrive-demo.md": "该轮交付叙述：全量测试 807/807 全绿（非现状断言面）",
+        "docs/evolve.md": "同型交付叙述：那轮改动后全量测试 807/807 全绿",
+        "docs/features/F094-multi-butler-file-binds-positioning.md": "F094 定位文档：该特性轮单包测试 12/12 全绿",
+        "docs/SHIP-PLAN-BLACKBOX-v2.md": "| moon test JS 后端 | **1058/1058 全绿** | 计划面快照（文首带日期）|",
         # 本轮新登记的 EXEMPT 条目必须在夹具里各有声明（R4 的设计如此，见上），
         # 否则 baseline-clean 会因"豁免失效"而红。此份供 improvement-plan 的 737 那条用。
         "docs/improvement-plan-20261010.md": "日期快照型规划文档：当轮 JS 全量测试 737/737 全绿（非现状断言）",

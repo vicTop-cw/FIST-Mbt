@@ -2,7 +2,7 @@
 topics: [sop, workflow]
 doc_kind: note
 created: 2026-09-24
-updated: 2026-10-16
+updated: 2026-10-21
 ---
 
 # Standard Operating Procedure
@@ -35,13 +35,13 @@ updated: 2026-10-16
 
 ## 测试基线
 
-- `moon test --target js` 全量 = 1260/1260 绿
+- `moon test --target js` 全量 = 1302/1302 绿
 - 单模块：`moon test --target js src/<module>`
 - 环境：`$env:MOON_HOME = "C:\Users\victo\.moon"`
 
 ## 发布
 
-- 部署路径：`_build/js/debug/build/cmd/main/main.js` → `scripts\patch_esm_main.py` → Copy-Item 到 AppData
+- 部署路径：`_build/js/debug/build/cmd/cli/cli.js serve` → `scripts\patch_esm_main.py` → Copy-Item 到 AppData（入口是 `cmd/cli`，且**必须带 `serve`**：裸跑只打印 help）
 - 重启 MCP server 后新代码生效
 
 ## 代码质量
