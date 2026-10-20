@@ -120,3 +120,20 @@
   `docs/agent-map.md` §五「自述的退出码必须实测」→ 本轮把它降了一档；两条新定律同轮入 §五
 - 上游任务面：`python scripts/fist.py` 的 `T0r24`（publish→claim→execute→submit→verify，驱动器 `temp/t24_drive.py`），
   终态 `status=已完成`；DELIV 十条见 `temp/fist-selfiter.db`
+
+---
+
+## 提交面回填（本笔 `docs:` 提交，写已存在的 hash）
+
+- 主件 **`c50ae66`**（8 个显式路径 / +270 −25，逐路径 `git add`、无 `-A`、无 `--no-verify`）；分支
+  `slave/guard/mbti-sync-fatal-rc` 链在 R42 的 `49395ef` 之后单独起支，**trunk 未推**。
+- 已推 gitcode，远端 `Start Git Hooks Checking [PASSED]`；MR 入口
+  `https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/mbti-sync-fatal-rc`（MR 由 owner 开）。
+  上一单遗留的 MR 面仍未动：R41 `source_branch=slave/guard/plan-landing-moved-face`、R42 `source_branch=slave/guard/exit-code-contract` 三笔都等 owner 开。
+- 本汇报落盘先于 staging 时 `check_publish_payload.py` P1 会真的红一格（报告未跟踪），这是那格的应有行为；本次先把报告逐路径 staged，
+  再复跑电池 ⇒ **37 格 / 失败 0 / SKIP 0 / 缺执行面的尺 0**（日志 `temp/g29.txt`）。
+- `cleanup_artifacts --check` 的 `temp/` 那一面**每跑一次取证就涨一件**：正文那行的 663（86 根 `.db` + 576 个 `temp/` + 1 个 `scripts/` `_` 件）
+  属它自己的采样时刻，本笔回填时复读到 665。故此处**不追一个绝对数**，只记形状与增量来源——同一条律的现场应用：
+  **一组数字要么一次跑齐，要么标清各自时刻**（本轮 §五 新律，正文已用它更正过上一轮的 31/U 38）。
+- FIST：`T0r24` execute→submit→verify 已走完，终态 `status=已完成`；`temp/t24_drive.py` 的 DELIV 十条与本报告一一对齐。
+  下一单 `T0r25`（BUG-369 第三把尺 `check_pkg_imports`，棘轮 8→1）。
