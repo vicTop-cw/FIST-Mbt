@@ -1,6 +1,8 @@
 # 2026-10-21 R41 汇报：`slave/guard/plan-landing-moved-face` —— 搬家态 + 判定面棘轮，顺手抓到「自述 rc=2 是幻影」（BUG-367 D 类 / T0r22）
 
-- 分支：`slave/guard/plan-landing-moved-face`（链在已推的 `slave/guard/execution-face`（`f73788d`）之后单独起支；**trunk 未推**，MR 由 owner 开）
+- 提交面：主件 `095bf31`（17 件 / +477 −57）+ 本汇报的回填二笔；分支 `slave/guard/plan-landing-moved-face`
+  （链在已推的 `slave/guard/execution-face`（`f73788d`）之后单独起支；**trunk 未推**）已推 gitcode，远端 `Start Git Hooks Checking [PASSED]`，
+  MR 入口 `https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/plan-landing-moved-face`（MR 由 owner 开）
 - FIST：根任务 `T0r22` 走 publish→claim→execute→submit→verify 全生命周期（`--created-by human_steward` / `--assignee slave-guard`），连续第廿二轮自我迭代可证
 - 台账：BUG-367（low，**仍 OPEN**：A/B/C 三档留裁，D 类 `landed[2026-10-21 R41]`）+ 新增 BUG-369（low，**OPEN**：退出码自述面幻影家族）
 
