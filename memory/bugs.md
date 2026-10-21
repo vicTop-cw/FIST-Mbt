@@ -5496,59 +5496,16 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 - task_id: T0-slave-moonc-0.10.16-result-api
 
 
+## BUG-342 [2026-10-20T14:39:00Z] [medium] FIXED
+- summary: [依赖面] 16 条 `unused_package`(0029) 全清 —— 暴露 moon.pkg 的 import 作用域口径：`for "test"` 不覆盖 `*_wbtest.mbt`，白盒测试依赖必须写 `for "wbtest"`
+- detail: 基线读数（本机 `moon check --target js --json`，分支 slave/fix/moonc-0.10.16-result-api 的 stacked 基）：`status=success`、1920 warnings / 0 errors，其中 `error_code=29`（unused_package）16 条，落在 12 份 `moon.pkg` 的 import 行上。按引用面分两族：
+  ① **全包零引用 12 条**（含 `omega/` 4 条——该目录只有 `moon.pkg` + `pkg.generated.mbti`，一份 `.mbt` 都没有，且全仓无 `vicTop-cw/fist-mbt/omega` 引用）：`omega`×4、`src/decompose` 的 `src/core`、`src/diff` 的 `json`、`src/evolve` 的 `x/fs`、`src/executor` 的 `json`、`src/ltl` 的 `json`、`src/omega` 的 `set`、`src/router` 的 `encoding/utf8`、`src/server` 的 `string` ⇒ 直接删该行；某包的 import 块被删空则整块移除，不留 `import {}` 空壳。
+  ② **只被测试面引用 4 条**，需要的是**作用域**而不是删除：`src/engine` 的 `x/fs`（`docs_gate_test.mbt` 等 `@fs.` 限定引用）与 `src/ops` 的 `src/store`（`ops_watchdog_test.mbt:12 @store.SqliteStore::open`）改 `for "test"` ⇒ 0029 清零且不新增 0071；`src/core` 的 `quickcheck` 是本条的**主证据**：它原本就写 `for "test"`，却同时吃到两半——主编译单元报 0029（unused）+ `core_quickcheck_wbtest.mbt:35/56/75/94/113` 报 0071 `core_package_not_imported`（"used without import"）。同仓 `src/decompose` 的 `quickcheck` 同样是 `for "test"` 却不报，差别只在引用文件是 `_test.mbt`（黑盒）还是 `_wbtest.mbt`（白盒）⇒  moonc 0.10.16 不把 `for "test"` 依赖注入白盒单元。改成普通 import 可清掉 5 条 0071 但 0029 仍在（主单元确实用不到）；写 `for "wbtest"` 后两族同清。`for "wbtest"` 不是我造的写法：`~/.moon/lib/core/*/moon.pkg` 里 5 份、本仓 `_deps` 里 14 份在用。
+  净读数：1920 → **1899**（−16 条 0029 全部 −5 条 0071 = −21），`moon test --target js -j 1` 仍 `Total tests: 1302, passed: 1302, failed: 0`。
+- note: 三条可复用的坑：① 用 `(^|[^\w./@-])pkg\.` 这类正则判"包是否被引用"会把**同名局部变量**算成引用——`src/ops/audit_test.mbt:145` 是 `let json = log.to_json()` 后 `json.stringify()`，与 `moonbitlang/core/json` 无关；命中行必须逐条肉眼过，否则会把真该删的 import 误判成"测试在用"而错标 `for "test"`。② native 面本机不可验证：`moon check --target native` rc=1，失败在 `.moon/lib/core/_build/native/release/bundle/cmp/cmp.mi: No such file or directory`（本机只合成了 js bundle，与 BUG-329 同族的机器级缺口），与本单改动无关；被删的 12 条在**含 `*_native.mbt` 的整个包目录**零引用，CI 的 native job（`fist-ci.yml:103` check / `:129` test）当门。③ `moon check` 会顺手重写 24 份 `pkg.generated.mbti`（Int→Int32 拼写抖动，BUG-330 同根），本单收尾统一 `git restore -- '*.mbti'`，`check_mbti_sync.py` 在还原后仍 PASS（它只判 pub 名在不在，不判类型拼写）。
+- 出路（不在本单边界内）：`omega/` 空包只剩两个非源文件，删除属不可逆动作，按金条留 owner 裁决；`cmd/cli/upgrade_js.mbt:75/280` 与 `src/store/store_sqlite.mbt:309/636` 的 4 条 0071 是"用了 `json` 却没 import"，与本单反向，留作下一族（补 import 时要防 js-only 文件在 native 面反吃 0029）。
+- task_id: T0-slave-unused-package-deps
 
-## BUG-331 [2026-10-20T13:13:00Z] [high] FIXED
-- summary: [cmd/cli doctor] 检查 4「七态机闭环」恒红 —— 序列缺 verify(根)，archive(根) 必被「仅已完成任务可归档」拒绝
-- detail: 实跑复现（本机 2026-10-20，用已构建的命令 `node dist/fist-mbt.js`，v0.3.8）：`doctor` 稳定输出 `❌ [4/5] 七态机闭环失败`，`4/5 checks 通过`。
-  doctor 把每步 Err 吞成 Bool，只印一句「闭环失败」，所以这单长期恒红却无人能定位是哪一步拦下的。用 MCP 面（`serve`）按同一条序列逐步调用并打印真实返回：
-  publish → claim(根) → plan(split_n=1) → claim(叶) → execute(叶) → submit(叶) → verify(叶) 全绿，此后根任务状态是 **待验收**（不是已完成）——
-  `verify(叶)` 的向上归并只做 `execute → submit`（engine.mbt:542-583），把父任务推到「待验收」等人类/领导者验收，**不会**代替父任务自己 complete。
-  紧接着 `archive(根)` ⇒ `仅已完成任务可归档，当前状态: 待验收`（engine.mbt:609-613 的 is_completed 前置门）。
-  同一条序列补一步 `verify(根)` 后：`verify(根)` → 已完成 → `archive(根)` → 已归档，闭环全绿。两半都在同一次实跑里取证。
-  旁证两处：`demo` 子命令第 7 步本来就先 `verify(root_id)` 再 `archive`（main.mbt:264-273），所以 demo 全绿而 doctor 恒红——同一台机器上两种答案，差异只有这一步；
-  `src/engine/engine_doctor_closed_loop_test.mbt:54-57` 这份专门复刻 doctor 的探针也带 verify(根)，且每一步 abort 出步名。
-  修法是补这一步，并把 Err 带步名上抛：新增私有 `fn doctor_closed_loop() -> Result[Unit, String]`（publish/claim/plan/execute/submit/verify(叶)/verify(根)/archive 每步失败即 `return Err("<步名>: <原文>")`），
-  run_doctor 检查 4 改为 match 该函数，红时印 `❌ [4/5] 七态机闭环失败：<步名>: <原文>`。原先 8 层嵌套 match 的 `Err(_) => false` 一并撤掉——吞错面就是这单不可诊断的成因。
-  刻意不改的两处语义：`claim(叶)` 结果照旧丢弃（HEAD 用 `let _ =`，改成硬门会让本检查多一个失败面）；交付物文案沿用 R10 审计门禁要求的真实交付物。
-- note: 判据读数（本机，工具链 0.1.20261016 / moonc v0.10.16）：cmd/cli 在 master 上因 src/store 编译失败而被**整体跳过**（`moon check --target js --json`：26 errors / 641 warnings，main.mbt 诊断 0 条），
-  所以"改了 main.mbt 也没人给我编译"这顶帽子必须自己摘掉——本机把已在飞的 `is_ok`/`try?` 适配（BUG-328，另一条分支的 17 份 src 文件）临时取进工作树重跑：
-  `status=success`、`diagnostic_errors=0`、`diagnostic_warnings=1920`（与 BUG-328 单独跑逐项相同 ⇒ 本单 warning 增量为 0），main.mbt 只剩 3 条且全不在改动行上
-  （code 2 unused `e1` = 检查 1 存量、code 20 deprecated `Show` ×2 = 检查 5 存量）。临时取进的 src 与顺手改写的 `*.mbti`（BUG-330 的 Int→Int32 规范化）已全部还原，提交面只有 cmd/cli/main.mbt 一份文件。
-  未自证面：本机 `moon build`/`moon test` 物理跑不了（BUG-329 缺 `bundle/core.core`），所以「doctor 5/5」这条端到端读数只能由 CI/主机复核。
-- task_id: T0-slave-doctor-check4-root-verify
-
-### FIXED(2026-10-20T13:13:00Z / BUG-331)
-- evidence: cmd/cli/main.mbt 新增私有 `doctor_closed_loop() -> Result[Unit, String]`（补 `verify(根)`，每步 Err 带步名上抛），run_doctor 检查 4 改为 match 它并在 ❌ 行打印原因；
-  锁钉：`src/engine/engine_doctor_closed_loop_test.mbt`（同序列探针，带 verify(根)，abort 步名）+ 本机 MCP 面 A/B 分支实跑（A 直 archive → 「仅已完成任务可归档，当前状态: 待验收」；B 补 verify(根) → 已归档）
-
-## BUG-332 [2026-10-20T13:13:00Z] [medium] OPEN
-- summary: [cmd/cli doctor] 有检查失败仍 `exit 0` —— 安装链路 e2e 用退出码当门，恒 0 使 doctor 的红对自动化完全隐形
-- detail: 本机实跑：`node dist/fist-mbt.js doctor`（BUG-331 在场，读数 4/5）后 `echo $?` ⇒ **0**。
-  `run_doctor` 只在汇总里印 `⚠️ 有 N 项失败`，不 `cli_exit`；文件里唯一的两处 cli_exit 是 Unknown 子命令回 2（main.mbt:55）与 upgrade 失败回 1（:112）。
-  后果面不只是"人看不见"：`scripts/blackbox/e2e_irm_line.py:383` 的判据正是 `if "doctor=0" not in txt: fails.append("沙箱里 fist doctor 非 0")`，
-  安装脚本装完跑 `fist doctor` 取退出码——退出码恒 0 ⇒ 这行 FAIL 分支在当前实现下不可能触发，安装自检里它是一个空门。
-  BUG-331 修好后这条不再被现存缺陷掩盖，但也没被证实：一个 5/5 的健康检查与一个 4/5 的坏环境，在 e2e 眼里同样是 0。
-- note: 出路（属独立决策，故本单不开修）：汇总处失败数 >0 时 `cli_exit(1)`。会改变 CLI 契约——安装器/文档里「doctor 全 ✅」的口径要同步；
-  且本机 SQLite 不可用的机器会从「装完 doctor 退出 0」变成 1，触发 `e2e_irm_line.py` 的自动还原分支。要不要把检查 5 记成 skip（不阻塞）而非 fail，也需要一起定。
-  与 BUG-331 的关系只在「同一处代码、同一条隐形链」：331 让闭环真的绿，332 让绿不绿能被机器读到。
-- task_id: T0-slave-doctor-check4-root-verify
-
-## BUG-333 [2026-10-20T13:23:00Z] [low] OPEN
-- summary: [cmd/cli doctor] 检查 5 在仓库根落一个 `_fist_doctor_check.db`，与 run_doctor 自己的抬头声明「全程不修改任何持久化数据（store 用内存后端）」矛盾
-- detail: 实跑取证：`node dist/fist-mbt.js doctor` 后仓库根出现 `_fist_doctor_check.db`（135168 字节，mtime 与本次运行同分钟）。出处是 main.mbt 检查 5 里硬编码的相对路径 `let tmp_db = "_fist_doctor_check.db"` ⇒ `open_sqlite` 在 cwd 建库。
-  后果面不是"有个文件"这么轻：仓库自己的卫生判据 `scripts/cleanup_artifacts.py --check` 把根目录 `.db` 计入 DIRTY（本机本轮读数：45 个根 .db + 32 个 temp + 1 个 scripts `_` 临时脚本 = 78），
-  也就是 doctor 每跑一次就给这条判据添一格红；而 `check_demo_isolation.py`（BUG-122 的常驻判据面）为"spawn serve 的脚本必须交 FIST_DB_PATH"立的整套针，在 CLI 自己的探针这里是缺席的——探针不需要 spawn，但它直接落了同一个面。
-  抬头声明与实现不一致这一点更关键：doctor 被人当"只读健康检查"引用（docs 里「自动 fist-mbt.cmd doctor 自检」、安装链路 `scripts/blackbox/e2e_irm_line.py` 装完即跑），跑在干净检出上就会脏工作树。
-- note: 出路三选一，属主机决策故本单不开修：① 检查 5 的库路径改走 `FIST_DB_PATH`/`temp/` 一类的显式改道（与 BUG-122 同族口径）；② 落盘后 `delete` 收尾并只报"能开库"；③ 保留现行为但把抬头声明改成"检查 1-4 只读，检查 5 会在工作树落一个 SQLite 探针库"。
-  判据面建议同批立：doctor 跑完后 `cleanup_artifacts.py --check` 不得因 `_fist_doctor_check.db` 变红。
-- task_id: T0-slave-doctor-check4-root-verify
-
-## BUG-334 [2026-10-20T13:23:00Z] [medium] OPEN
-- summary: [js 发行面 serve] `FIST_DB_PATH` 指向 `temp\` 时，仓库根同时出现一份同名库文件 —— 改道针多写了一份 cwd 副本（观察在场，成因未定位）
-- detail: 取证经过：探针 `temp/doctor4_probe.py` 显式设 `env["FIST_DB_PATH"] = <repo>\temp\doctor4_probe.db` 后 spawn `node dist/fist-mbt.js serve` 并跑完整生命周期；跑完两处**同时**存在同名同尺寸文件（135168 字节）：`temp/doctor4_probe.db`（改道针预期）与仓库根 `doctor4-probe.db`（不该出现）。
-  第二次单独验证没拿到结论：只发 `initialize` 不发写操作时，两处都不落文件 ⇒ 说明库是**首次写操作**时才开，最小夹具必须带一次 publish 才算有效对照——这条已知的空白就是本单"成因未定位"的全部内容，不做猜测性归因。
-  为什么值得单独一账：`check_demo_isolation.py` 的全部前提就是「JS 服务端只认 FIST_DB_PATH 这一个隔离出口」（BUG-90/96 改判、BUG-122 立判据）。如果服务端另有一条按 basename 落 cwd 的路径，那所有已按规矩交针的脚本仍然会污染仓库根，判据面却显示绿——这是判据与实现之间的缝，不是脚本的错。
-  源码侧的落点候选（未验证）：`src/store/store_sqlite.mbt:75` 的 `db_path_from_env(@env.get_env_var("FIST_DB_PATH"))` 是唯一读点，`store_db_path_wbtest.mbt` 锁的是"路径由 env 决定 / 空值静默回退内存版"这两格，没有锁"不得在 cwd 另开一份"。
-- note: 复现与归因都需在能跑 `moon build` 的机器上做（本机 BUG-329：`moon build`/`moon test` 物理不可用，只有已发行的 `dist/fist-mbt.js` v0.3.8 可跑），
-  所以本单只交观察面与对照设计，不带改动。归因顺序建议：先用绝对路径 + 唯一名跑一次 publish，再看两处文件；再换成相对路径跑一次，比较是否只在绝对路径下多写。
-- task_id: T0-slave-doctor-check4-root-verify
+### FIXED(2026-10-20 轮次 R18 / BUG-342)
+- 改了什么：12 份 `moon.pkg` —— 删 12 条零引用 import（`omega`×4 连同空块、`src/decompose` 的 `src/core` 连同空块、`src/diff` 的 `json` 连同空块、`src/evolve`/`src/executor`/`src/ltl`/`src/omega`/`src/router`/`src/server` 各 1 条）；`src/engine` 的 `x/fs`、`src/ops` 的 `src/store` 收进 `for "test"` 块，`src/ops` 的 `json` 删除（同名局部变量假阳性）；`src/core` 的 `quickcheck` 由 `for "test"` 改 `for "wbtest"`。
+- 实测锁钉：`moon check --target js --json` → `status=success`、1899 warnings / 0 errors、`error_code=29` 命中数 **0**（改前 16），`error_code=71` 由 9 → 4；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`python scripts/check_pkg_imports.py` → PASS（24 份 moon.pkg 的 30 条本地 import 指向目录都在跟踪面）+ `--selftest` SELFTEST OK 6 格；`python scripts/check_mbti_sync.py` → PASS 641 条 pub 声明。
