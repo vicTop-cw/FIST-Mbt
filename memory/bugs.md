@@ -5777,3 +5777,23 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 - note: 定级 medium 的理由：方向是 fail-closed（合法放行被判 BadSignature），不会造成伪造通过，所以不是安全洞；但后果是「配了 star-gate 就必然拒绝」，这条门禁在真实数据面上从未成立过。动的是产品语义（验签输入到底哪些字节），按金条四留指挥官定夺，本单只入账不开修。
 - 后续建议: ① 优先出路 (a)，KAT 夹具连同 canonical 规则一起钉住（`star_gate.mbt:78` 那条靠注释同步的规则需要一个会红的替身）。② 普查同类形状：凡是「把 String 当字节序列交给外部协议」的调用点都该走 `@utf8.encode`——`grep -rn "to_bytes()" src cmd atgc*` 复核一遍，逐格判是协议面还是内部面。③ 若指挥官暂时不动实现，建议在 `docs` 面明确标注 star-gate 当前不可用，避免下游把它当已生效的门。
 - task_id: T0r14
+
+## BUG-361 [2026-10-21T03:30:00Z] [medium] OPEN
+- summary: [惯用法基线决策面] 0020 弃用面最后一族 `Json::value` 判据面 430 处 / 文本面 441 处，跨 9 个包 53 个文件；三条可实施形态的代价差一个数量级且互不可替代 ⇒ 按金条四只出量尺不开修。量尺稿 `docs/decisions/2026-10-21-json-value-430-decision.md`。选定之前 0020 面停在 448、总 warnings 停在 489，本项目的「提交前零 WARNING」硬要求在这一族上没有绕行路径
+- detail: 这一族和前三个弃用族（`not(x)` 203、切片 42、布尔/字符串访问器 22、同一原语改名 12）的性质不同：那几族都是**逐字改名**，本族 prescribed 的是一个**表达式形态**，所以「落成什么形状」是产品决定而不是机械决定。本单元把它拆成四格实测：
+  ① 语义面（实测 core）：`~/.moon/lib/core/json/json.mbt:79-86` 的弃用体逐字就是 prescribed 表达式 `if self is Object(obj) { obj.get(key) } else { None }`，且 core **不提供**任何现行替代键访问器（`json.mbt:17-72` 其余弃用件都不是键访问）。⇒ 收口只能是「判据面不再报」，不存在「改坏语义」的风险面，这一点和 BUG-359 那两族落到同一条 primitive 完全同型。
+  ② 作用域面（4 组探针实测，`temp/probe_dup_helper.py` / `probe_dup_helper2.py`，每组跑完即回退并复测判据面）：同包两份生产文件各写一份 `fn jget` ⇒ `The toplevel identifier jget is declared twice`（rc=1）；同目录两份黑盒 `_test.mbt` ⇒ 同样 declared twice；生产文件 + 白盒 `_wbtest.mbt` ⇒ 同样 declared twice；只有生产 + 黑盒这一组 ⇒ rc=0 / 0 errors。三条定律直接改写辅助件计数：**辅助件按作用域算不按文件算**（包作用域 8 份 + 黑盒作用域 7 份 = 15 份覆盖 53 个文件），且黑盒看不到包私有件 ⇒ 那 7 份不可省。本单踩到的正是「草稿按每文件一份外推」的形状，实测把它推翻了。
+  ③ 三案同站点对等量尺（同一批 25 处，`src/omega/gate.mbt`）：A（每作用域一个私有辅助件）numstat +35/−25、`moon check` 464 warnings / 0 errors、value 族 430→405、moonfmt 新增分歧 **0**（D0=5→D1=5），外推全量 ≈ +591/−441；B（就地内联 `if … is Object(obj)`）numstat +26/−25（比 A 少 9 行）、判据面读数与 A 逐格相同，但 moonfmt 新增分歧 **128**（D0=5→D1=133），外推 ≈ 2260 行；C（房内 `arg_str` 式逐处展开嵌套 match）实测 1 处手写 4 行→8 行，**不可机械批处理**（410 个 match-head 各自要判原 arms 有无兜底、没兜底的必须新增一条会改变失败路径的臂），外推 ≈ +1764 行 + 410 次人工判断。A 案另有 3 文件 54 处的整树背书：`moon test --target js -j 1` = 1302/1302/0、新增分歧文件数 0、`.mbti` 不变。
+  ④ B 案代价的**准确说法**（本单自己纠正的一处猜测）：初稿写「未复核 CI 是否有 `moon fmt --check` 门」，实际两条轨都有（`.github/workflows/ci.yml:80`、`.github/workflows/fist-ci.yml:49`），但两步都是 `continue-on-error: true`（2026-10-13 定因后按「A′ 第 1 条」降门不阻断）。所以选 B 的真实后果不是「CI 判死」，而是把一个**本就因工具链版本差而红**的步骤混进「本仓自造的分歧」，让 owner 那次根修裁决更难判——反过来，若指挥官恰好要批 nightly 全仓 fmt 那次根修，B 的 2260 行代价会被一并吸收。这条翻盘路径必须和 BUG-358 / A′ 根修放在一起看，不能单看本族。
+- note: 定 medium 而不是 low 的理由：不是「少一条读数」——489 warnings 里 430 条（88%）压在这一族，它是用户「提交之前一定不能有任何 WARNING」这条硬要求的**唯一大拦路**；搁着不动，warning 面就永久停在 489。同时它确实不该定 high：弃用件仍能正常编译运行，零功能风险。本单的结论只建立在「同 25 处对等实测 + 4 组作用域探针 + core 逐字取证 + 两条 CI 轨实读」上，B/C 的全量数字是**外推**，稿内逐处标注。
+- 后续建议: ① 请指挥官定五件事（稿 §7）：选案 / 辅助件命名（草稿用 `jget`，实测与 core 的 `Json::get` 不冲突）/ 放置（每包新建 `json_get.mbt` + `json_get_test.mbt`，还是挂既有文件尾）/ 黑盒作用域自带私有件是否可接受 / 收口口径认 430 还是 441（后者见 BUG-362）。② 选定后按稿 §6 的 9 批推进，单批 ≤60 站点便于终审，收口后 0020 面 448→18、总 warnings 489→48。③ 命名要一次定死：15 份重复件跨名漂移是本仓已记过的 BUG-330 同族形状。
+- task_id: T0r15
+
+## BUG-362 [2026-10-21T03:30:00Z] [low] OPEN
+- summary: [判据面缺陷] 编译器对 `Json::value` 站点**报不全**：文本普查 `.value(` = 441 处，`moon check --target js` 只报 430 处，**11 处沉默跨 8 个文件**（最多一处 `engine_contract_test.mbt` 文本 6 / 判据 3）⇒ BUG-344 那条「以 `error_code` 命中数作为收口口径」的铁律在这一族上给出的是**下界**
+- detail: 证据链四格：① 三种跑法读数逐格相同（暖跑 489/448/430、`moon clean` 后冷跑完全相同、touch 单文件再跑也相同）⇒ 排除聚合级缓存截断这个解释；② 反向哨兵 0 处（不存在「判据报了但文本没有 .value(」的文件）⇒ 不是普查口径太松；③ 决定性一格：`src/engine/engine_dispatch_test.mbt:47` 是真实 `.value(` 调用，在干净树的三种跑法里**都不被报**，只有把它改成新形态再跑才在诊断面现形 ⇒ 沉默是**逐文件**发生的，不是整族按比例均匀漏；④ `src/server/supervisor_tools_wbtest.mbt` 那处更干脆：整个白盒文件判据面 0 报，文本面有 1 处。
+  差额逐格（文本/判据/差）：`engine_contract_test.mbt` 6/3/3、`engine_triage_test.mbt` 15/13/2、`engine_circuit_test.mbt` 4/3/1、`engine_dispatch_test.mbt` 8/7/1、`engine_eval_test.mbt` 4/3/1、`engine_phi_test.mbt` 20/19/1、`engine_triage_skill_test.mbt` 6/5/1、`supervisor_tools_wbtest.mbt` 1/0/1。
+  为什么值得单独入账而不只是 BUG-361 的一行注脚：它的后果正是本仓反复记过的**「绿着的谎」**形状（BUG-68、BUG-357 第④类同型）——按 430 收口，清完后源码仍留 11 处弃用调用而门是绿的。两条出路：(a) 收口口径改为「文本普查 441 为分母，判据面归零只是必要条件之一」，代价=给 BUG-344 元规则加限定语、且「文本普查」要变成每个弃用族收口时的固定动作；(b) 维持 430 口径、接受 11 处留存并在稿内显式标注。两条都不该由副机代选：(a) 动的是「判据怎么算收口」这条元规则。
+- note: 定 low：不影响代码正确性，只影响**收口判据的可信度**。未复核两格——native 后端是否同样漏报（本机 native 工具链不可用）、这 11 处是否有共同结构特征（粗看分布在 match-head 与 `let` 绑定两种形状，未见统一形态，故不下结论）。结论只建立在「三跑法 + 反向哨兵 + 一处现形实验」上。
+- 后续建议: ① 若 BUG-361 选 A 案，落地时直接用文本普查当改写清单（441），这 11 处自然被收掉——两单合并执行成本最低。② 建议新守卫 `scripts/check_deprecated_text_census.py`：对每个 `error_code` 族比对「文本命中数」与「判据命中数」，报「判据面归零但文本有余」的形态；棘轮方向只许差额缩小。③ 普查其余弃用族是否同形漏报（`Show` 8+3、`utf8.encode` 3、FFI `Array` 3、隐式提升 1 各族做一次文本对照），已知 BUG-359 那两族是逐字命中、无差额。
+- task_id: T0r15
