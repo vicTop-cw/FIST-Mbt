@@ -83,4 +83,14 @@
 
 ## 回填（提交面 / MR / FIST 终态）
 
-- 待补：主件与收尾件 hash、分支推送回执、MR 入口、`T0r28` 终态。
+- 主件 `45dc6b8`：14 个显式路径 / +179 −20（`memory/bugs.md`、`memory/2026-10-21.md`、`docs/agent-map.md`、
+  `scripts/README.md`、本报告 + 9 份 `plugins/**` 投影），逐路径 `git add`、无 `-A`、无 `--no-verify`，分支起自 `332cd9b`。
+  staging 后复跑 `check_publish_payload.py` = PASS（将随包公开 1084 件 / 未跟踪 0 件）、`check_test_sync.py temp/pt28_raw.log` = PASS（实测 1302）。
+- 收尾件＝本回填段所在的第二笔 `docs:` 提交（提交面读数不写进自己所在的提交里，R40/R41/R42/R45 同形）。
+- 推送：分支 `slave/docs/bug369-fixed-ledger` → **gitcode**，远端回显 `Start Git Hooks Checking [PASSED]`、`* [new branch]`；trunk 未推。
+- MR 入口（由 owner 开）：<https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/docs/bug369-fixed-ledger>
+- `T0r28` 终态 **已完成**：`temp/t28_drive.py` 走 execute（DELIV 十段）→ submit → verify（验证者 commander），
+  `get` 回执 `{"id":"T0r28","status":"已完成","assignee":"slave-guard"}`。
+- 提交后复跑：电池仍 **37 格 / 失败 0 / SKIP 0 / 缺执行面的尺 0**（`cleanup_artifacts` 预存红读数 675 → 676，
+  temp/ 多 1 = 本轮 `t28_drive.py`，按声明期望命中、非回归）；变异台仍 14/14（`PREV_REV` 钉显式 commit，不随新提交漂移）。
+- 待指挥官：`python scripts/fist.py call archive --task-id T0r27 --by human_steward`（R45 误发的重复根任务，仍留在「已领取」）。
