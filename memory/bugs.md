@@ -5443,13 +5443,29 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 
 
 
-## BUG-326 [2026-10-20T11:58:40Z] [medium] FIXED
-- summary: [USAGE.md] 0.3.9 升版只同步了「三处真源」，漏了 USAGE.md 抬头自述 ⇒ check_doc_surface 在干净 HEAD 上红
-- detail: 8052e67 `chore(release): bump version 0.3.8 -> 0.3.9（三处真源同步）` 之后，
-  `python scripts/check_doc_surface.py` 仍报
-  `USAGE.md 自述版本 0.3.8 != moon.mod 0.3.9（若为历史陈述请放进带日期的时间线小节）`。
-  形状与 J14/BUG-136 同族：版本自述面不止一处时，「同步了三处」这句话本身会把第四处挤出口径之外——
-  数一下有几处是真源，恰恰是数错的那一步。
-- fix: USAGE.md 抬头改 `vicTop-cw/fist-mbt@0.3.9`（一行，无历史陈述需挪进时间线）。
-- evidence: 同机复跑判据 `python scripts/check_doc_surface.py` 修复前 FAIL 原文在上、修复后 rc=0
-  （PASS 行读数 170 工具 / 当前自述版本=0.3.9）。MoonBit 侧门禁因本机 moonc ICE 未自证，交 CI 兜（owner 2026-10-20 裁决）。
+## BUG-324 [2026-10-20T11:52:00Z] [high] FIXED
+- summary: [migrate_mooncakes_modjson.sh] 根因分流的兜底分支含反引号命令替换，且编译器 ICE 被误判成「源码编译错误」——指路器自己在最需要说话的一格里坏掉
+- detail: 副机首跑（Windows + moon 0.1.20261016）实测两处：
+  1. 兜底 `echo "… \`Error: [xxxx]\` …"` 在双引号里是**命令替换** ⇒ bash 打 `line 64: Error:: command not found`，
+     指路正文被吃掉，人读到的是一句断句（「上面原文里  点的文件:行」）。
+  2. 真错误是编译器 ICE（`Oops … This is a bug in the compiler` + `Sys_error("\\?: Invalid argument")`），
+     落进兜底被指成「直接去修那一处 文件:行」⇒ 把人往改源码的方向带，而这是工具链缺陷。
+     本步是依赖图/编译链上第一个会红的步，指错方向等于连续几轮白费（同 BUG-132/142 的「读数别被形状骗」）。
+  退出码本身正确（合成 ICE 实测 rc=1，非迁移错误照透传，不改「绝不吞真错误」纪律）。
+- fix: 兜底改单引号（`'Error: [xxxx]'`）；新增第 ④ 格 ICE 分流（`encountered an unexpected situation|This is a bug in the compiler`
+  ⇒ 指月 moon/moonc 版本与钉版对表，明确写「不是本仓源码写错」）；补 `--selftest` 七格合成对照
+  （ICE/源码错/缺包/mbti/首轮即过/路径失灵/就地迁移），逐格验退出码 + 指路 substring + **输出不得漏出 shell 自身错误**。
+- evidence: 修复前真实复现 `scripts/migrate_mooncakes_modjson.sh: line 64: Error:: command not found`；
+  修复后 `--selftest` 7/7 绿、真 `moon check --target js` 的 ICE 改判为 [编译器 ICE／工具链缺陷]；
+  变异对照（把反引号改回去）⇒ selftest 当场红 1/7、rc=1（判据是活的，不是装饰）。
+- boundary: 本机 moonc 的 `\?\` 长路径 ICE 属工具链缺陷（cli.moonbitlang.com 出口 403，无法钉回 0.1.20260920 也升不了），
+  不在本条关闭范围内；因此本仓 MoonBit 侧门禁（moon test/fmt）在副机无法自证，见 BUG-325。
+
+## BUG-325 [2026-10-20T11:53:00Z] [medium] OPEN
+- summary: [scripts/run_check_t0r21.py] 跟踪面里躺着带他人机器绝对路径的一次性判据，且未登记 scripts/README.md ⇒ check_scripts_index 在 HEAD 上恒红
+- detail: `python scripts/check_scripts_index.py` 在干净 HEAD（34ce658）报
+  `FAIL 以下正式辅助脚本未在 scripts/README.md 登记：run_check_t0r21.py`。
+  该文件硬编码 `C:\Users\victo\.moon\bin\moon.exe` 与 `cwd=r"E:\IDEProjects\AI\FIST-Mbt"`（BUG-127/36b1087 那一类「绝对路径出主机」的形状），
+  在任何其它机器/CI 上都跑不动，属 BUG-253 回归的一次性脚手架混进了跟踪面。
+- why_open: 两条出路（登记为正式工具 / 移出跟踪面）语义不同，且删除他人提交的跟踪文件是不可逆动作 ⇒ 挂起等 owner 裁决，不由副机代删。
+  本条只登记现状，不夹带处置。
