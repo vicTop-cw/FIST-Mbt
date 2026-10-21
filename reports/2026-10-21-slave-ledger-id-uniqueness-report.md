@@ -23,6 +23,8 @@
 - 改面规模：`memory/bugs.md` 抬头 4 处（BUG-370 状态位 + BUG-371/372 新抬头 + BUG-373 新单）与 3 段追加叙述；
   `scripts/gen_plugins.py` 两处（门④ + 总数导出）；`scripts/README.md` / `docs/agent-map.md` 文档面；`plugins/**` 9 份生成件。
   零 `.mbt` / `.mbti` 改动（任务包边界写死，且金条八差集证明成立）。
+- **口径如实**：FIST `execute` 回传的 tokens-in/out、cost、duration 是**按当轮体量估填**（本机没有 tokenizer 读数通道，
+  主机侧也没给计费面），不是实测；本仓只有 `moon test` / `moon check` / 判据 rc 那几组是实测。读账时请按这个口径读。
 
 ## 任务分配记录
 
@@ -77,4 +79,14 @@
 
 ## 回填（提交面 / MR / FIST 终态）
 
-- 待补：主件与收尾件 hash、分支推送回执、MR 入口、`T0r29` 终态。
+- 主件 **d610e2f**：15 个显式路径逐条 `git add`（无 `-A`、无 `--no-verify`），`+241 / −23`，含新报告本件；
+  staging 后复跑 `check_publish_payload` → PASS 1085 件 / 未被跟踪 0（写本报告时红过一次：文件未跟踪即属"将随包公开"的面，P1 拦得对）。
+- 分支 `slave/fix/ledger-id-uniqueness-gate` 已推 `gitcode`：远端回显 `Start Git Hooks Checking [PASSED]`、`* [new branch]`，
+  另有 "This repository moved" 提示（提示非失败，`docs/agent-map.md` §五 已记）。
+- **MR 入口交 owner**：`https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/fix/ledger-id-uniqueness-gate`
+- `T0r29` 终态 **已完成**（`temp/t29_drive.py`：execute → submit → verify，验证者 `commander`；DELIV 十一段，其中第 11 段如实写明本单未做的三项）。
+- `.mbti` 面实况：`moon check` 重写 18 份 `pkg.generated.mbti` 为 `Int32`（BUG-330 复现）；按 `Int32→Int` 归一后与 `git show HEAD:<文件>`
+  逐份相同 ⇒ 纯拼写差，`git restore -- '*.mbti'` 收回、未入提交，还原后 `check_mbti_sync` PASS。
+- 提交后复跑：电池 37 格 / 失败 0 / SKIP 0 / 缺执行面的尺 0；`cleanup_artifacts` 预存红本轮内 686 → 688（R46 收尾时为 676；temp/ 多 12 = 本轮证据件，非回归）；
+  `gen_plugins.py --check` rc=0（投影与账本同色）；变异台 17/17 rc=0（`PREV_REV` 钉显式 commit `350cd5c`，两条假绿闸仍成立）。
+- 待指挥官：归档 `T0r27`；R41–R47 各分支的 MR 由 owner 开。
