@@ -237,8 +237,6 @@ pub fn RouterConfig::default() -> Self
 pub fn RouterConfig::from_json(Json) -> (Self, Array[String])
 pub fn RouterConfig::to_json(Self) -> Json
 
-type StarAttestData
-
 pub struct StarGateOutcome {
   verdict : StarVerdict
   reason : String
