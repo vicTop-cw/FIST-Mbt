@@ -5656,3 +5656,37 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-21 轮次 R28 / BUG-352)
 - 改了什么：`src/server/mcpcf_embed.mbt` 9 处私有声明 `-> Result[@mcp.ToolResult, @mcp_types.MCPError]` 收缩为 `-> @mcp.ToolResult`、3 处体内 `Ok(...)` 包装剥除、7 个注册 lambda 在协议边界改调 `Ok(tool_x(args))`；`src/server/server.mbt` 的 `run_check_deny` 改 `-> @mcp_types.MCPError` 直接返回错误对象、3 个调用点包 `Err(run_check_deny(...))`。合计 2 份文件 +34/−36 行，零行为变更、零接口变更。
 - 实测锁钉：`moon check --target js --json` → 581 → **571** warnings / 0 errors，`error_code` 78 命中 13→**3**（残留 = server.mbt:797/852/867），1/2/6/7/9/20/27 六族计数逐格不变；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`moon build cmd/cli --target js` rc=0；`check_mbti_sync` PASS（24 份 / 654 条）、`check_pkg_imports` PASS（30 条）、`gen_plugins --check` / `--selftest` / `check_plugin_sync` PASS；2 份 `.mbt` moonfmt 非漂移分歧 0、bare LF 0。
+
+## BUG-353 [2026-10-21T01:53:00Z] [low] FIXED
+- summary: [惯用法面] 0002 unused_value 参数位 17 条的边界判定：positional 子族 6 处加 `_` 前缀清零（5 份文件），`~`/`?` 子族 10 条由编译器实证「改名即改契约」不可机械清理、转 BUG-354，包级 `let` 1 条归死码族
+- detail: 起量 571 warnings / 0 errors（BUG-352 收尾后的基线），0002 占 17。三格非显然的坑：
+  ① **`~`/`?` 参数的 label 就是参数名，`_` 前缀会连带改掉对外契约**。探针（`temp/p29.json`）：`fn p29_labelled(_x~ : Int)` 用 `p29_labelled(x=1)` 调用实发 4085「This function has no parameter with label x~」+ 4086「The labels _x~ are required by this function, but not supplied」；可选参数同理（`_z?` 使 `p29_optional(z=5)` 报 4085）。⇒ 上一单留下的「0002 参数位 17 条」里，只有 positional 那部分是机械单。
+  ② **MoonBit 没有保留 label 的改名语法**。探针试 `~y as _yy : Int` ⇒ 3001「Lexing error: unrecognized character "~"」+ 3002「unexpected token `as`」。全仓与 `~/.moon/lib/core` 也搜不到 ` as _` 形态。⇒ 想同时保住契约又不留告警，只有「真正消费该参数」或「删参数并改所有调用点」两条路，两条都是行为/契约变更。
+  ③ **positional 与接收者是安全的，且接口面可证零变化**。探针 B（`temp/p29b.json` 0 errors）证明 `_self` 作方法接收者合法、`_p`/`_q` 作 positional 参数合法且调用点无需改动；复跑后 `.mbti` 的实证更直接——positional 参数在接口文件里**只写类型不写名**（`pub fn FistEngine::audit_execute_gate(Self, String, String)`），带 label 的才写名（`task_id~ : String`）。本单 4 个受影响 pub fn 名在 24 份 `.mbti` 的 diff 里命中 0 条（237/237 全是 BUG-330 的 `Int`/`Int32` 漂移噪声）。
+  顺带一格工具教训：`derive(Copy, Show)` 作为**前置属性**写在 `_wbtest` 文件里被解析器拒（3002 unexpected token derive，提示期望 pub/priv/type/...），本仓惯用**尾随** `struct X { ... } derive(Show)`——探针首版就是踩在这里才多跑一轮。
+  净读数：571 → **565**（−6），0 errors；`moon test --target js -j 1` 仍 `Total tests: 1302, passed: 1302, failed: 0`。
+- note: 零接口变更 ⇒ `check_mbti_sync` 654 条不变。收口只看复跑 `error_code` 命中（0002 17→11）。探针文件 `src/engine/probe29_wbtest.mbt` 用完即删，未进判据轮次，测试面 1302 未受探针影响。
+- 后续建议: ① 残 10 条见 BUG-354（声明后不消费的参数是 API 真实面问题，不是风格）。② 残 1 条 `let laya_client_budget_ms`（server.mbt:642，零引用文档常量）与死码族一起判。③ 建议把「参数清理前先分辨 positional / `~` / `?` 三形态，`~` 与 `?` 需契约决策」写进 `docs/SOP.md`——这是本链第一次「同一告警族内两种形态的可动性完全相反」。
+- task_id: T0r10
+
+### FIXED(2026-10-21 轮次 R29 / BUG-353)
+- 改了什么：5 份 `.mbt` 共 6 处 positional 参数加 `_` 前缀——`src/engine/engine_circuit.mbt:250` `now_secs`、`src/engine/engine_eval.mbt:42` `self`、`src/engine/omega_strong.mbt:229` `self` + `230` `task_id`、`src/evolve/curriculum.mbt:200` `goal`、`src/store/store.mbt:211` `now`。合计 +6/−6 行，零行为变更、零接口变更。
+- 实测锁钉：`moon check --target js --json` → 571 → **565** warnings / 0 errors，`error_code` 2 命中 17→**11**，其余六族 1:9 / 6:12 / 7:2 / 9:3 / 20:524 / 27:1 / 78:3 逐格不变；`moon test --target js -j 1` → `Total tests: 1302, passed: 1302, failed: 0`；`moon build cmd/cli --target js` rc=0；`check_mbti_sync` PASS（24 份 / 654 条）、`check_pkg_imports` PASS（30 条）、`gen_plugins --check` / `check_plugin_sync` PASS；5 份 `.mbt` moonfmt 非漂移分歧 0、bare LF 0。
+
+## BUG-354 [2026-10-21T01:53:00Z] [medium] OPEN
+- summary: [API 真实面] 10 个 `~`/`?` 参数声明后从不消费（0002 残量的本体）：`by~`×2、`created_by~`、`ns?`×2、`lam?`、`max_rounds?`、`flush_bug_queue?`、`github_sync?`、`github_repo?`——按 label 改名即改契约（BUG-353 实证），所以出路只有「实现消费」或「删参数 + 改所有调用点」，两条都是行为/契约变更，需 owner 定夺
+- detail: 逐格现状（均已核对函数体）：
+  | 位置 | 参数 | 现状 |
+  |---|---|---|
+  | engine.mbt:87 `FistEngine::plan` | `by~` | 函数体不消费；server.mbt:1520 的 handler 从 JSON 取出 `by`（缺省 human_steward）一路传下来即丢，分支内无独立 audit 写入 |
+  | engine.mbt:883 `FistEngine::reject_task` | `by~` | 同上，server.mbt:1800-1802 取 `by` 传入后被丢；「谁驳回的」在任务状态面没有落点 |
+  | engine.mbt:783 `FistEngine::cold_publish` | `created_by~` | 文档写明「审计日志标记为 watchdog 自动发布」，但参数未被消费 |
+  | engine_dag_ext.mbt:1211 `plan_revise` / 1367 `goal_drift_check` | `ns?` | 体不消费。缓解事实：ns 由上一层 `engine_for_ns(ns)`（server.mbt:4174）承载，故这两格是**冗余契约**而非错数据 |
+  | evolve.mbt:135 `Archive::sample_parent` | `lam? : Double = 8.0` | softmax 温度形参未参与计算，选择规则实际不含它 |
+  | omega_tool.mbt:279 `batch_verify_fix` | `max_rounds? : Int = 3` | Omega 侧轮次上限未消费（同名语义在 omega_strong 里另有实现） |
+  | ops_watchdog.mbt:255 `watchdog_tick` | `flush_bug_queue?` | 开关未实现，传与不传同果 |
+  | bugreport.mbt:255/256 `report_bug` | `github_sync?` / `github_repo?` | GitHub 同步未实现（与本项目「推 gitcode、MR 由人开」的现状一致，但契约面仍挂着两个假开关） |
+  为什么不能像 BUG-348 那样机械清：这三类里除 `ns?` 两格，其余每一格都是「调用方以为生效」的语义面。加 `_` 前缀会让所有 `by=`/`ns=` 风格的调用点编译失败（4085/4086 实证）；写 `let _ = by` 之类的空消费能消警但把设计缺口藏起来；删参数则动 pub 接口与 MCP 入参 schema。**本链的原则是判据面不靠压制、也不靠假消费**，故留档待决策而不是就地糊过去。
+- note: 定级 medium 的理由不是「告警多」，是 10 条里有 4 条直接影响可追溯性（`by`×2 / `created_by` / `cold_publish` 的审计语义）。已核实的边界：`instrumented_tool` 的 call_log 会把原始入参落库，所以 `by` 在跨进程日志面可查，但任务对象/状态面不含驳回者——本单未复核 call_log 的字段保真度，不做超出证据的结论。
+- 后续建议: ① 三条出路给 owner 选：(a) 实现消费（plan/reject 把 `by` 写进任务历史或审计字段，cold_publish 把 `created_by` 落标记；代价=行为变更 + 可能动 store schema）；(b) 删参数并同步改 MCP 入参 schema 与调用点（代价=对外契约收缩，需版本说明）；(c) 保留现状但在函数文档注释里明确「该参数由上一层承载/暂未实现」，并给这 10 格加定向说明（代价=告警面继续留 10 条）。② `github_sync`/`github_repo` 与 `flush_bug_queue` 属「未实现开关」，建议与产品路线图一起判，不要单独动。③ 与 0078 残 3、0027 残 1、死码族一起构成当前 owner 决策清单。
+- task_id: T0r10
