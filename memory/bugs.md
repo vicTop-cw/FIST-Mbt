@@ -5830,3 +5830,90 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
   gitcode 远端 hooks `[PASSED]`；MR 入口 `https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/doc-surface-blindspot`，
   MR 由 owner 开）。提交前 37 格非零 4＝预存红 3 + 自造临时红 1（`check_publish_payload` 点名当时未跟踪的新报告），
   提交后该格复跑 rc=0 ⇒ 与 §实测锁钉 里那句「非零 3」对得上（那句读数是重跑 `gen_plugins.py` 之后的）。
+
+
+## BUG-365 [2026-10-21T22:10:00Z] [low] FIXED
+- summary: [守卫判据缺陷] `scripts/check_plan_landing.py`（计划文档点名落点 ↔ 跟踪面核对）把三类**不是路径的形状当路径判**：① `x.mbt:108/121/134` 这种「路径+行号后缀」点名的行号段没剥，`basename("…/134")="134"` 无扩展名 ⇒ 逃过 `base_ok` ⇒ **一个确实存在的跟踪文件被报成 missing**；② 日期/变量占位（`memory/YYYY-MM-DD.md`、`memory/model-router-caf-{ns}.json`）被当成具体路径去比对；③ **存档面**（`docs/archive/`、`reports/` 里的历史计划点名当年尚不存在的落点）与「活文档」混在同一个判定数字里。改前 56 条 findings 的构成实测＝判定面 28 + 存档面 17 + 占位虚报 9 + 行号后缀虚报 2
+- detail: 证据链四格（`temp/plan_landing_before.py` = `git show HEAD:scripts/check_plan_landing.py`，与现版跑**同一棵树**）：① 集合差 `comm` 实测 before=56 / after=45，`comm -23` 恰好 11 条、`comm -13` **0 条** ⇒ 改后没有新增任何一条判定，不是把虚报换成了漏报（这条是本单唯一能证明「只修假阳性、没顺手放宽判据」的读数）；② 11 条逐字点名：`plugins/source/references/omega-verification.md:33/60/65/68`、`src/server/mcpcf_embed.mbt:108/121/134`（①型，前者在 `docs/archive/improvement-plan-20260929.md`、后者在 `docs/decisions/2026-10-21-json-value-430-decision.md`）+ `memory/YYYY-MM-DD.md`×2、`memory/model-router-caf-{ns}.json`×4、`…-{safe_ns}.json`×1、`memory/research/score-YYYYMMDD.md`×1、`memory/reviews/yyyyMMdd.HH.mm.ss.md`×1（②型）；③ 恒等式 28+17+9+2=56 逐格对上；④ 修法三条各自最小：`LINE_SUFFIX` 在 `base_ok` **之前**剥后缀（只认「冒号后全是 `数字[/、-,]数字`」的形状，普通路径不受影响，`--selftest` 有 `line-suffix-keeps-paths` 反证）、`SHAPE_PLACEHOLDER` 把 `<…>`/`*`/日期/变量形态收进 `shapes` **出数不比对**（改前是被 `base_ok` 静默丢弃——静默丢弃同样是盲区，不给条数就没人知道有多少条目从未进入判据）、`is_archive_doc` + `judge` 返回第 5 元组 `face`，默认只判活文档面、存档面单独出数，`--all-faces` 可切回合并视图。
+  **白名单刻意不扩**（本单自己差点踩的坑）：`ARCHIVE_DOC_PREFIX` 只收 `docs/archive/` 与 `reports/`。我首版把 `docs/superpowers/` 也划进存档面，随即否掉——`docs/superpowers/plans/2026-09-24-probability-gate.md` 点名的 `scripts/_ai_prompt.md`、`_score_probe.py` 是**真未落地**，按「看起来像历史」就豁免等于给自己造免检牌，而本工具存在的唯一理由就是抓「计划写了没做」。边界钉成夹具 `archive-prefix-not-overbroad`（证明该前缀只 2 条、不误伤 superpowers）。
+- note: 定 low：只读诊断工具的读数缺陷，不参与 CI 红门、零 `.mbt` 改动。但它同时是 BUG-366 的**证据件**：一个从 `9267572`（2026-10-14 引入）起潜伏整整一周、最后改动在 `0e46b2a` 的假阳性之所以没人看见，是因为这把尺在 CI 与仓内电池里**都没有一格**。未复核一格：存档面那 17 条里是否混有「历史文档谎称已完成」的真虚报，本轮未逐条人肉判读（逐条裁决与 BUG-367 同属内容决策面）。
+- 后续建议: ① 判定面 28 条的处置不在本单，已单立 BUG-367 留裁决。② 任何「按前缀/颜色豁免」的白名单扩张必须同时补**反夹具**（证明豁免面之外仍会被抓），`archive-prefix-not-overbroad` 是这条的最小实现。③ 形状口径与分面口径都要出数：只打印「不比对」而不给条数，下一轮无法判断判据覆盖面多大。
+- task_id: T0r21
+
+## BUG-366 [2026-10-21T22:10:00Z] [medium] FIXED
+- summary: [守卫体系结构性盲区] 「一把尺不跑就等于一把坏尺」——本仓 24 把守卫里 `check_plan_landing.py` **既不在 CI 的任何一步、也不在任何一份电池里** ⇒ 它红不红没人知道，BUG-365 因此潜伏一周。根因不是「这一把尺漏挂」而是**电池没有真源**：历轮把电池写在 `temp/`（gitignore 面）手写了 **11 份**，格数 13→30→37 全靠作者回忆抄名单，抄漏的那一格永远不会被发现漏了。修法＝仓内电池真源 `scripts/run_guards.py`（G1 每把尺必须有执行面 / G2 电池不许点不存在的脚本 / G3 空宇宙自拒）＋ **把面门 itself 挂进 CI**（否则这条律又一次只写在文档里）
+- detail: ① 零执行面三向取证（全部实测，不是推断）：`git show HEAD:.github/workflows/*.yml` 七条工作流对 `check_plan_landing` **全部 0 命中**；`temp/run_guards*.py` 11 份对同一字符串 **`grep -l` 0 命中**；该文件自 `9267572` 起只有两次提交（引入 + `0e46b2a` 补占位过滤）⇒「有工具、无执行面」是唯一能同时解释「缺陷一周现形」与「六支文档守卫齐绿」的读法。附带一条同族事实：`.githooks/pre-commit` 内容只有 `moon check` 一行，且 `git config core.hooksPath` **未设置**（rc=1）⇒ 连这一行在本地都不生效。
+  ② 判据三条：`G1` 缺执行面 ⇒ rc=1 并**逐条点名**（只报个数等于不报）；`G2` 电池点了不存在的脚本 ⇒ rc=2（点了已删的尺＝账面绿、实际空转，正是 11 份手写电池的失效方向）；`G3` 守卫宇宙为空 ⇒ rc=2（沿用本仓「空宇宙 FATAL 自拒」定律）。CI 面名单**现读** `.github/workflows/*.yml`（正则抽 `scripts/*.py` 调用行）、电池面名单**现读** `CASES` ⇒ 两边都不抄名单，新增一把尺不给执行面，下次 `--list` 立刻红。
+  ③ 落地读数：`--selftest` = 现状 **24 把尺 / CI 面 21 / 电池面 22 / 缺面 0** + OK（9 格：G1 干净 / G1 抓漏面尺且必点名 / G3 三种空宇宙各自拒 / G2 自拒 / 真源现状无孤儿 / plan_landing 已进电池）；`run_guards.py`（不带参）跑 **34 格**，逐格打 `rc / 期望 / 结论`，格分三类 `gate` / `diag` / `known-red`——**预存红按声明的期望值命中即不算失败，但期望值必须带依据文本**（`expected()` 的 `why`），沿用 BUG-357「绿着的谎」的教训：不给依据的期望红等于免检牌。
+  ④ 变异实测（证明 G1 不是空门）：把 `check_plan_landing.py` 那一格从 `CASES` 删掉（CI 也没有）⇒ rc=1 且**点名该文件**，同时 `repo-current-has-no-orphan-guard` 那格转红；改回后 rc=0。
+  ⑤ 本单内一处自我纠正：`expected()` 首版把 plan_landing 的 rc=1 标成「预存红」是**错标**（它是只读诊断的常态读数、不是待修的门），故引入 `kind` 三分类 + 标签表，让红/诊断/门禁三种非零退出在汇总里分列，不再共用「红」这一个词——否则下一轮读汇总的人会以为有一扇待修的门。
+- note: 定 medium 而不是 low：它不是单点读数错，而是**决定其它所有守卫可信度**的元层盲区——24 把里有 1 把零执行面，「守卫全绿」这句话的覆盖面就是 23/24，而本仓多条定律（BUG-344 收口口径、BUG-357 绿着的谎）都以「守卫全绿」当前件。未复核两格：本机 native 目标不可用 ⇒ 电池未覆盖 `--target native` 面；`gated()` 两格依赖本机 `temp/chk47.json` / `temp/pt27.log`，跨环境读为 SKIP（不算绿也不算红，但也就没跑）。
+- 后续建议: ① 想把本地钩子做成真门：`git config core.hooksPath .githooks` 是机器级动作、且钩子里跑守卫会让每次提交慢几十秒，按金条四不自作，留指挥官。② 电池格数按**尺数**棘轮（读 `--list` 首句 24/21/22/0），不要再抄 `temp/` 里某份手写脚本的数字。③ 建议下一单把 `gated()` 的 dump/pt 两格改成 CI 内产物（CI 已经现产 dump，仓内电池读的是本机 temp ⇒ 不可复现）。
+- task_id: T0r21
+
+## BUG-367 [2026-10-21T22:10:00Z] [low] OPEN
+- summary: [文档 ↔ 实现落地面] `check_plan_landing` 修完假阳性后剩下的**判定面 28 条**（10 份活文档点名、26 条唯一路径，`memory/lock-config.json` 与 `scripts/_ai_prompt.md` 各被两份文档点名）：既不在跟踪面也不在磁盘上，且 **on-disk 0 条**（不是「写了没跟踪」，是「压根没写」）。按形状分四档待裁：**A 计划点名未落地 18 条**（最大一块 `docs/2026-10-11-multi-agent-lock-design-v3.md` 独占 8 条：6 个 `.mbt` + `memory/lock-config.json` + `templates/lock_wait_loop.md`；次块 `docs/plan-light-worktree-isolation.md` 5 条）；**B 外部件 4 条**（`src/adapter.js`、`src/eac.js`、`src/eac-login.js`、`src/vault.js`，属别的宿主，用本仓跟踪面当分母必然报 missing）；**C 历史一次性工具 3 条**（`docs/superpowers/plans|specs/2026-09-24-probability-gate*` 点名 `scripts/_ai_prompt.md`、`_score_probe.py`，`_` 前缀=本仓约定的临时件）；**D 搬家后旧引用 3 条**（点名的 `docs/2026-10-11-multi-agent-lock-design-v2.md`、`docs/2026-10-11-fist-mbt-upgrade-plan-v2.md`、`docs/improvement-plan-20260929.md` 三者**同名文件确实存在、只是在 `docs/archive/` 下**）。本单**只出数不改文档**：判「删文」还是「补做」属内容决策，按金条四留指挥官
+- detail: ① 为什么这 28 条值得单独入账而不是当噪音关掉：本工具的整条判据是「文档点名的路径必须存在于跟踪面」，而它**天然无法区分**「计划未执行」与「计划已作废、文档留着当历史」——处置话术已经把两种读法并排写进每一行（`若计划已说'已完成'则是虚报；若说'将新增'则属正常未做`）⇒ 分辨它需要读上下文，是裁决不是判据。② A 类里最扎手的一块：v3 锁设计稿点名 6 个 `.mbt`（`src/engine/engine_lock.mbt`、`src/executor/kill_argv.mbt`、`src/server/{assistant_ops,kill_exec,locks_ops}.mbt`、`src/store/store_locks.mbt`），而 `docs/archive/` 里同时存在 v2 设计稿的同名落点点名 ⇒ 要么整案未落地、要么落地时换了别的文件名下这批文；两种都改变「这仓有没有多智能体锁」这句话的答案，不该由副机代答。③ **D 类是本工具的一个真缺口，不是文档的错**：三条读数逐条核过 `git ls-files`， basename 全在跟踪面、只是目录从 `docs/` 变成 `docs/archive/`（归档动作发生在引用写下之后）。修法两条：(a) 给工具加第四态 `[moved] docs/archive/<basename>`，让「搬家」从「缺失」里分出来；(b) 改活文档里的引用。副机倾向 (a)——**搬家是可机械证明的事实，不该靠人改文**；但本轮不实现，因为新加一态会同时改变判定面条数与既有 selftest 的期望，属判据语义变更，按边界（本单声明「判据语义不改」）另立一轮。④ B 类是**判据宇宙**的问题：出路 (a) 给工具加「外部面」白名单（要按形状写，不能按文件豁免，否则复制 BUG-365 的免检牌形状）/ (b) 把这 4 条改写成正文里的「外部宿主路径，不在本仓」说明 / (c) 接受存量常驻、只盯新增。副机倾向 (c)+(b) 混合：**存量按声明接受、增量必须归零**，因为 (a) 的白名单一旦写下，本工具就只认识它同意过的路径。⑤ 数量现状（改后首跑）：54 份文档 / 354 条点名路径 ⇒ 判定面 28（missing 28、on-disk 0）+ 存档面 17 + 形态说明 26；`--selftest` 11 → 19 格 rc=0。
+- note: 定 low：零代码风险、零判据失真，纯文档 ↔ 实现一致性面；但**别读成「28 条都是文档陈旧」**——A 类若实为「设计已作废」，陈旧的是设计稿而不是代码；D 类恰恰相反，文档没错、是工具的宇宙里没有「搬家」这一格。未复核两格：A 类的 6 个锁 `.mbt` 是否以别的文件名存在（未做全仓符号级反查）；B 类外部件是否曾在别的仓落地过（本仓看不见）。结论只建立在「`git ls-files` 跟踪面 + 工作树磁盘面 + 逐条路径文本 + 三条 D 类 basename 反查」上。
+- 后续建议: ① 请指挥官分四档裁：A（补做还是作废这批设计稿）/ B（外部面口径写进工具 docstring 还是改写文档）/ C（历史一次性工具要不要留名）/ D（先认「搬家态」这条判据缺口，再决定要不要动文档）。② 无论选哪档，建议给本工具加**棘轮**：判定面条数只许下降（`gap_ceiling` 手法同 `check_deprecated_text_census`），这样裁决慢不会让盲区重新长回来。③ 若选「按形状给外部面白名单」，必须同时补一支反夹具证明豁免面之外仍被抓——BUG-365 已经把这条律钉成夹具了。
+- task_id: T0r21
+
+
+## BUG-368 [2026-10-21T22:10:00Z] [low] OPEN
+- summary: [预存红的依据面] `scripts/cleanup_artifacts.py --check` 把**已跟踪的真源** `scripts/_tool_registry.py` 数进「`_` 临时脚本」这一档并报红：读数 `DIRTY: 仓库残留 86 个根 .db + 536 个 temp/ 文件 + 1 个 scripts/ 下划线临时脚本（共 623）` 里的那个 `1` 就是它（`git ls-files "scripts/_*"` 全仓只命中这一份，而它自己的 docstring 首行写着「MCP 工具注册表的**单一真源读取实现**（内部共享模块，非独立工具）」）。该守卫只给档数不给文件名 ⇒ 这一格既虚报了一份**不该清理的文件**，又让人无法核对「623」由什么构成——而它在本轮新电池里是**已声明的预存红**（`expected(..., rc=1, why=...)`），依据文本若只写结论不写构成，数字从上一单的 608 漂到 623 没人看得出来
+- detail: ① 取证两格：`ls scripts/_*` = 只有 `_tool_registry.py`（外加被 `.gitignore:35 __pycache__/` 挡住的目录）；`git ls-files scripts/_tool_registry.py` 命中 ⇒ 跟踪面在、不是残留。② 与本单主题的接合点：BUG-366 立的律是「缺执行面的尺＝坏着的尺」，本条是它的**下一层**——有了执行面之后，**期望红的依据如果不可核对，那一格等于半开**。电池里现在这一格读 `rc=1 exp=1 ⇒ 预存红 OK`，判据没错，但「623 件的构成」和「其中 1 件其实是真源」两件事都不在任何尺子的面上。③ 修法三档（都不动本单元边界，留裁）：(a) 让 `cleanup_artifacts` 按档**逐条点名**（文件名打印出来，虚报当场可见，成本最低）；(b) 把 `scripts/` 的 `_` 档改成「未被 `check_scripts_index` 认领的 `_` 脚本」，即以索引守卫为真源、跟踪面自动豁免；(c) 维持现状但在电池 `why` 文本里写死构成与已知虚报。副机倾向 (a)+(b)：(c) 是把盲区从被测面搬到依据面。
+- note: 定 low：不参与红门（本机该格本就按期望红声明）、`--check` 是只读诊断、零清理动作。未复核一格：86 个根 `.db` 与 536 个 `temp/` 文件里是否还混有别的跟踪件（本条只核了 `scripts/` 这一档）。结论只建立在「`ls` + `git ls-files` + `scripts/README.md` 真源声明 + 电池 `expected()` 文本」上。
+- 后续建议: ① 与 `check_scripts_index`（R62）的「正式脚本=无 `_` 前缀」这条约定一起看：`_tool_registry.py` 是**约定内的例外**（真源、必须跟踪），所以判据应当读约定而不是读前缀。② 电池里每条 `known-red` 的 `why` 建议补「构成 + 已知虚报」，否则棘轮方向无法核对。
+- task_id: T0r21
+
+### FIXED(2026-10-21 轮次 R40 / BUG-365, BUG-366)
+- 改了什么：守卫 2 份（1 改 1 新）+ CI 1 份 + 工具文档 2 份，**零 `.mbt` 改动、零接口变更、判据语义不改**。
+  `scripts/check_plan_landing.py`：新增 `LINE_SUFFIX`（`base_ok` 之前剥 `path:12/34` 行号后缀）、`SHAPE_PLACEHOLDER`
+  （`<…>`/`*`/日期/变量形态收进 `shapes` 出数不比对）、`is_archive_doc` + `ARCHIVE_DOC_PREFIX`（只 `docs/archive/`、
+  `reports/` 两条，刻意不收 `docs/superpowers/`）、`judge()` 返回第 5 元组 `face`（活文档/存档面）、`main()` 加
+  `--all-faces` 与三段汇总（判定面/存档面/形态说明）；docstring 补 P3（形状口径）P4（分面口径）两段；`--selftest` 11 → **19 格**。
+  `scripts/run_guards.py`（**新增、仓内电池真源**，270 行）：`case/expected/gated` 三个构造器 + `CASES` 34 格 +
+  `ci_referred()` 现读 `.github/workflows/*.yml` + `guard_files()` 现读守卫宇宙 + `check_faces()` 三条判据（G1 缺执行面
+  rc=1 并点名 / G2 电池点不存在脚本 rc=2 / G3 空宇宙 rc=2）+ `face_report()` + `run_battery()` 逐格 rc/期望/结论 +
+  `selftest()` 9 格；格按 `kind` 分 `gate`/`diag`/`known-red` 三类，预存红必须带 `why` 依据文本。
+  `.github/workflows/ci.yml`：Scripts-index 守卫之后插三步（`run_guards.py --selftest` / `--list` / `check_plan_landing.py --selftest`）
+  + 一段注明 11 份手写电池与七天潜伏的因果。`scripts/README.md`：新增 `run_guards.py` 条目、`check_plan_landing.py` 条目追记缺陷③④
+  与 P3/P4 及新读数。`docs/agent-map.md`：§四 第 6 条把「提交前想确认守卫面」指向 `run_guards.py` 并明令别再在 `temp/` 另写电池（BUG-366）、
+  §五 新增「一把尺不跑就等于一把坏尺」雷区条（含 `core.hooksPath` 未设置这条事实）。
+- 实测锁钉：① **假阳性只减不增**——`temp/plan_landing_before.py`（`git show HEAD:` 版）与现版跑同一棵树，
+  `comm -23` 恰好 11 条、`comm -13` **0 条**；读数 before「54 份 / 349 条 / 未落地 56」→ after「54 份 / 354 条 /
+  判定面 28 + 存档面 17 + 形态说明 26」，恒等式 **56 = 28 + 17 + 9 占位虚报 + 2 行号后缀虚报** 逐格对上；11 条逐字见 BUG-365 detail②。
+  ② 面门读数：`run_guards.py --selftest` = 现状 **24 把尺 / CI 面 21 / 电池面 22 / 缺面 0** + SELFTEST OK（9 格）；
+  变异实测（把 plan_landing 那格从 `CASES` 删掉、CI 也没有）⇒ **rc=1 且点名该文件**、`repo-current-has-no-orphan-guard` 同步转红，改回 rc=0。
+  ③ 零执行面的三向取证：`git show HEAD:.github/workflows/*.yml` 七条工作流对 `check_plan_landing` **全部 0 命中**、
+  `temp/run_guards*.py` **11 份 0 命中**、`git log --follow` 仅两次提交（`9267572` 引入 / `0e46b2a` 补占位过滤）。
+  ④ 代码面：`moon test --target js -j 1` = `temp/pt28_raw.log` → `Total tests: 1302, passed: 1302, failed: 0`；
+  `moon check --target js --json` = `temp/chk48.json` → **489 warnings / 0 errors**，分布 {20:448, 6:12, 2:11, 1:9, 9:3, 78:3, 7:2, 27:1}
+  与上单基线**逐格相同**，且与 `temp/chk47.json` **逐字节相同**（`cmp -s` 通过）⇒ 本单零 `.mbt` 改动可证。
+  ⑤ `.mbti` 面：moon 跑完后 23 份又现 `Int`→`Int32`（BUG-330 复现），`git restore -- '*.mbti'` 收回、不入本提交。
+  ⑥ 索引守卫：`check_scripts_index.py` PASS（`run_guards.py` 已在 `scripts/README.md` 登记）。
+- **本单撞到的第二条耦合（补 BUG-363 那条）**：`gen_plugins.py` 除了把账本摘要投影进 9 份插件态文件，还会做**账本 ↔ 叙述面自证**
+  ——「标 FIXED 却没有小记点名」直接 FATAL 拒生成（本轮首跑报 `- 2 条标 FIXED 却无小记点名：BUG-365 BUG-366`），
+  所以「追加账本条目」与「写 FIXED 小记」是**同一笔不可拆的动作**，拆了 `gen_plugins --check` 与 `check_plugin_sync` 双红。
+  本条正是 BUG-366 那条定律在写盘顺序上的体现：**判据不点名，就没人知道自己少做了一半**。
+- **本单的边界（不许读成「守卫面从此完整」**：面门 G1 钉的是「有没有一格执行过」，**不钉那一格跑的是什么目标**——
+  本机 native 面不可用 ⇒ 24 把尺的 native 行为仍然零读数；`gated()` 两格依赖本机 `temp/chk47.json` / `temp/pt27.log`，
+  跨环境读成 SKIP（不算绿也不算红，但**也就没跑**）。CI 三步只补了 `--selftest` / `--list`，**没有把 34 格整把电池搬进 CI**：
+  电池里 3 格是 `known-red`（`check_py_stdout_encoding --selftest` rc=2、`--all` rc=1 同 9 份历史脚本、`cleanup_artifacts --check` rc=1）
+  外加 1 格 `diag`（`check_plan_landing` rc=1 常态诊断），CI 若直接跑就得给这些格开 `continue-on-error`，那等于把刚立的「期望红要带依据」
+  降级成「红都放行」，故留到下一单连同那 9 份历史脚本一起裁。本轮 34 格实跑：**失败 2 / SKIP 0 / 缺面 0**，两格失败都是
+  「账本已追加、FIXED 小记与插件态尚未跟上」这一顺序性自红（见下条耦合），按守卫自己的处置话术走完 `gen_plugins.py` 后归零。
+- 遗留（不属本单修法）：BUG-367 判定面 28 条留裁决，其中 D 类「搬家后旧引用」3 条已核实是**工具缺第四态 `[moved]`**
+  （三个 basename 全在跟踪面、只是目录从 `docs/` 变成 `docs/archive/`），加态会改判据语义 ⇒ 另立一轮；
+  BUG-368 是本轮把电池跑起来之后**由电池自己暴露的第二层盲区**（预存红的依据不可核对 + `cleanup_artifacts` 把真源
+  `scripts/_tool_registry.py` 数成临时脚本），入账留裁；`.githooks/pre-commit` 与 `core.hooksPath` 未设置这条留给指挥官
+  （机器级动作 + 每次提交慢几十秒的代价）。
+
+- 提交面：`f73788d`（17 件 / +658 −39，新增 2 件：`scripts/run_guards.py` 与本单报告）＝分支 `slave/guard/execution-face`，
+  链在 `fc8ce7e` 之后**单独起支**（不复用已在审的 `slave/guard/doc-surface-blindspot`；trunk 未推）；已推 gitcode、
+  远端 `Start Git Hooks Checking [PASSED]`；MR 入口
+  `https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/execution-face`（MR 由 owner 开）。
+  提交后电池整跑复读 **34 格 / 失败 0 / SKIP 0 / 缺面 0**；`moon test --target js` = 1302/1302/0、
+  `moon check --target js` = 489 warnings / 0 errors 与上单基线逐字节相同。
+  BUG-368 那条「构成不可核对」在收尾时又长了一格：`cleanup_artifacts` 的残留数从 608（上一单）→ 623（本单首跑）→ **624**
+  （本单 `temp/` 新增取证件），三档数字都在同一句读数里、没有一档能自证由什么组成。
