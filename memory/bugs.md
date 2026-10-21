@@ -5441,6 +5441,60 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-17T16:01:10Z / BUG-323)
 - evidence: semantic.py 行 1063-1079 修改：为 VarRef 和 IdRef 添加作用域检查，产生 UNDEFINED_VAR/UNDEFINED_FUNC 诊断
 
+## BUG-328 [2026-10-20T12:47:00Z] [high] FIXED
+- summary: [16 个测试文件 + src/store/store_sqlite.mbt] moonc 0.10.16 删除 `Result::is_ok/is_err` 与 `try?` —— HEAD 在现行工具链下 `moon check --target js` 报 26 errors，全仓不可编译
+- detail: 2026-10-20 副机（moon 0.1.20261016 / moonc v0.10.16+b1a0e846e）实测：HEAD 的 `moon check --target js --json` = 26 errors / 641 warnings，分两族——
+
+① 23 处 error 4015：`is_ok()` / `is_err()` 作为方法已不存在（110 个调用点散在 16 个测试文件；`src/server/issue_scan_wbtest.mbt:84` 的 `["if r.is_ok() {"]` 是 issue_scan 规则的**测试语料字符串**，不是调用，刻意不改）。
+② 3 处：`src/store/store_sqlite.mbt` 的 `assistant_from_row` 用了已移除的 `try? expr` 语法。
+
+修复取本仓既有惯用法 `assert_true(x is Ok(_))` / `assert_true(x is Err(_))`（不用 `is_ok` 的替代谓词，因为 0.10.16 起判定式只留模式匹配）；`assert_false(x.is_ok())` 取反为 `is Err(_)`，与同族 `assert_eq(..., false)` 一致。`try?` 那处按可达性拆除而非机械换壳：同文件 `str_from_bytes`（:284）本身是全函数（`decode_to ... catch { _ => () }`），坏行只会读出空串、不会抛，`None` 的真实来源是调用方（:1782 / :1806）的 prepare/step 守卫 ⇒ 恒返回 `Some` 不改变既有语义。
+
+优先级一处由编译器证实：`enforce(...) is Ok(_) && e.get_task("T0") is Some(_)`（audit_test:173）—— moonfmt 主动删掉我加的括号，且整表达式必须为 Bool 才过类型检查，故 `is` 结合紧于 `&&`。
+
+判据（本机实跑）：`moon check --target js --json` → `status=success`，`summary.diagnostic_errors=0`，`diagnostic_warnings=1920`。warning 由 641→1920 **不是本单引入**：基线时 src/store 编译失败，src/server|engine|ops 等下游包根本没被检查；26 个 error 一撤，存量全暴露（头部三种：code 20 deprecated StringView 904、code 25 test_unqualified_package 803、code 79 implicit_impl_as_method 63）。本单 16 个文件内落在改动行上的 16 条 code 25，其锚点名（enforce/check_claim/issue_scan…）在 HEAD 同 byte-identical 行上同样存在，同文件未改动行另有 25/21/22 条同类。
+- note: 未自证面：`moon test --target js` 与 `moon build --target js` 在本机物理跑不了（见 BUG-329），故"测试全绿"交 CI 兜，PR 里如实标注。`.mbti` 里 `Int`→`Int32` 的 24 处改动与本单无关，是这次**成功的** `moon check` / `moonfmt` 顺手做的类型名规范化（见 BUG-330），已从提交里剔除。
+- task_id: T0-slave-moonc-0.10.16-result-api
+
+### FIXED(2026-10-20T14:10:00Z / BUG-328)
+- evidence: 20 个文件改动已在本分支 `slave/fix/moonc-0.10.16-result-api`：16 个测试文件里的 `is_ok()/is_err()` 调用点改写为 `is Ok(_)/is Err(_)`（`assert_false(x.is_ok())` 取反成 `is Err(_)`），`src/store/store_sqlite.mbt:1860` 一带的 `try? AssistantReg` 化石语法按可达性拆除。
+  基线（HEAD `34ce658`，本机实跑）：`moon check` → `Failed with 641 warnings, 26 errors`（23 条 4015 + `store_sqlite.mbt` 的 3002/4014 三条），rc=1。
+  修后（同一命令）：rc=**0**，`Finished. moon: ran 49 tasks, now up to date (1920 warnings, 0 errors)` —— 26 error 全清，warning 641→1920 的差额是 store 包编译成功后下游包全量暴露的存量（与本单改动行无关，见 detail 末段自证）。
+  补验（工具链修通后，见 BUG-329 的 FIXED 小记）：`moon test` 与 `moon test --target js -j 1` 均 rc=0、`Total tests: 1302, passed: 1302, failed: 0`；`moon build cmd/cli --target js` rc=0；发布链 `build_release.ps1 -Version 0.3.9 -SkipNative` rc=0 产出 `fist-mbt.js` 3747.3 KB 与 `fist-mbt-js-v0.3.9.zip`。本单 detail 里"测试全绿交 CI 兜"的未自证面已全部转为本机实测。
+
+## BUG-329 [2026-10-20T12:44:00Z] [high] FIXED
+- summary: [工具链/非本仓] 副机 `~/.moon/lib/core/_build/js/release/bundle/core.core` 缺失 —— 任何工程的 `moon build`/`moon test` 都在 LinkCore 步骤红，与代码无关
+- detail: 复现不依赖 FIST-Mbt：新建最小工程（`probe/probe`，单包 3 行 main，仅 import `moonbitlang/core/array`）跑 `moon build --target js` 与 `moon test --target js`，两者同报
+  `probe/probe/p@Source@LinkCore:0: input ...\bundle\core.core missing`。
+
+排查链：① 全盘 `find ~/.moon -name core.core` = 0 命中（js/wasm-gc/native 三套 bundle 都缺）；② `moonbitlang/core` 仓库根目录既无 `*.mbt` 也无 `moon.pkg` ⇒ 根包无源码；③ 在 `~/.moon/lib/core` 内用现行工具链重跑 `moon build --target js --target-dir <scratch>`，ran 80 tasks 成功、产出 79 个 `<pkg>.core`，**依然不产出 `core.core`** ⇒ 不是本机把文件弄丢，是这份安装的 stdlib bundle 从来不含根包产物。
+
+同族第二道：`moon fmt` 在本机也中 `\\?\` ICE（moonfmt.exe 的 make_directory 撞同一颗雷），绕法是直调 `~/.moon/bin/moonfmt.exe -w <file>`（`MOONC_OVERRIDE` 只覆盖 moonc，管不到 moonfmt）。旁证：`moonc` 侧的 `\\?\` ICE 已用 argv 剥离 shim 打通（`MOONC_OVERRIDE` 指向自建 shim），所以 `moon check` 可用——本单能给出 0 error 判据全靠它。
+
+影响：这台机器上「`moon test` 全绿」这类金条八自证**物理不可能**，只能做到 `moon check` 级自证 + CI 兜 build/test。修复属机器级、且要重建 stdlib 安装（`cli.moonbitlang.com` 出口 403，装不动），故只出方案不动手：要么从主机拷一份含 `core.core` 的 `~/.moon/lib/core/_build`，要么在能联网处装回本仓钉版 0.1.20260920。
+- task_id: T0-slave-moonc-0.10.16-result-api
+
+### FIXED(2026-10-20T14:07:00Z / BUG-329)
+- evidence: 本机已修好并实跑，**不需要联网、不需要从主机拷 `_build`** —— 缺的那一步用工具链自带的 `moonc bundle-core` 就地补上（`moonc --help` 原文：`bundle-core: bundle multiple core IR files into one`）。工序三步：
+  ① 输入正是本单 detail ③ 里重跑 stdlib 自身构建产出的那 79 个 `<pkg>.core`，路径 `~/.moon/lib/core/_build/js/release/bundle/<pkg>/<pkg>.core`，顺序照同目录 `all_pkgs.json` 的 `packages[]`（79 项，`abort` 居首）；
+  ② `moonc bundle-core <除 abort 外的 78 个 .core> -o core.core`。`abort.core` 刻意不进 bundle：`moon test --dry-run` 里每一条 `link-core` 都把 `bundle/abort/abort.core` 与 `bundle/core.core` 并列为两个输入，照此拆分即与编译器期望同形；
+  ③ 产出 `bundle/core.core` 4476287 字节 ⇒ LinkCore 的缺失输入补齐。
+- 修通后的实跑读数（同一分支、同一份代码，全部 rc 实测）：`moon test` rc=0，`Total tests: 1302, passed: 1302, failed: 0`；`moon check` rc=0（0 errors / 1920 warnings，与本单 detail 里 `--json` 的判据读数逐项一致）；`moon build cmd/cli --target js` rc=0，产物 `_build/js/debug/build/cmd/cli/cli.js`（这正好证实了 BUG-336 的判读：SOP 原来写的 `cmd/main/main.js` 在这条流水线下不会产出）；`powershell scripts/blackbox/build_release.ps1 -Version 0.3.9 -TargetDir temp/_release_probe -SkipNative` rc=0，产出 `js/fist-mbt.js` 3747.3 KB 与 `fist-mbt-js-v0.3.9.zip`；`node temp/_release_probe/js/fist-mbt.js --help` → `FIST-Mbt Help v0.3.9 (170 MCP tools)`。
+- 本单原判的修正（append-only，不改上文）："修复属机器级、要重建 stdlib 安装、出口 403 装不动"这一条**不成立**，正确定性是"安装侧缺 bundle 合成这道工序，编译器自己能做"。连带解除两条限制：① 金条八的 `moon test` 全绿自证在本机恢复可用；② 上一版交 CI 兜的 `moon test` / `moon build` 面现在可以本机实跑，BUG-328 的"未自证面"已补验。
+- 边界与副作用（如实记）：① 合成物落在 `~/.moon/lib/core/_build/js/release/bundle/core.core`，属机器级、不进仓库、不随本 PR 走，换机/重装工具链需重跑同一工序；② 同目录 `all_pkgs.json` 里那批 `\\?\` 长路径是上一轮为绕 moonc 的 Windows 长路径 ICE 手工改写留下的（`all_pkgs.json.orig-fossil` 是改写前的原件），本单沿用现状、未再动它；③ 本机仍靠 `MOONC_OVERRIDE` 指向自建 shim 才能跑 moon，这颗 ICE 未解（另单）。
+
+## BUG-330 [2026-10-20T12:54:00Z] [medium] OPEN
+- summary: [工具链] moonc/moonfmt 0.10.16 把 `Int` 规范化打印成 `Int32` —— `moon fmt --check` 与 `.mbti` 生成面在新版下与仓库存量拼写系统性不一致
+- detail: 本机实测两例同根：① `moon check` 成功后会把 24 份 `pkg.generated.mbti` 里的 `Int` 改写成 `Int32`；② 直调 `moonfmt.exe <file> -o out` 后 diff，唯一差异就是 `fn evolve_col_text(stmt, i : Int)` → `i : Int32` 这类签名行 —— 即 **moonfmt 自己**要求 `Int32` 拼写，不是谁手改的。
+
+后果分两层：
+- `moon fmt --check`（CI 有一步）在 0.10.16 下对本仓**系统性红**：全仓存量都写 `Int`，逐文件核对差异只落在 Int/Int32 这一格。要让它绿，需要一次**全仓 `moon fmt`**（几万行级 churn、与任何功能单正交），属独立决策，不能塞进适配单。
+- 若只把本单 17 个文件改成 `Int32`，整仓 fmt 依旧红 ⇒ 换来的是 28 行与主题无关的类型名抖动。故本单**保留 `Int`**（与 HEAD 同拼写），并把这 28 行 revert 掉。
+
+反幻影自证（不是"猜它无关"）：revert 后重跑 `moon check --target js --json`，`status=success`、`diagnostic_errors=0`、warning 仍 1920 —— 与带 `Int32` 时逐项相同 ⇒ `Int`/`Int32` 在本版是同一类型的两种拼写，revert 不改语义、也不改判据读数。
+- note: 判据本身别反过来当门：`check_mbti_sync.py` 只判 `pub fn` 名字在不在，不判类型拼写，所以 revert `.mbti` 不会新增红。上一版子代理报的"16 个文件 fmt 幂等通过"其实是**先把 Int 改成 Int32 才通过**的——这条要记进交接：新版 moonfmt 的幂等前提改了拼写，不是格式。
+- task_id: T0-slave-moonc-0.10.16-result-api
+
 
 
 ## BUG-331 [2026-10-20T13:13:00Z] [high] FIXED
