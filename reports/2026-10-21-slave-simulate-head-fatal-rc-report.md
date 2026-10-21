@@ -98,4 +98,17 @@
 
 - 主件：`57f2426` `fix: simulate_head_commit 的 4 处 FATAL 出口真给 rc=2，退出码棘轮 1→0（BUG-369 / T0r26）`
   （2 个显式路径 / +139 −22，逐路径 `git add`、无 `-A`、无 `--no-verify`）。
-- 分支：`slave/guard/simulate-head-fatal-rc`（强制 `slave/` 前缀，未推主干）。
+- 台账件：`6b8a772` `docs: R45 台账与汇报面…`（5 个显式路径：agent-map / bugs / 当日记忆 / scripts README / 本报告）。
+- 收尾件：本 docs 件之后的一次提交（agent-map 的 remote 事实 + 本回填段 + FIST 终态）。
+- 分支：`slave/guard/simulate-head-fatal-rc`（强制 `slave/` 前缀，未推主干）。已推 **gitcode**，
+  远端 `Start Git Hooks Checking [PASSED]`。
+- MR 入口（由 owner 开）：<https://gitcode.com/VictorTop/Fist-Mbt/merge_requests/new?source_branch=slave/guard/simulate-head-fatal-rc>
+- FIST：`T0r26`（2026-10-20T23:47Z 领取）经 `temp/t26_drive.py` 走 execute→submit→verify，终态 **已完成**（验证者 commander）。
+- 两处过程事实，如实记：
+  1. 推分支时先打了 `git push -u origin` ⇒ **rc=128**（本仓 `origin` = github，这台机 443 不可达；可用远端是 `gitcode`）。
+     失败不留 upstream，容易被误读成「分支没建对」。已写进 `docs/agent-map.md` §五，避免下一轮再踩。
+  2. 收口时**重复发布了一条根任务 `T0r27`**（发布前未现读账本，摘要里那句「下一单从 `T0r26` 起」是预测）。
+     尝试 `archive --task-id T0r27 --by slave-guard` 被服务端拒：`archive 仅限人类指挥官`（rc=1）；
+     **未改用 `--by commander` 绕过权限边界**。`T0r27` 现留「已领取」，请指挥官清噪：
+     `python scripts/fist.py call archive --task-id T0r27 --by human_steward`。本轮成果全部挂在 `T0r26`，未受此事影响。
+
