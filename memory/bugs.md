@@ -3538,10 +3538,13 @@ pub fn caf_feature_hash(context : String) -> Int {
 
 ### FIXED(2026-10-15T08:07:37Z / BUG-175)
 - evidence: src/ops/ops_ts.mbt L34-38: sec 分支守卫从 `chars.length() >= 17` 收紧为 `>= 19`，`parse_digits(chars,17,len=2)` 访问 chars[17]/chars[18] 需 length>=19；新增 3 条白盒回归测试（ops_ts_wbtest.mbt：17/18/19 字符边界），src/ops 189/189 通过；commit c2374c8
-## BUG-183 [2026-10-15T08:17:24Z] [high] FIXED
+## BUG-371 [2026-10-15T08:17:24Z] [high] FIXED
 - summary: [rule:potential-overflow] star_gate.mbt:303 issued_at+ttl_seconds Int64 溢出 panic（恶意 1e300 JSON 可达）
 - detail: src/router/star_gate.mbt L303（④ 时间层判定）：`now_epoch > data.issued_at + data.ttl_seconds` 是 Int64 加法。`issued_at` / `ttl_seconds` 经 `Double::to_int64()`（L148/L152）从 JSON Number 转换，对超范围值（如科学计数法的 `1e300`）饱和到 Int64 max（9223372036854775807）。两值相加溢出 Int64 → MoonBit 溢出检查触发 panic。可达路径：`star_gate_verify`（非钉死自指入口，L201）——攻击者用自持 Ed25519 密钥对，对 `{list, issued_at:1e300, ttl_seconds:1e300}` 自签 canonical（`star_canonical` 输出 `{"issued_at":9223372036854775807,...}`），验签步（L294）通过后进入 ④ 即 panic。`star_gate_policy`（生产入口）走 `star_gate_verify_pinned`，钉死公钥不匹配时 L264 早退 BadSignature，故该路径受钉死公钥保护；但非钉死 `star_gate_verify` 是公开函数，未来接入未钉死部署即暴露。修复：改用 Double 比较（Int64 max×2 ≈ 1.8e19 在 Double 精度内），两方都大到不可代表真实时间戳时比较恒为「未过期」，语义正确。回归测试：`star_gate_wbtest.mbt` 追加一条「恶意 1e300 issued_at+ttl 不 panic」，已验证「无修复时失败、有修复时通过」。
 - reported_by: bug-hunter
+- 编号迁移: [2026-10-21 R47] 本条原登记为 `BUG-183`，与 L3529 的「ops_selfdrive 路径遍历」同号（两条不同缺陷共用一个编号），
+  判据按编号建键 ⇒ 本条被静默去重、不进任何计数（见 BUG-370）。R47 立「编号唯一」硬门④的同批把**后出现者**改判 `BUG-371`；
+  时间戳、严重度、状态与上面两段正文一字未动，旧小记 `### FIXED(2026-10-15T08:17:59Z / BUG-183)` 按「叙述面只追加不改写」保留原文。
 
 
 
@@ -3687,7 +3690,7 @@ pub fn caf_feature_hash(context : String) -> Int {
 - evidence: 并发 agent 消费了 sg-2 引导后用 `n == n` 替代了所有 `is_finite()` 调用。验证：Select-String is_finite src/router/*.mbt → 0 匹配；moon check src/router → 0 errors（96 warnings）。
 
 
-## BUG-192 [2026-10-15T09:28:00Z] [medium] FIXED
+## BUG-372 [2026-10-15T09:28:00Z] [medium] FIXED
 - summary: ops_cleanup.mbt L36-38 delete_task 失败时 `Err(e)` 捕获错误对象但只记录 `":failed"`，丢弃错误详情
 - detail: `cleanup_archived` 函数遍历已归档任务并调用 `engine.delete_task`。失败时 `removed.push(t.get_id() + ":failed")` 完全丢弃了错误原因 `e`，调用方无法知道删除失败的具体原因（数据库错误/任务不存在/并发修改等）。修法：`removed.push(t.get_id() + ":failed:" + e)`，保留错误详情供运维诊断。
 - reported_by: bug-hunter
@@ -5953,9 +5956,73 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
   「标 FIXED 却无小记点名」与「被小记点名但状态不是 FIXED」两侧任一失配都 FATAL 拒生成（rc=2），而账本一改，四宿主 9 份投影里的
   `LEDGER_SUMMARY` 必须同批重生成，否则插件自述与台账两套话。本单（R46）就是那条耦合的结案件：改抬头 + 本小记 + `gen_plugins.py` 重投影同批落地。
 
-## BUG-370 [2026-10-21T01:00:00Z] [medium] OPEN
+## BUG-370 [2026-10-21T01:00:00Z] [medium] FIXED
 - summary: [账本编号唯一性 ↔ 投影摘要的两个分母] `memory/bugs.md` 有 2 对**不同缺陷共用同一编号**（BUG-183 与 BUG-192 各出现两次），而 `scripts/gen_plugins.py` 一侧把总数按**条目抬头出现次数**数（`total = len(ids)` = 354），另一侧把四态计数装进 **以编号为键的 dict**（`st = {h[0]: …}`）⇒ 重复编号被静默覆盖，四态之和只有 352。结果同一句对外摘要里 **分子与分母不同色**：「BUG-1~369 共 354 条入账：19 条待修 / 314 条已修 / 10 条重复并入 / 9 条误报」—— 四项相加 352，少的 2 条正是被 dict 吞掉的那两条 FIXED。R46 结案时现读实测撞到（变异台 N2 那格打印「改前 OPEN=20 FIXED=313 总=352」对上摘要的 354）。
 - detail: ① 四组条文的实际内容（两条同号写的是**不同缺陷**，不是同一缺陷记了两遍）：`## BUG-183 [2026-10-15T08:15:00Z] [high] FIXED` = `ops_selfdrive.mbt` `sd_kind_path` 路径遍历（kind 参数带 `../` 可任意文件写入），第二处 `## BUG-183 [2026-10-15T08:17:24Z] [high] FIXED` = `star_gate.mbt:303` `issued_at+ttl_seconds` Int64 溢出 panic（恶意 `1e300` JSON 可达）；`## BUG-192 [2026-10-15T09:16:18Z] [high] FIXED` = `router_config.mbt` 4 处 `JSON Double.to_int()` 无上界守卫可致服务崩溃，第二处 `## BUG-192 [2026-10-15T09:28:00Z] [medium] FIXED` = `ops_cleanup.mbt` L36-38 `delete_task` 失败时捕获 `Err(e)` 却只记 `":failed"` 丢弃错误详情。② 为什么这不是「文档瑕疵」而是判据缺陷：账本编号是本仓的**追踪主键**——`report_bug` 写侧分配、`linked_task_status` 反查任务库、`### FIXED(… / BUG-a, BUG-b)` 小记点名、插件投影摘要，四处都以编号为身份。同一编号挂两条安全类 high 缺陷 ⇒ 任何按编号回溯的读者都会拿到后写覆盖前写的那一条；四态计数少 2 ⇒ 摘要那句「共 N 条入账」与它的分解从来不该不相等，而现在没有任何门拦它。③ 现有门为什么看不见：`ledger_status()` 的抬头门是 `len(heads) != len(ids)` —— 它只问「抬头能不能解析」，两条重复编号在 `ids` 和 `heads` 里**各是 2 条**，所以这道门在串号时照样绿；`st` 是 dict，去重发生在门之后，没有任何一侧数过它。④ 同族先例已在账：`memory/bugs.md` 里 BUG-185/186/217 那次「`report_bug` 的 ID 分配复用已存在编号」曾把互锁硬门误触发成 FATAL（写侧串号 → 判据侧误报），那次是**假红**，这次是**假绿**——同一根因的两种方向。⑤ 时间戳说明：本条按真实 UTC（2026-10-21T01:00Z）记账，数值上早于 BUG-369 那条 23:30Z（那条沿用了当日日志日历），刻意不为「看起来递增」而造一个假时刻。
 - note: 定 medium 不定 low：失真面是「对外摘要的自述与自己的分解矛盾」+「两条安全类 high 缺陷共享追踪主键」；但**当前没有据此自动决策的消费者**（CI 与插件投影只印这句话，不解析数字做门），所以不到 high。本单（R46）不改判据不改写侧：`gen_plugins.py` 的 `measure()`/`ledger_status()` 与 `src/server/bugreport.mbt` 的编号分配都不在 T0r28 边界内（后者动 `.mbti` 接口面，属架构裁决）。
 - 后续建议: ① 判据侧最小修：`ledger_status()` 加一条门（现读 `ids` 列表，重复编号直接进 `problems` 并点名是哪几条），并把摘要的总数与四态之和**同色化**——要么总数也按唯一编号数、要么在文案里把「重复编号 K 条」单列，禁止两个分母同印一句。② 台账面数据修：给串号的两对重新分配编号（取当时未用的号），保留原时间与原文，改处在小记里点名「编号搬家、内容未改」，改完复跑 `gen_plugins.py --check` 与投影同色格。③ 写侧根因：`report_bug` 的 ID 分配要取「账本现有编号的最大值 + 1」而不是「首次空闲/上次缓存」，并加一格「同一棵账本连报两条不同缺陷 ⇒ 编号必须不同」的白盒测试；这条动接口面，按金条四由指挥官裁决落点与是否进 `.mbti`。
 - task_id: T0r28
+
+### FIXED(2026-10-21 轮次 R47 / BUG-370)
+- 结案口径：本条立案时给的三条出路，①判据侧最小修 与 ②台账重编号 在同批（R47 / T0r29）落地；
+  ③写侧 `report_bug` 的 ID 分配**没做**——要动 `.mbti` 接口面，属架构裁决（金条四），留指挥官。
+  所以这条 FIXED 只声明「判据与台账两侧已自洽」，不声明「编号问题从此不会发生」。
+- ① 判据侧：`ledger_status()` 新增**硬门④「编号唯一」**，且位置放在 `st` 按编号建键**之前**——
+  去重发生在门之后等于没被考过，门必须站在 dict 前面。加门当刻对现有账本实测：
+  `python scripts/gen_plugins.py --check` ⇒ FATAL「2 个编号被重复使用：BUG-183×2 BUG-192×2」rc=2
+  （改同一句判据之前，`--check` 是**绿的**——这正是"门绿着、摘要自相矛盾"的反向取证）。
+  `measure()` 的总数由 `total = len(ids)`（抬头**出现次数**）改为 `total = sum(counts.values())`
+  （与四态同一集合、同一次算出）⇒ 恒等式「总数 == 四态之和」由"当前恰好对上"变成结构成立。
+- ② 台账侧：两条**后出现**的串号条目改判新编号（入账顺序即编号归属，先出现者保留原号）——
+  `BUG-371` = `star_gate.mbt:303` Int64 溢出（原与 `ops_selfdrive` 路径遍历同号 `BUG-183`）；
+  `BUG-372` = `ops_cleanup.mbt` 丢弃 `delete_task` 错误详情（原与 `router_config` to_int 无上界同号 `BUG-192`）。
+  只改抬头那一个数字，时间戳 / 严重度 / 状态 / 正文一字未动；两条旧小记抬头按「叙述面只追加、不改写」保留原文，
+  改判由本条 + 下一条迁移小记 + 各条目正文的 `- 编号迁移:` 字段承接。
+- 读数迁移（全部现读自 `ledger_status()`，不写死）：改前「抬头出现 355 次 / 唯一编号 353 个 / 四态之和 353」
+  ⇒ 改后「抬头出现 355 次 / 唯一 355 个 / `OPEN 20 + FIXED 316 + DUPLICATE 10 + FALSE_POSITIVE 9 = 355`」，
+  区间标号由 `BUG-1~370` 变 `BUG-1~372`。FIXED 由 314 增至 316 不是"本轮多修了两条"，
+  是那两条**一直存在、此前被 dict 吞掉没进计数**——这条差额本身就是 BUG-370 的量化后果。
+- 实测锁钉：① 门④变异可触发（`temp/r47_ledger_mutation.py`）；② 迁移中间态实测过一次门①独响
+  （只改抬头、还没写迁移小记时 ⇒ 违例恰为「2 条标 FIXED 却无小记点名：BUG-371 BUG-372」，一条不多一条不少），
+  这既证明门①在为新编号服务，也证明「改写旧小记」不是唯一出路——追加一条点名小记就能满足门，
+  于是"只追加"律没有被逼到让步；③ `gen_plugins.py` 重投影后 `check_plugin_sync.py` 绿、四宿主摘要逐字同色。
+
+### FIXED(2026-10-21 轮次 R47 编号迁移 / BUG-371, BUG-372)
+- evidence: 本条**不声明本轮修了什么缺陷**——两条缺陷都在 2026-10-15 就修好，证据在各自原小记
+  （`### FIXED(2026-10-15T08:17:59Z / BUG-183)` = `src/router/star_gate.mbt` L302-313 改 Double 比较 +
+  `star_gate_wbtest.mbt` 恶意 1e300 回归，commit 97bc54b；
+  `### FIXED(2026-10-15T09:28:00Z / BUG-192)` = `src/ops/ops_cleanup.mbt` L37 `":failed:" + e`，moon test 1115/1115）。
+  这里点名只为承接一次**编号迁移**：账本编号是判据的唯一键，同号写两条 ⇒ 前一条被吞、对外摘要出现两个分母（BUG-370）。
+  R47 给判据加硬门④的同批，把后出现的那条改判：`BUG-183`→`BUG-371`、`BUG-192`→`BUG-372`。
+  指向旧号的**叙述面**文字（如原 L3663 的「与 BUG-183/187/188 同族」）按只追加律一律保留原文，
+  由条目内 `- 编号迁移:` 字段与代码注释侧的引用面立案（新立 `BUG-373`）承接。
+
+## BUG-373 [2026-10-21T02:20:00Z] [medium] OPEN
+- summary: [引用面完整性零校验] 代码注释与测试标题里的 `BUG-n` 是账本与真源之间唯一的连接方式，而全仓没有任何守卫核对它——R47 重编号时逐站点实测到三类失配（错号 / 悬空 / 一号三义），本单只立案不修
+- detail: ① **错号**：`src/server/server.mbt:547` 注释「BUG-192：`Double::to_int()` 对超 Int32 域的值饱和（BUG-26 实测：1e300 → Int max）」
+  与 `src/server/get_int_wbtest.mbt:1,15,31`（其中 15/31 是**测试标题字符串**）说的都是 `get_int` 饱和，
+  而账本里这件事是 `BUG-194`（"server.mbt get_int 对超 Int32 域 JSON Number 饱和接受，42 个 MCP 工具参数可被 1e300 静默打歪"）；
+  `BUG-192` 在账本里是 router_config 的 4 处 `.to_int()` 无上界（L3661）与 ops_cleanup 丢弃错误详情（现 `BUG-372`）——三个不同缺陷共用过同一个号的两半。
+  ② **悬空**：`src/engine/engine_dag_ext.mbt:1048` 「BUG-183：任务不存在分支须与文档承诺的字段集（11 字段）同构」
+  与 :1060 「BUG-186：BUG-183 补丁只对齐了文档 11 字段，漏了对齐 sibling 分支」——
+  账本 `BUG-183` 是 ops_selfdrive 路径遍历 / `BUG-371` 是 star_gate 溢出、`BUG-186` 是 ops_heal 静默吞噬 `reopen_task` 错误，
+  **都不是**「11 字段同构」；该缺陷在账本里查无条目（`同构` 全文 5 处命中，逐条核过都不相关）。
+  要么该修复从未入账，要么编号当年就写错——两种可能都说明引用面无人对账。
+  ③ **一号三义**：`BUG-189` 账本条目 = `symbolic.mbt` DPLL 变量索引边界检查；
+  `src/decompose/decompose.mbt:83` 与 `src/decompose/probe_difficulty_wbtest.mbt:2,27`（含测试标题）= `split_n=4` 时"难"档不可达；
+  `memory/bugs.md` 中 `BUG-192`(L3661) 与 `BUG-193`(L3681) 两条 summary 的前缀"BUG-189 …" = router_config `is_finite()` 编译失败。
+  ④ **反向对照（证明不是"引用全错"）**：`src/router/router_state.mbt:41` 引 `BUG-192`「越界/NaN 不 panic，回落到默认」是**对的**——
+  该条小记（L3677）明写修复同时改了 `router_config.mbt` + `router_state.mbt`。
+  ⑤ 为什么仍属判据缺陷而不是文案瑕疵：`BUG-n` 是「代码在防哪条缺陷」与「台账说防了什么」之间**唯一的**连接；
+  判据核了抬头文法、状态闭集、严重度词表、DUPLICATE 主编号，却没有一条核"引用是否存在且同义"。
+  BUG-370 修的是编号在账本**内部**的唯一性，账本**外部**的引用面依然零校验 ⇒ 串号能被拆开，拆错与悬空仍然没人拦。
+  ⑥ 为什么修复必须另开一单：`get_int_wbtest.mbt` 与 `probe_difficulty_wbtest.mbt` 的编号出现在**测试标题字符串**里，
+  改标题会动 `moon test` 的输出面，须与快照刷新同批；注释可以直接改，标题不行——两批的验证口径不同，混在一批里出问题无法归因。
+- note: 定 medium 不定 low：错号引用的直接代价是「读到注释去找台账、找到的是另一件事」，本轮重编号时就是这样撞上的；
+  不定 high 因为这些注释不参与任何判据，不会产生假绿或假红，失真面在人的检索与信任上、不在机器门径上。
+- 后续建议: ① 立只读判据 `scripts/check_bug_reference_integrity.py`：扫 `src/**/*.mbt` 与 `memory/bugs.md` 正文里的 `BUG-\d+`，
+  逐条核「编号在抬头集合内」＋「站点上下文（±200 字符）与该条 summary 的关键词交集非空」，先**只报不判**（REPORT 模式），
+  读数固化后再谈挂门与棘轮——沿用 BUG-362/365 那条"先有执行面再谈门禁"的次序；
+  ② 修引用分两批：注释面一批（可直接改）、测试标题一批（须 `moon test --update` 同批）；
+  ③ 悬空的那条「11 字段同构」先补一条账本条目（或声明它属已被 BUG-186 之外的哪条），别让证据只活在注释里。
+- task_id: T0r29
