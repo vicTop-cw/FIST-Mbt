@@ -1869,12 +1869,12 @@ pub fn issue_scan(
     // 其余规则（unused-variable、match-exhaustive、long-function、json-injection 等
     // 占全量 findings 大头）的命中直接透传，免掉 mem_read + split + prev_window 三件套。
     if !(hit.rule == "substring-overrun" ||
-        hit.rule == "unprotected-division" ||
-        hit.rule == "unwrapped-unwrap" ||
-        hit.rule == "possible-overflow" ||
-        hit.rule == "index-out-of-bounds" ||
-        hit.rule == "string-index" ||
-        hit.rule == "secs-overflow",) {
+      hit.rule == "unprotected-division" ||
+      hit.rule == "unwrapped-unwrap" ||
+      hit.rule == "possible-overflow" ||
+      hit.rule == "index-out-of-bounds" ||
+      hit.rule == "string-index" ||
+      hit.rule == "secs-overflow") {
       guarded_filtered.push(hit)
       continue
     }
