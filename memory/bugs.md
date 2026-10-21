@@ -5441,20 +5441,21 @@ self.scope 字典（行 190）跟踪名称 → 'var'|'param'，但从未在遇�
 ### FIXED(2026-10-17T16:01:10Z / BUG-323)
 - evidence: semantic.py 行 1063-1079 修改：为 VarRef 和 IdRef 添加作用域检查，产生 UNDEFINED_VAR/UNDEFINED_FUNC 诊断
 
-## BUG-337 [2026-10-20T13:38:00Z] [medium] FIXED
-- summary: [cl7 插件态] 四宿主插件投影自 0.3.9 bump 起整体漂移（版本 + 台账计数）—— `gen_plugins --check` 与 `check_plugin_sync` 两条守卫恒红，判据自己的处置行就写着"重新生成后复跑"
-- detail: 取证（本机 2026-10-20，干净基点 `34ce658`）：
-  `python scripts/check_plugin_sync.py` ⇒ rc=1，`FAIL 插件态（一源四态 cl7）不一致（真源 170 工具 / v0.3.9）`，命中两支：`J1 插件态漂移：gen_plugins.py --check 退出码 1（13 个文件与真源投影不一致）` + `J4 plugin.json 未声明 moon.mod 版本 0.3.9` + `J4 marketplace.json 未声明 moon.mod 版本 0.3.9`；
-  `python scripts/gen_plugins.py --check` ⇒ rc=1，13 份生成件"内容不一致"（README、三宿主 INSTALL/marketplace/plugin.json、四宿主两份 SKILL、deepseek instructions.append）。
-  漂移只有两类投影，逐行核对全部 31 增/31 删：① 版本 `0.3.8` → `0.3.9`（真源 `moon.mod:14`，`8052e67` bump 时没带插件态）；② 台账计数 `BUG-1~323 共 323 条入账：12 条待修 / 290 条已修` → `10 条待修 / 292 条已修`（`BUG-322/323` 后来转 FIXED，投影没跟着重算）。工具数 170 两边一致，不是漂移项。
-  判据自带处置：FAIL 输出末行 `处置：python scripts/gen_plugins.py 重新生成后复跑本守卫`。所以本单不是"发明修法"，是执行判据指定的修法。
-- note: **这格会复发，而且复发条件写在记账规则里**：插件投影内嵌 memory/bugs.md 的状态计数 ⇒ 任何只动台账的 PR（不跑生成器）合进去后 cl7 立刻重新漂移。本机实测的顺序依赖就是证据——本单先追加大账本再重生成，`--check` 才转绿；若把"重生成"放在"追加"之前，自己的 PR 会把自己搞红。
-  所以顺序规矩应当是：**同一发提交里，先写 memory/bugs.md，后跑 `python scripts/gen_plugins.py`**。合并顺序也据此定：几条在飞的台账类分支（BUG-326 docs/USAGE、BUG-327 scripts-index、BUG-331~334 doctor 线、BUG-335/336 文档线）先合，本单这类"插件态收口"的提交最后合，否则要重生成第二次。
-  更省人的出路仍属主机决策：CI 里把 `--check` 换成"重生成 + `git diff --exit-code`"，或干脆把计数投影从插件面摘掉（计数是最容易随每次追加漂移的量，而版本那一格才是宿主真正需要对齐的）。本单不动判据语义，只执行它指定的处置。
-- task_id: T0-slave-plugin-state-sync
 
-### FIXED(2026-10-20T13:38:00Z / BUG-337)
-- evidence: 执行 `python scripts/gen_plugins.py` 后落 13 份生成件（31 增/31 删，全在 `plugins/` 内，无手写内容、无 plugins 外面改动）；
-  本机读数的红→绿链条：`gen_plugins --check` rc=1 ⇒ 重生成后 `OK 插件态与真源一致（170 工具 / v0.3.9）｜启动参数真源取到 .mcp.dev.json` rc=0；`check_plugin_sync` rc=1 ⇒ `PASS 插件态一致：4 宿主 / 64 个生成文件 / 170 工具 / v0.3.9 / 启动参数真源 .mcp.dev.json` rc=0。
-  顺序坑的实证就是这一条：本单的 memory/bugs.md 追加在重生成之前完成，生成器末行读数变成 `BUG-1~337 共 324 条入账：10 条待修 / 293 条已修`（比漂移基线多出本条），复跑 `--check` 仍 rc=0；
-  反序做（先重生成再追加）则 `--check` 会以 323/324 之差自己红给自己——这不是推测，是本机两次读数的差值。
+
+## BUG-327 [2026-10-20T12:33:00Z] [medium] FIXED
+- summary: scripts/run_check_t0r21.py 未登记 ⇒ check_scripts_index.py 在干净 HEAD 上恒红（判据自己被孤儿件拖红）
+- detail: 复现（本机 2026-10-20 实测，纯 Python、不依赖 moonc）：`python scripts/check_scripts_index.py` → rc=1
+  `FAIL 以下正式辅助脚本未在 scripts/README.md 登记（工具统一管理缺口）：- run_check_t0r21.py`。
+  该件由 98fb27a 带进跟踪面，全文 17 行：cmd 硬编码 `C:\Users\victo\.moon\bin\moon.exe`、
+  cwd 硬编码 `E:\IDEProjects\AI\FIST-Mbt`、判据写死字符串 `passed: 162` —— 换一台机器、加一条测试就永远红，
+  是典型的一次性复现脚本，不是工具。全仓 `grep -rn "run_check_t0r21"` 零引用（ci.yml/docs/脚本都没有）
+  ⇒ 改名对任何流程无影响。
+  出路不是「补登记」：把硬编码到别人机器的件供进 scripts/README.md 的工具索引，等于让「地图」开始说谎
+  （R62 的初衷正是工具统一管理）。守卫自己的分工写得很清楚
+  （check_scripts_index.py:44 `if name.startswith("_"): continue  # 临时脚本不要求登记（即用即清）`），
+  所以正确动作是**声明它是临时件**：`mv scripts/run_check_t0r21.py scripts/_run_check_t0r21.py`。
+  内容一字未动、文件未删 ⇒ 可逆；彻底删除仍需属主裁决（删除不可逆，副机不代拍）。
+  修后同一命令：rc=0 `PASS 工具类辅助代码单一索引完整`。
+- note: 同一缺陷在并行分支 slave/fix/migrate-selftest-ice-routing 上先记为 BUG-325（OPEN）。两条并存 ⇒
+  合并时以本条（FIXED + 已改名）为终态、BUG-325 转 DUPLICATE；memory/2026-10-20.md 亦会同名冲突，保留双方段落即可。
