@@ -15696,6 +15696,7 @@ src/engine/omega_strong_test.mbt 本次改动：
   本轮做的正是这个。**⇒ 进展没被钉住的残余风险如实记账**：基线仍 92，未来退回 92 以内不触发红。
 - 入库：`310f5f50a`（四把脚本）+ `ee289b8f2`（plan_landing 现读上移收尾）。
 - 车道 I 在写汇总前因账户额度耗尽中断，本追记内容全部由统帅现读复跑确认，未转抄车道结论。
+- **追记（2026-11-30 统帅探索轮 R11-R13，W 档清零）**：现读 181 处（较立账 155 又涨），棘轮 W=28/8、R=101/92 双越线。**W 档已按判据文档明文口径合规修复**——`_bughunt_patrol.py`（3 处）/`butler_patrol.py`（3 处）/`mcp_tool_tour.py`（2 处）的内联 `ROOT/"temp"` 路径提升为**锚点常量**（判据 T 档豁免的既定形态，非放宽判据）：改后 W=5/8（≤基线，该档越线清除）、被改三脚本 `--selftest`/`--surface-selftest` 实测 rc=0。**R 档仍超**（修复后 R=94/92，超 2）：R 是「自检读现状面」的真违规，修法=把涉事段移出 `--selftest` 归主面，属大批次；autoplan 的 4 处 W 属**真·自检写真树**（save_plans 写 PLANS_FILE / cmd_exec 写 .fist-mbt/data/exec_rota_state.json），需参数化注入，与 R 档同批处置。状态维持 OPEN，处置建议不变。
 - reported_by: lead
 
 ## BUG-583 [2026-11-09T13:14:00Z] [high] FIXED

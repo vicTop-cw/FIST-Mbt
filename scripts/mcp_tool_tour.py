@@ -47,6 +47,10 @@ if hasattr(sys.stderr, "reconfigure"):
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN_ID = time.strftime("%Y%m%d%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:6]
+# 自检夹具锚点（check_selftest_hermetic 的 T 档豁免：锚点派生 + temp 段的模块级常量；
+# 内联拼的 os.path.join(ROOT, "temp", …) 按 W 档判红——保守设计）
+SURF_BOX = os.path.join(ROOT, "temp", "surf-selftest-%s" % RUN_ID)
+SURF_SPLIT = os.path.join(ROOT, "temp", "surf-split-%s" % RUN_ID)
 META = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
     "io.modelcontextprotocol/clientCapabilities": {},
@@ -704,7 +708,7 @@ def surface_selftest():
     # 证明不了「合并 docs/AGENTS-mcp-inventory.md」这条规则还在。下面两支才是 BUG-514 的锁。
     direct = []
 
-    box = os.path.join(ROOT, "temp", "surf-selftest-%s" % RUN_ID)
+    box = SURF_BOX
     os.makedirs(box, exist_ok=True)
     io.open(os.path.join(box, "AGENTS.md"), "w", encoding="utf-8", newline="\n").write(
         "# 假文档：没有 Resources:/Prompts: 两行\n")
@@ -721,7 +725,7 @@ def surface_selftest():
 
     # D2（BUG-514 回归锁）：声明行只在 `docs/AGENTS-mcp-inventory.md` 里 ⇒ 现状面仍必须解析得到。
     # 把它改回「只读 AGENTS.md」，这一支立刻红（夹具回 None ⇒ 解析不到条目），不再靠 CI 崩才知道。
-    box_split = os.path.join(ROOT, "temp", "surf-split-%s" % RUN_ID)
+    box_split = SURF_SPLIT
     os.makedirs(os.path.join(box_split, "docs"), exist_ok=True)
     io.open(os.path.join(box_split, "AGENTS.md"), "w", encoding="utf-8", newline="\n").write(
         "# 假 AGENTS：清单已按 R212 搬出，本文件没有 Resources:/Prompts: 两行\n")
