@@ -3736,15 +3736,13 @@ pub async fn run_server() -> Unit {
         eng.longrun_guard(
           task_id~,
           budget_limit=get_int(args, "budget_limit", default=0).to_int64(),
-          ratio_pct=get_int(
-            args,
-            "ratio_pct",
-            default=@longrun.GUARD_FAILURE_RATIO_PCT,
+          // BUG-659：负值会让双阈值语义反转（零失败也判超阈 / 单条样本即触发），
+          // 取参后统一钳到安全域再进裁决（库内纯函数，白盒在 guard_wbtest.mbt）
+          ratio_pct=@longrun.clamp_ratio_pct(
+            get_int(args, "ratio_pct", default=@longrun.GUARD_FAILURE_RATIO_PCT),
           ),
-          min_samples=get_int(
-            args,
-            "min_samples",
-            default=@longrun.GUARD_MIN_SAMPLES,
+          min_samples=@longrun.clamp_min_samples(
+            get_int(args, "min_samples", default=@longrun.GUARD_MIN_SAMPLES),
           ),
           key=get_str(args, "idempotency_key"),
           register=get_bool(args, "register"),
@@ -8535,6 +8533,17 @@ pub async fn run_server() -> Unit {
       }
       let caps = ab_to_json(strlist(get_array(args, "capabilities")))
       let now = now_default()
+      // BUG-658：upsert 是全列 REPLACE——对运行中（running/draining）服务再
+      // register 会把 status 擦回 registered 并清空 session_*（下游持旧
+      // token/api_key 即刻失效且无通知）。工具描述承诺的「幂等」只覆盖静态
+      // 登记面；存在运行会话时显式拒绝，让调用方先 stop 再 register。
+      if engine.agent_service_session_active(service_id) {
+        return Err(
+          @mcp_types.ToolError(
+            "agent_service_register: service_id \{service_id} 处于运行会话中，静态覆盖会擦掉会话态（session_token/pid）使下游即刻失效——先 agent_service_stop 再 register（BUG-658）",
+          ),
+        )
+      }
       // 注册即创建独立命名空间库（幂等复用；data_dir 空→回退 self.data_dir）
       if !mstore.open(ns=service_id, data_dir="") {
         return Err(

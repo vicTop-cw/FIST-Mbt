@@ -196,3 +196,71 @@ test "agent_service P0: 幂等 UPSERT 不重复，list 全量可见" {
   assert_eq(r.exposure, "lan")
   assert_eq(r.capabilities, "\"编码\"")
 }
+
+///|
+test "agent_service: session_active 判定（BUG-658 register 静态覆盖守卫）" {
+  let db = "temp/asvc_bug658_session_active_wb.db"
+  let e = match FistEngine::open_sqlite(db) {
+    None => abort("open_sqlite 失败：" + db)
+    Some(x) => x
+  }
+  // 未登记 ⇒ 不活跃
+  assert_true(!e.agent_service_session_active("svc-bug658"))
+  // 静态登记（registered）⇒ 不活跃（允许重新 register 更新能力/暴露档）
+  assert_true(
+    e.agent_service_upsert(
+      service_id="svc-bug658",
+      owner_agent="freebuff",
+      capabilities="\"a\"",
+      transport="mcp",
+      exposure="local",
+      status="registered",
+      created_at="2026-11-30T00:00:00Z",
+      updated_at="2026-11-30T00:00:00Z",
+    )
+    is Ok(_),
+  )
+  assert_true(!e.agent_service_session_active("svc-bug658"))
+  // patch_session 进入 running ⇒ 活跃（register 静态覆盖必须被拒）
+  assert_true(
+    e.agent_service_patch_session(
+      service_id="svc-bug658",
+      status="running",
+      listen_addr="127.0.0.1:12345",
+      token="tok-bug658",
+      pid=4321,
+      last_heartbeat="2026-11-30T00:01:00Z",
+      updated_at="2026-11-30T00:01:00Z",
+    )
+    is Ok(_),
+  )
+  assert_true(e.agent_service_session_active("svc-bug658"))
+  // draining 亦算活跃（会话收尾态同样不可被静态覆盖）
+  assert_true(
+    e.agent_service_patch_session(
+      service_id="svc-bug658",
+      status="draining",
+      listen_addr="127.0.0.1:12345",
+      token="tok-bug658",
+      pid=4321,
+      last_heartbeat="2026-11-30T00:02:00Z",
+      updated_at="2026-11-30T00:02:00Z",
+    )
+    is Ok(_),
+  )
+  assert_true(e.agent_service_session_active("svc-bug658"))
+  // 显式 stop（registered + 会话清空）后 ⇒ 不活跃，重新 register 合法
+  assert_true(
+    e.agent_service_patch_session(
+      service_id="svc-bug658",
+      status="registered",
+      listen_addr="",
+      token="",
+      pid=0,
+      last_heartbeat="",
+      updated_at="2026-11-30T00:03:00Z",
+    )
+    is Ok(_),
+  )
+  assert_true(!e.agent_service_session_active("svc-bug658"))
+}

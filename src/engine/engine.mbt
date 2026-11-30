@@ -711,6 +711,22 @@ pub fn FistEngine::agent_service_patch_session(
 }
 
 ///|
+/// BUG-658：会话活跃判定 —— register 的静态覆盖（全列 REPLACE upsert）会把
+/// running/draining 擦回 registered 并清空 session_*，使持旧 token 的下游即刻
+/// 失效。register 覆盖前必须先查；判定为「状态处于运行会话」。
+/// 只认 status（running/draining 由 patch_session 专用入口写入，不读散列），
+/// 不掺 session_pid/token 形状判断（stale 残留不该挡住合法的重新登记）。
+pub fn FistEngine::agent_service_session_active(
+  self : FistEngine,
+  service_id : String,
+) -> Bool {
+  match self.agent_service_get(service_id) {
+    None => false
+    Some(rec) => rec.status == "running" || rec.status == "draining"
+  }
+}
+
+///|
 /// Agent 服务心跳刷新（§3.1 TTL=300s；仅 SQLite 后端）。
 pub fn FistEngine::agent_service_touch_heartbeat(
   self : FistEngine,

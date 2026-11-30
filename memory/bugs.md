@@ -16305,3 +16305,78 @@ src/engine/omega_strong_test.mbt 本次改动：
 - summary: 主库同名分叉副本：.fist-mbt/data/fist-mbt.db 与根 fist-mbt.db 同 id 任务状态不一致（ns=fist-mbt 可寻址副本库）
 - detail: 实测（2026-11-24）：根 fist-mbt.db 2450 条 vs data/fist-mbt.db 2486 条；同 id 不同状态（如 T0r653 根库已归档、副本库曾为待领取）；ns="fist-mbt" 与主库文件名同名，MultiStore 按名字路由到副本库。今日清扫已把副本库 21 条带 [omega:required] 的待领取任务置为已暂停（Omega 门禁拦归档），10 条死副本归档。根因待查（疑为历史 data_dir 迁移期产物）；本条先报账留痕，数据合并/退役需 owner 决策，不做自动迁移。
 - reported_by: autoclaw
+
+## BUG-651 [2026-11-24T12:40:00Z] [medium] OPEN
+- summary: 机制缺口：CI 从不跑整轮电池 ⇒ run_guards 里 expect!=0 / allow 的格（known-red / diag / tolerant）在远端零执行面，预存红只在本地电池可见；两枚活样本（check_usage_tool_count.py、check_known_red_until.py）本体在 .github/workflows 全 9 个 yml 零命中，却在电池里以 case(expect=0) 登记而实跑 rc=1
+- detail: `ci.yml` 对 run_guards 只有两次调用——`:272 --selftest` 与 `:273 --list`，**没有裸跑**；`--list` 只报读数不判格子期望。于是 `CASES` 里所有「允许红」的格（known-red / diag / tolerant）以及实跑会红的格，在 CI 面一律不可见，销账动作只发生在跑本地电池的人身上。`check_known_red_until.py` 立的正是「预存红必须有到期日、条件满足要销账」这条律（R1/R2/R3），而它自己零 CI 面 ⇒ **R2 永远不会在 CI 触发**，销账链断裂在无人复核的一环。自指缺口：管「红该不该留」的尺，「红」在 CI 里看不见。附带一枚记账面形态问题：`run_guards --selftest` 实测 rc=1（`repo-current-has-no-orphan-guard got=1 want=0`）同样不进 CI 判据。
+- evidence: ① `python - <<PY`（importlib 导入 scripts/run_guards.py 读 CASES）：`CASES 总 184`，`expect!=0|allow 格: 10`（Counter({'diag': 9, 'known-red': 1})）；逐格枚举后 **CI 零命中 6 格**：check_plan_location.py(known-red expect=1)、check_delivery_gap.py(diag 1)、check_worktree_hygiene.py(allow (0,1))、check_output_validate.py(diag 2)、check_deployment_freshness.py(allow (0,1,2))、check_ofm_endpoint.py(allow (0,1,2,3))；有 CI 面仅 4 格（check_branch_ancestry 走 gate.yml:50、check_plan_landing 走 ci.yml:99/274/285、cleanup_artifacts、fist_gate）。② `grep -rn "usage_tool_count\|known_red_until\|plan_location" .github/workflows/` 三个脚本名**全零命中**。③ 实跑 `python scripts/check_usage_tool_count.py` rc=1（4 处漂移：USAGE.md:170 / :724 计数 194 vs 真源 196；:245 §6 `board_ascii` 参数列漏写 `group_by`）；`python scripts/check_known_red_until.py` rc=1（1 条违规：check_plan_location.py 无 until）。④ `python scripts/run_guards.py --list` 现读：尺 173 / CI 面 49 / 电池面 129 / 缺执行面 2（pack_exe_to_md.py、blackbox/e2e_web_agent_p1.py）/ 门禁尺 139 / 豁免 25 / 未归类 1；README:286 锚点仍写 `rulers=171 … missing=0 gate=138` ⇒ `check_battery_count_doc.py` rc=2 同源。⑤ 附带读数：`check_doc_surface.py --selftest` rc=2（先判尺子：J14 现状面即红，cmd/cli/help_topics.mbt:13/28/58 与 ARCHITECTURE.md:93 等 10 处自述 188 vs 真源 194）；同一时刻 check_usage_tool_count 的「真源」读 196 而 check_doc_surface J14 读 194 ⇒ 两把计数尺的**真源口径不一致**，待对齐（本轮只登记不裁决）。
+- 归属与待修动作: 属机制/流程面（非内容缺陷）。建议（出方案不落码，涉 CI workflow 属他方可视面）：(A) 给 run_guards 加「CI 可见性」门——expect!=0 / allow 的格若在 .github/workflows 无同名步骤则红（正是本仓 G1「每把尺必须有执行面」的格子级版本）；(B) 或让 CI 增一步 `run_guards.py` 裸跑并按 kind 分档（gate 硬判、known-red/diag 只报不判），使销账链远程可见；(C) 两枚活样本各自收口：`check_usage_tool_count.py` 格由 `case()` 转 `expected(rc=1, known-red, until={"kind":"rc","value":0}, blame="subject")`，USAGE.md:245 补 `group_by`；`check_known_red_until.py` 需先给 `check_plan_location.py` 补 until（三选一：rc / contains / manual+deadline）。⚠️ 本条与「Round C 队列」无关，不影响 BUG-527/530 状态。
+- reported_by: atomcode-commander
+
+## BUG-652 [2026-11-25T00:00:00Z] [high] FIXED
+- summary: `fb_txn` 的 ROLLBACK 只 prepare 不 execute ⇒ 失败路径不回滚 + 连接中毒（事务原子性缺口 + 资源泄漏）
+- detail: `src/store/store_sqlite.mbt` 的 `SqliteStore::fb_txn` 两处失败分支用 `ignore(db.prepare("ROLLBACK"))`——DELETE 失败分支 L285、INSERT 失败分支 L327。`prepare` 只编译不执行，`ignore` 丢弃返回值导致 stmt 未 finalize；同函数的 BEGIN（L251-259）与 COMMIT（L330-338）都是 `execute()` + `finalize()`，明显不对称。moonbit sqlite 绑定在 execute 遇约束错误时返回 false 但把错误锁存在连接上，未 ROLLBACK/reset 则错误不清零。于是失败路径留下「DELETE 已做、首条 INSERT 已做、其余未做」的半完成中间态且事务保持打开，同连接后续读写全失败直到进程重启。实测复现：同连接 seed 一条 file_bind → mutate 返回同 path 的 dup1/dup2 → 第 2 条 INSERT 撞 `UNIQUE(ns, project_dir, path)` → 走 L327 返回 false → 随后同连接 `fb_list_rows`（SELECT）抛 `UNIQUE constraint failed`（探针 Total tests: 1, passed: 0, failed: 1）。影响面：`fb_txn` 是 file_binds 原子替换的唯一事务入口，生产 `server.mbt` 直连。
+- 修复方向: 两处改为与 BEGIN/COMMIT 同形（execute + finalize，并处理 prepare 失败）；在 `store_fb_test.mbt` 增加失败/回滚路径格（dup path 触发），修复后探针转绿且后续读正常；加变异对照（删 ROLLBACK execute 必红）。
+- 来源: BugHunter 自驱狩猎 2026-11-24（3 路子代理并行，通过 triage-validation 7-Q 门；HIGH 级由指挥官直读源码确认形态一致）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
+- reported_by: freebuff
+
+### FIXED(2026-11-30 / BUG-652)
+- 真源：`src/store/store_sqlite.mbt` `SqliteStore::fb_txn` 两处失败分支的 ROLLBACK 已改为与 BEGIN/COMMIT 同形（prepare→execute→finalize，prepare None 即失败即 return false），dup 键预检分支同形；锁：`src/store/store_fb_test.mbt:131` `fb_dup_insert_rollback_bug652`。终审实测（2026-11-30 统帅轮）：`moon test --target js src/store` 汇总行 `Total tests: 145, passed: 145, failed: 0`。
+
+## BUG-653 [2026-11-25T00:00:00Z] [medium] OPEN
+- summary: `get_double` / `get_i64` 不接受字符串形态数字——BUG-590 只修了 `get_int`/`get_bool` 的半修复缺口
+- detail: `src/server/server.mbt` 的 `get_double`（L1514-1524）与 `get_i64`（L1483-1499）只匹配 `Some(Number(n,..))`，`String` 形态一律落 `_ => default`；而同族的 `get_int`（L1454-1474）/`get_bool`（L1533+）在 BUG-590 时已加 `Some(String(s))` 解析分支。根因是 BUG-590 修复时遗漏同族两个函数。最小复现：`get_double({"k":"0.9"}, "k", default=0.5)` 期望 0.9 实际 0.5；`get_i64({"k":"1234567890123"}, "k", default=0L)` 期望 1234567890123 实际 0；原生 Number 形态对照正常。影响面：客户端 `--raw` 等把参数整体序列化成字符串时，`evolve_lesson`/`evolve_critic`/`evolve_sample`/`evolve_asset_register` 的 `score`/`threshold`/`rand` 与 `task_plan_deep` 的 `decide_difficulty`/`cost` 全部静默取默认值 ⇒ evolve 排名、critic 准入、采样行为、难度评估偏离调用方意图（`get_double` 调用点 11 处）。
+- 修复方向: 给 `get_double`/`get_i64` 加 String→数字解析分支（与 BUG-590 同形态，沿用各自的越界/NaN 回落口径）；在 `src/server/get_*_wbtest.mbt` 增加字符串形态断言回归锁。
+- 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
+- reported_by: freebuff
+
+## BUG-654 [2026-11-25T00:00:00Z] [medium] OPEN
+- summary: `evolve_lesson` handler 丢弃用户传入的 `score`（解析了却不上传，落档分恒为默认 0.5）
+- detail: `src/server/server.mbt` L5695 `let _score = get_double(args, "score", default=0.5)`，schema（L5681 区）向客户端广告了 `score`，但 L5700 调 `do_evolve_lesson(evolve_arc, evolve_store, cat, reason, fix, ts)` **未传 `score=`**，而 `do_evolve_lesson`（`src/server/evolve_lesson.mbt:14-22`）有命名默认 `score~ : Double = 0.5` ⇒ 下划线前缀正是为抑制 unused 警告而把丢弃行为藏起来。最小复现：模拟 handler 从 args 解析 `score=0.9` 但不传 → `Archive::best(arc).score == 0.5`；对照显式传 `score=0.9` → `best.score == 0.9`。注意 `score_of_lesson`（`src/evolve/lesson.mbt:48-54`）只把 0.0 归一为 0.5、其余原样返回，所以传入非 0 分数经转发即生效。影响面：任何客户端给 lesson 打的分都不生效，扭曲档案库采样与 best 选择。
+- 修复方向: 转发 `score=`（`do_evolve_lesson(..., score=_score)`）；加白盒锁：传 score 后 best.score 必须等于传入值。
+- 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
+- reported_by: freebuff
+
+## BUG-655 [2026-11-25T00:00:00Z] [medium] OPEN
+- summary: `evolve_lesson` 判重失效——`dup_key` 混入 reason 使 `is_duplicate` 永远 false，DB 持续累积重复行
+- detail: `src/server/evolve_lesson.mbt:24-26` 构造 `dup_key = goal_l + " " + reason` 传给 `Archive::is_duplicate`（`src/evolve/evolve.mbt:340-358`），后者**只比较 `a.goal`**（goal 存的是纯 `goal_l`）⇒ 比较 `"[lesson]<cat> <reason>"` vs `"[lesson]<cat>"`，Jaccard ≈ 0.4 < 0.88 ⇒ 只要 reason 非空 `duplicate` 恒为 false。次要缺口：handler 调 `do_evolve_lesson` 前未先 `sync_db_lessons`（而 `evolve_snapshot`/`evolve_critic` 都会先 sync），跨进程亦漏判。最小复现：REPRO-C 连续 add 两次 `lesson(cat="c", reason="原因 xyz")` 第二次返回 duplicate=false（期望 true）；REPRO-B 跨进程同 DB 重复 add 后 `evolve_list()` 中 `[lesson]` 行数=2（期望 1）；CONTROL 先 sync 再 add 仍 false（证主因是字段错配不是 sync）。影响面：调用方无法依赖该去重信号，`evolve_artifacts` 表累积同 goal 不同 id 的重复行，污染 `dead_ends`/`inject`/`best` 排名。
+- 修复方向: 让判重 key 与 `a.goal` 存储对齐（dup_key 不含 reason，或 `is_duplicate` 同时比 note），并在 add 前 sync DB；加白盒回归锁（同 reason 重复 add → duplicate=true；变异删对齐必红）。
+- 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
+- reported_by: freebuff
+
+## BUG-656 [2026-11-25T00:00:00Z] [medium] OPEN
+- summary: `MemoryStore::clear()` 未清空 `circuit_breakers` / `saga_log`（双后端语义分裂，BUG-151 同族复发）
+- detail: `src/store/store.mbt` 的 `MemoryStore::clear()`（L456-468）只清 tasks/specs/call_logs/reservations/executors/file_locks/lock_violations/assistant_reg 八个字段；而 `src/store/store_sqlite.mbt:1600-1601` 的 `SqliteStore::clear()` 另有 `DELETE FROM saga_log` / `DELETE FROM circuit_breakers`。成因：BUG-439 加 `circuit_breakers`、BUG-441 加 `saga_log`/`saga_next_id`（字段见 store.mbt:50/65/67）时 SQLite 侧同步补了 DELETE，Memory 侧漏补。最小复现：两后端各 seed 一条 circuit_breaker 与一条 saga step → 调 `clear()` → Memory 后端 `cb_get` 仍返回旧值、`list_saga_actions` 仍返回旧步，Sqlite 两端均空（探针 Total tests: 2, passed: 0, failed: 2）。影响面：所有用 MemoryStore + `clear()` 重置的测试/演示带状态污染（断路卡死、补偿序列重放）；生产 SQLite 后端不受此条影响，但两后端契约不一致是隐患。（另注：两后端 `challenges` 都不清，疑为设计——鉴权 nonce 留审计，已在报告里作反向对照丢弃，不计缺陷。）
+- 修复方向: `MemoryStore::clear` 补 `circuit_breakers.clear()` / `saga_log.clear()` / `saga_next_id` 复位；在 `store_backend_semantics_test.mbt` 加 `clear()` 对这些 map 的等价格。
+- 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过；已丢弃假阳性见报告）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
+- reported_by: freebuff
+
+## BUG-657 [2026-11-25T00:00:00Z] [medium] FIXED
+- summary: `multi_store_bug649_wbtest.mbt` 非密封（固定 db 路径 + 不清理 ⇒ 残留行累积 ⇒ 基线恒红）
+- detail: `src/store/multi_store_bug649_wbtest.mbt` L18 固定 `open(".fist-mbt/tmp/bug649-main.db")`、L23 固定 `data_dir`、L27 每次写一行 T-BUG649、L33-37 断言 `ev.length()==1`，无前置/后置清理。与 BUG-461/462 修过的固定路径 fixture 同族，但该文件漏迁移到 `bug462_unique_db()`（helper 在 `src/store/bug462_fixture_wbtest.mbt`）。最小复现：① 清理固定路径；② 第 1 次 `moon test --target js src/store/multi_store_bug649_wbtest.mbt` → 2/2 pass EXIT 0；③ 不清理第 2 次同命令 → 1/2 fail「实得 2 条」EXIT 2（直接查库可见两条完全相同的 T-BUG649 行）。影响面：`moon test --target js` 在任何跑过一次的工作树恒红，CI/本地验证门被持续污染，会掩盖其它真实失败。
+- 修复方向: 改用 `bug462_unique_db("bug649")` 或首尾清理固定路径；加变异对照（固定路径跑两次仍须绿）。
+
+### FIXED(2026-11-30 / BUG-657)
+- 真源：`src/store/multi_store_bug649_wbtest.mbt` 两格均已迁到 `bug462_unique_db("bug649_main")` / `bug462_unique_dir("bug649_data"|"bug649_legacy")`（L20/L25/L60），固定路径 `.fist-mbt/tmp/bug649-main.db` 不复存在。终审实测（2026-11-30 统帅轮）：`moon test --target js src/store` **连续两遍**均 `Total tests: 145, passed: 145, failed: 0`（残留行累积 ⇒ 第二遍必红的旧病灶不再复现）。
+- 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过；BUG-461/462 同族）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
+- reported_by: freebuff
+
+## BUG-658 [2026-11-25T00:00:00Z] [high] FIXED
+- summary: `agent_service_register` 对运行中服务再调用即静默拆会话——upsert 全列 REPLACE 擦掉 session_*，并把 exposure 覆写成入参值
+- detail: `src/server/server.mbt` 的 register handler（8474-8595）每次恒定调 `engine.agent_service_upsert(status="registered", ...)`，会话列取命名默认（空串/0）；而 `SqliteStore::agent_service_upsert`（`src/store/store_sqlite.mbt:4042-4070`）的 SQL 是 `INSERT ... ON CONFLICT(service_id) DO UPDATE SET owner_agent=..., status=excluded.status, session_listen_addr=excluded.session_listen_addr, session_token=excluded.session_token, session_pid=excluded.session_pid, session_last_heartbeat=excluded.session_last_heartbeat, exposure=excluded.exposure, ...` —— **全列 REPLACE**。⇒ 任何一次同名 re-register 都把运行态（running/draining）擦成静态 `registered` 且清空 `session_pid/session_listen_addr/session_token/session_last_heartbeat`，正在驱动的下游持旧 token/api_key 即刻失效且无任何通知。实测两条独立链：① register(local)→start(token=8f2b376e91079cfe,running)→re-register(local 不变, caps=[b]) 回 OK→status=`{status:"registered",session_pid:"0",capabilities:"[\"b\"]"}`→再 start token 重新派生；② register(local)→start(token=ba281568e5fa3145)→re-register(global) 回 OK→status `exposure=global,session_pid="0",lan_verified_at=""`→start 撞「禁止 local 一步直升 global」。**边界修正**：`lan_verified_at` 与 `api_key_hash` **不在** DO UPDATE 集内（探针五/十一实证保留），故 lan→global 正规升级不受影响、且把 exposure 改回原档即可恢复运行（同秒内 token 由 `agent_fp(service_id+"@"+now)` 确定性派生而不变）。真实后果：工具描述明文承诺「幂等：service_id 已存在则更新能力/传输/暴露档」，但没说会停掉运行中的服务；在 S1「agent 自报不可验证」的既有边界下，任何能调 MCP 的人可用同名 re-register 踩停常驻服务或悄悄改配 global 暴露档。
+- 修复方向: register 前读现值并在存在运行会话时拒绝（或显式区分「静态登记」与「会话启动」两个语义，让 upsert 只 UPDATE 非会话列，会话列交 `patch_session`/`set_lan_verified` 专用入口）；回执在检测到「覆盖了运行态」时必须显式告警而非静默 OK；补一条**走真 sqlite 后端**的回归锁（MemoryStore 写路径回 Err，结构上观测不到该 upsert 语义，现有 engine 白盒覆盖不到根因层）。
+
+### FIXED(2026-11-30 / BUG-658)
+- 真源：`src/server/server.mbt` `agent_service_register` handler 在 upsert 覆盖前新增守卫——`engine.agent_service_session_active(service_id)` 为真（status=running/draining）时显式拒绝并指路 `agent_service_stop`；判定落为 engine 可测函数 `src/engine/engine.mbt` `FistEngine::agent_service_session_active`（只认 status，不掺 stale 残留形状）。锁：`src/engine/agent_service_wbtest.mbt` 新增真 sqlite 白盒（未登记/静态登记不活跃、patch_session 进 running/draining 后活跃、显式 stop 后恢复不活跃）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/engine` 408/408、`src/server` 608/608。边界如实：选了账本方向 A（拒绝）而非 B（upsert 拆列）；回执显式告警路径未做（拒绝即无静默覆盖，告警无附着点）；upsert 全列 REPLACE 语义本身未改，start/stop 经 patch_session 不受影响。
+- 来源: BugHunter 自驱狩猎 G8 切片 2026-11-25（T0r150，7-Q 门全过；Pre-Severity Gate 端到端复现两条独立链）—— `reports/2026-11-25-bughunt-G8.md`
+- reported_by: atomcode
+
+## BUG-659 [2026-11-25T00:00:00Z] [medium] FIXED
+- summary: `fist_longrun_guard` 的 `ratio_pct` / `min_samples` 无下界校验，负值使双阈值熔断语义反转（零失败也被拦 / 单条样本即触发）
+- detail: `src/longrun/guard.mbt:62-69` 的裁决条件是 `if total >= min_samples { let actual = failure_ratio_pct(failed,total); if actual > ratio_pct { push(超阈) } }` —— `min_samples` 只当下界门槛、`ratio_pct` 只当上界阈值，两者都假设非负；而外壳 `server.mbt:3738-3748` 走 `get_int(args,"ratio_pct",default=30)` / `get_int(args,"min_samples",default=3)`，`get_int`（1454-1474）只做 NaN 与 ±2e9 域守卫，**不拒负数**。实测决定性对照（同一条 failed=0/total=1 的成功记录）：`ratio_pct=30,min_samples=1` → allowed=true；**`ratio_pct=-1,min_samples=1` → allowed=false reasons=["失败比例超阈：0/1=0% > 阈值 -1%"]**（`0% > -1%` 恒真 ⇒ 零失败反被判超限）；`ratio_pct=0` 对照正确放行。另一形态（failed=1/total=1）：**`min_samples=-1` → allowed=false reasons=["失败比例超阈：1/1=100% > 阈值 30%"]**，而 `min_samples=99` 对照正确放行（样本不足不启用比例门）——设计意图见 `guard.mbt:20-23` 注释「总数不足时不启用比例阈值，避免刚起步被噪声打死」，`-1` 让该保护完全失效。影响面：长程接力护栏可被一个负参数在「误杀健康任务」与「放行本应熔断的任务」之间翻转，且不报错、不改状态。次要同根因观察项：`budget_limit=3_000_000_000`（越 Int32 域）被 `get_int` 静默回落 0 ⇒ 预算阈值整体关闭且 allowed=true、无警告（`server.mbt:1459-1463`）。
+- 修复方向: 在取参处加值域守卫（`ratio_pct` 钳到 `[0,100]`、`min_samples` 钳到 `>=0`，越界按 BUG-590/653 同口径如实回显 requested→effective 或直接拒绝），并与 BUG-653（`get_double`/`get_i64` 类型面）合并为同一批「取参域守卫」；在 `src/longrun/guard_wbtest.mbt` 补负值格 + `src/server` 侧补外壳取值面锁（现有 102 行 6 格只钉纯函数，绕过了 `get_int` 这一层）。
+
+### FIXED(2026-11-30 / BUG-659)
+- 真源：`src/longrun/guard.mbt` 新增 `clamp_ratio_pct`（钳 [0,100]）与 `clamp_min_samples`（钳 >=0）两个可测纯函数；外壳 `src/server/server.mbt` 的 `fist_longrun_guard` 取参处（get_int 之后、guard 裁决之前）统一接入钳制。锁：`src/longrun/guard_wbtest.mbt` 新增三格（clamp_ratio_pct 负值/越上界/合法态、clamp_min_samples 负值/合法态、钳制后行为对照——零失败+钳后阈值 0 必放行、单样本失败+min_samples 钳 0 照常熔断）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/longrun` 23/23、`src/server` 608/608，汇总行均 `failed: 0`。边界如实：本条只做取参值域钳制（钳到安全域，不逐字回显 requested→effective），`budget_limit` 越 Int32 域被 get_int 回落 0 的次要观察项与 BUG-653 类型面合并事项仍留 BUG-653。
+- 来源: BugHunter 自驱狩猎 G8 切片 2026-11-25（T0r150，7-Q 门全过，含两组对照）—— `reports/2026-11-25-bughunt-G8.md`
+- reported_by: atomcode

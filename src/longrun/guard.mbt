@@ -34,6 +34,33 @@ pub fn failure_ratio_pct(failed : Int32, total : Int32) -> Int32 {
 }
 
 ///|
+/// BUG-659：`ratio_pct` 值域钳制到 [0,100]。
+/// 负值会让双阈值语义反转（`0% > -1%` 恒真 ⇒ 零失败也判超阈）；
+/// 超过 100 则比例永远不可能超阈 ⇒ 熔断失效。越界取边界值，不报错
+/// （调用面参数属调用方错误，钳到安全域即可，语义见 guard_decision 注释）。
+pub fn clamp_ratio_pct(v : Int32) -> Int32 {
+  if v < 0 {
+    0
+  } else if v > 100 {
+    100
+  } else {
+    v
+  }
+}
+
+///|
+/// BUG-659：`min_samples` 值域钳制到 >=0。
+/// 负值会让「总数不足不启用比例门」的保护失效（`total >= -1` 恒真
+/// ⇒ 单条样本即触发比例裁决）。
+pub fn clamp_min_samples(v : Int32) -> Int32 {
+  if v < 0 {
+    0
+  } else {
+    v
+  }
+}
+
+///|
 /// **guard 双阈值裁决（纯函数，P1 的核心，提案 D2=C）**。
 ///
 /// 拦截条件（任一命中即 allowed=false，并把原因写进 reasons）：

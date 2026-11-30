@@ -100,3 +100,51 @@ test "guard: failure_ratio_pct 边界（total<=0 返回 0、向下取整）" {
     abort("向下取整：1/3 应为 33")
   }
 }
+
+///|
+test "guard: clamp_ratio_pct 钳到 [0,100]（BUG-659）" {
+  // 负值 ⇒ 0：语义反转面（0% > -1% 恒真 ⇒ 零失败也判超阈）必须被钳掉
+  if clamp_ratio_pct(-1) != 0 {
+    abort("负 ratio_pct 应钳到 0")
+  }
+  if clamp_ratio_pct(-2_000_000_000) != 0 {
+    abort("极端负 ratio_pct 应钳到 0")
+  }
+  // 越上界 ⇒ 100：比例永远不可能超阈 ⇒ 熔断失效面必须被钳掉
+  if clamp_ratio_pct(101) != 100 {
+    abort("超 100 的 ratio_pct 应钳到 100")
+  }
+  // 合法态不误伤
+  if clamp_ratio_pct(0) != 0 ||
+    clamp_ratio_pct(30) != 30 ||
+    clamp_ratio_pct(100) != 100 {
+    abort("合法域内的 ratio_pct 不应被改动")
+  }
+}
+
+///|
+test "guard: clamp_min_samples 钳到 >=0（BUG-659）" {
+  // 负值 ⇒ 0：total >= -1 恒真 ⇒ 单条样本即触发比例裁决的保护失效面
+  if clamp_min_samples(-1) != 0 {
+    abort("负 min_samples 应钳到 0")
+  }
+  // 合法态不误伤
+  if clamp_min_samples(0) != 0 || clamp_min_samples(3) != 3 {
+    abort("合法域内的 min_samples 不应被改动")
+  }
+}
+
+///|
+test "guard: 钳制后语义恢复（BUG-659 行为对照）" {
+  // 变异对照：BUG-659 实测的反转形态——零失败 + 负阈值被误拦；
+  // 外壳钳制后（等价于把 -1 换成 clamp 后的 0），零失败必须放行
+  let (ok, _) = guard_decision(0L, 0L, 0, 1, clamp_ratio_pct(-1), 1)
+  if !ok {
+    abort("零失败 + 钳后阈值 0 应放行（语义反转已消除）")
+  }
+  // 另一形态：负 min_samples 钳到 0 后，单条失败样本仍按真实比例裁决（1/1=100% > 30% 拦）
+  let (ok2, reasons2) = guard_decision(0L, 0L, 1, 1, 30, clamp_min_samples(-1))
+  if ok2 || reasons2.length() != 1 {
+    abort("min_samples 钳 0 后单样本失败应照常熔断：\{reasons2}")
+  }
+}
