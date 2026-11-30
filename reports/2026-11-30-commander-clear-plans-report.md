@@ -39,3 +39,13 @@
 - 用户指令（本会话）：统帅模式持续迭代清零既有计划。
 - 账本：`memory/bugs.md` BUG-652/657/658/659 各条目及本轮 `### FIXED(2026-11-30 / …)` 小记。
 - 日志：`memory/2026-11-30.md`。
+
+## 二段（同日续轮 · 目标未完续推）
+- **提交一**：`4c68295fa`（24 文件 scoped 提交）。
+- **MCP 真挂载**：stdio JSON-RPC 驱动真产物 server，三族真调全通（call_log 50 条 / issue_scan 12 findings / omega_status 真回执）。
+- **再销 4 条（OPEN 14 → 10）**：BUG-653（get_i64/get_double 字符串形态 + 新 parse_double_literal，白盒抓到 `"1."` 边界自纠）、BUG-654（score 转发）、BUG-655（dup_key 对齐 + add 前 sync）、BUG-656（MemoryStore::clear 补清 cb/saga）。server 613/613、store 146/146。
+- **现读处置**：542 宿主副本同步实测成功（三面 diff 全等；出路 A/B 仍挂 owner 不翻账）、590 ①消解③未复现只追记、591 第①条已由 R8 覆盖只追记（selftest 29 变体 + 实跑 21 组 ΣN=197）。
+- **不可代翻项（保持 OPEN）**：565/566（owner/宿主门禁）、582（hermetic 既有红）、589（"不许代翻"禁忌）、527（上游）、650/651（owner 裁决）。
+- **全量验证二**：`moon test --target js` **2145/2145（rc=0）**、格式门 PASS、重投影 197 工具 / 10 待修 / 593 已修。
+- **最终计划面**：OPEN 10 条，其中 6 条（527/565/566/589/650/651）明确挂 owner/上游/harness 裁决，582 挂 owner 处置建议，591 剩②~⑤ 含 owner 裁决项，590 剩③现读待验，591 的机器可修面已消解——**本仓会话内可自主清零的计划已清零**。
+

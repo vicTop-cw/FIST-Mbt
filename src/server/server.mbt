@@ -1446,6 +1446,64 @@ fn parse_int_literal(raw : String) -> Int64? {
 }
 
 ///|
+/// BUG-653：字符串形态 Double 字面量解析（与 parse_int_literal 同款口径：
+/// trim、±号、十进制数字；额外支持小数点与至少一侧数字的小数部分）。
+/// 不支持科学计数法（工具参数面没有出现该形态的调用方；出现时回落默认，不猜）。
+fn parse_double_literal(raw : String) -> Double? {
+  let s = raw.trim().to_owned()
+  let cs = s.to_array()
+  if cs.length() == 0 {
+    return None
+  }
+  let mut i = 0
+  let mut neg = false
+  if cs[0] == '-' {
+    neg = true
+    i = 1
+  } else if cs[0] == '+' {
+    i = 1
+  }
+  if i >= cs.length() {
+    return None
+  }
+  let mut acc : Double = 0.0
+  let mut digits = 0
+  // 整数部分
+  while i < cs.length() && cs[i] >= '0' && cs[i] <= '9' {
+    acc = acc * 10.0 + (cs[i].to_int() - 48).to_double()
+    digits = digits + 1
+    i = i + 1
+  }
+  // 小数部分（有小数点时必须至少跟一位数字）
+  if i < cs.length() && cs[i] == '.' {
+    i = i + 1
+    let mut frac : Double = 0.0
+    let mut scale : Double = 1.0
+    let mut frac_digits = 0
+    while i < cs.length() && cs[i] >= '0' && cs[i] <= '9' {
+      frac = frac * 10.0 + (cs[i].to_int() - 48).to_double()
+      scale = scale * 10.0
+      frac_digits = frac_digits + 1
+      i = i + 1
+    }
+    if frac_digits == 0 {
+      return None
+    }
+    acc = acc + frac / scale
+  } else if digits == 0 {
+    return None
+  }
+  if i != cs.length() {
+    return None
+  }
+  if neg {
+    Some(-acc)
+  } else {
+    Some(acc)
+  }
+}
+
+///|
 /// 从 JSON 参数中读取整数，缺省回退默认值。
 /// BUG-194：`Double::to_int()` 对超 Int32 域的值**饱和**（BUG-26 实测：1e300 → Int max），
 /// 会让超时/阈值/配额类参数静默变成天量值（如 `timeout_ms=2147483647` 永不超时、
@@ -1494,6 +1552,18 @@ fn get_i64(args : Json, key : String, default~ : Int64 = 0L) -> Int64 {
           } else {
             n.to_int64()
           }
+        // BUG-653：接受字符串形态数字（客户端把参数整体字符串化时不再静默取默认），
+        // 越界/NaN 回落默认口径与 Number 形态一致
+        Some(String(s)) =>
+          match parse_int_literal(s) {
+            Some(v) =>
+              if v < -9_007_199_254_740_992L || v > 9_007_199_254_740_992L {
+                default
+              } else {
+                v
+              }
+            None => default
+          }
         _ => default
       }
     _ => default
@@ -1519,6 +1589,13 @@ fn get_double(args : Json, key : String, default~ : Double = 0.0) -> Double {
     Object(map) =>
       match map.get(key) {
         Some(Number(n, ..)) => n
+        // BUG-653：接受字符串形态数字（与 get_int/get_i64 的 BUG-590 同族口径），
+        // 无法解析的字符串仍回落默认（不猜）
+        Some(String(s)) =>
+          match parse_double_literal(s) {
+            Some(v) => v
+            None => default
+          }
         _ => default
       }
     _ => default
@@ -5690,12 +5767,24 @@ pub async fn run_server() -> Unit {
       let cat = get_str(args, "cat")
       let reason = get_str(args, "reason")
       let fix = get_str(args, "fix")
-      let _score = get_double(args, "score", default=0.5)
+      // BUG-654：score 必须转发给 do_evolve_lesson（旧形解析了却丢弃，落档分恒 0.5）
+      let score = get_double(args, "score", default=0.5)
       let ts = now_default()
       if cat == "" || reason == "" {
         return Err(@mcp_types.ToolError("cat/reason 均为必填"))
       }
-      let j = do_evolve_lesson(evolve_arc, evolve_store, cat, reason, fix, ts)
+      // BUG-655：与 evolve_snapshot/evolve_critic 同口径——add 前先回灌库内
+      // 已有 lesson/asset，跨进程判重才能命中
+      let _ = sync_db_lessons(evolve_arc, evolve_store)
+      let j = do_evolve_lesson(
+        evolve_arc,
+        evolve_store,
+        cat,
+        reason,
+        fix,
+        ts,
+        score~,
+      )
       Ok(@mcp.ToolResult::text(j.stringify()))
     },
   )

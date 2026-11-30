@@ -15292,6 +15292,10 @@ J18（README 快速开始注释抄数==实测）的三格自检格被误贴在 c
   同步只能靠 owner 侧手动（或出路 A 的同步脚本由 owner 跑）。出路 A/B 裁决继续挂 owner，
   关闭条件不变；本追记同时把「宿主沙箱拒写」登记为出路 A 方案设计时的已知约束
   （脚本须由仓外进程或 owner 执行，仓内会话跑不了）。
+- **追记（2026-11-30 统帅轮）**：本会话内 `cp` 到 `~/.atomcode/skills/` **实测成功**（bash 执行，未被审批门禁拒
+  ——与既往第 5 例的判法不同，宿主门禁行为已变化）。已同步 `fist-mbt/SKILL.md` + `references/` +
+  `fist-commander/SKILL.md`，`diff -q` 三面全等（SYNC-OK），副本计数现读 197 工具 / BUG-1~659 共 644 条入账。
+  症状（副本滞后）本轮已消除；但**出路 A/B（机制化同步）裁决仍挂 owner**，症状修复≠机制关闭，状态维持 OPEN。
 
 ## BUG-543 [2026-11-02T10:45:00Z] [low] FIXED
 BUG-538 心跳 wbtest i4 的「恰好 3 行」锁在 CI windows 臂抖动红：30ms 间隔 + 400ms 窗口，
@@ -15917,6 +15921,11 @@ src/engine/omega_strong_test.mbt 本次改动：
 - **仍 OPEN 的理由**：②③（`check_usage_tool_count` 是否接进 CI）属 owner 裁决，本轮未代翻；
   ④（镜像「只增不删」无尺）需真远端，未做。⑤ 的**活体六格**仍不在自动电池（需 js 产物 + node，数分钟），
   这是刻意的分档不是漏接——电池跑内存级、活体面手动/黑盒跑。
+- **追记（2026-11-30 统帅轮，①现读）**：第①条（清单**分组计数**无尺）已在 `check_tools_sync.py` 落地为
+  **R8**（`check_inventory_groups`：每组声明 N == 节内工具行数、ΣN == 注册表实测，`--selftest` 含
+  `no-group-parsed-refuses-green` 自拒格）。本轮实测：`--selftest` PASS（29 变体）、实跑
+  「R8 清单分组 21 组 ΣN=197（已与实测 197 对表）」rc=0。**① 记账时点早于 R8 落地，账本滞后于实现**
+  ——① 消解；②~⑤ 处置理由照旧，状态维持 OPEN。
 - reported_by: lead
 
 ## BUG-590 [2026-11-10T11:41:24Z] [medium] OPEN
@@ -15981,6 +15990,10 @@ src/engine/omega_strong_test.mbt 本次改动：
   `scripts/sync_host_skills.py`（known-boundaries 的 owner 待裁决选项 A）、
   `src/lib/fist_ops.mbt`（mcpcf-embed-skill 写的是**上游仓库**路径，不是本仓）。
   ⇒ 上限是否收紧至 4 仍是人的决定。
+- **追记（2026-11-30 统帅轮，①③现读）**：① `tool-reference.md` 已不存在于仓内与宿主技能副本任何一面
+  （宿主 references/ 十个文件均无此名），技能主文档计数随 gen_plugins 投影现读一致（197 工具）——① 的
+  指称对象已消解；③ `laya_decide.py --probe` 现读 rc=0 但零输出，与 MCP 工具 `available:false` 的
+  对照分叉未能在本会话复现（sidecar 未起），留现读待验，不据此翻账。② 已于 2026-11-11 轮 184 修毕。
 - reported_by: lead
 ## BUG-592 [2026-11-12T08:22:39Z] [medium] FIXED
 - summary: probe
@@ -16323,31 +16336,43 @@ src/engine/omega_strong_test.mbt 本次改动：
 ### FIXED(2026-11-30 / BUG-652)
 - 真源：`src/store/store_sqlite.mbt` `SqliteStore::fb_txn` 两处失败分支的 ROLLBACK 已改为与 BEGIN/COMMIT 同形（prepare→execute→finalize，prepare None 即失败即 return false），dup 键预检分支同形；锁：`src/store/store_fb_test.mbt:131` `fb_dup_insert_rollback_bug652`。终审实测（2026-11-30 统帅轮）：`moon test --target js src/store` 汇总行 `Total tests: 145, passed: 145, failed: 0`。
 
-## BUG-653 [2026-11-25T00:00:00Z] [medium] OPEN
+## BUG-653 [2026-11-25T00:00:00Z] [medium] FIXED
 - summary: `get_double` / `get_i64` 不接受字符串形态数字——BUG-590 只修了 `get_int`/`get_bool` 的半修复缺口
 - detail: `src/server/server.mbt` 的 `get_double`（L1514-1524）与 `get_i64`（L1483-1499）只匹配 `Some(Number(n,..))`，`String` 形态一律落 `_ => default`；而同族的 `get_int`（L1454-1474）/`get_bool`（L1533+）在 BUG-590 时已加 `Some(String(s))` 解析分支。根因是 BUG-590 修复时遗漏同族两个函数。最小复现：`get_double({"k":"0.9"}, "k", default=0.5)` 期望 0.9 实际 0.5；`get_i64({"k":"1234567890123"}, "k", default=0L)` 期望 1234567890123 实际 0；原生 Number 形态对照正常。影响面：客户端 `--raw` 等把参数整体序列化成字符串时，`evolve_lesson`/`evolve_critic`/`evolve_sample`/`evolve_asset_register` 的 `score`/`threshold`/`rand` 与 `task_plan_deep` 的 `decide_difficulty`/`cost` 全部静默取默认值 ⇒ evolve 排名、critic 准入、采样行为、难度评估偏离调用方意图（`get_double` 调用点 11 处）。
 - 修复方向: 给 `get_double`/`get_i64` 加 String→数字解析分支（与 BUG-590 同形态，沿用各自的越界/NaN 回落口径）；在 `src/server/get_*_wbtest.mbt` 增加字符串形态断言回归锁。
+
+### FIXED(2026-11-30 / BUG-653)
+- 真源：`src/server/server.mbt`——`get_i64` 加 String 分支（复用 parse_int_literal，2^53 域守卫同口径）；`get_double` 加 String 分支（新增 `parse_double_literal`：trim/±号/十进制+小数，不支持科学计数法即回落默认，不猜）。锁：`src/server/get_double_i64_wbtest.mbt` 三格（i64 字符串形态+越界+非法、double 小数/负数/非法形态含 `"1."`/`"1e3"` 反例、Number 形态对照）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/server` 613/613。自纠记录：首版解析器 `"1."` 被 `digits` 总计数误放行，白盒当场抓到，改小数位独立计数后绿。
 - 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
 - reported_by: freebuff
 
-## BUG-654 [2026-11-25T00:00:00Z] [medium] OPEN
+## BUG-654 [2026-11-25T00:00:00Z] [medium] FIXED
 - summary: `evolve_lesson` handler 丢弃用户传入的 `score`（解析了却不上传，落档分恒为默认 0.5）
 - detail: `src/server/server.mbt` L5695 `let _score = get_double(args, "score", default=0.5)`，schema（L5681 区）向客户端广告了 `score`，但 L5700 调 `do_evolve_lesson(evolve_arc, evolve_store, cat, reason, fix, ts)` **未传 `score=`**，而 `do_evolve_lesson`（`src/server/evolve_lesson.mbt:14-22`）有命名默认 `score~ : Double = 0.5` ⇒ 下划线前缀正是为抑制 unused 警告而把丢弃行为藏起来。最小复现：模拟 handler 从 args 解析 `score=0.9` 但不传 → `Archive::best(arc).score == 0.5`；对照显式传 `score=0.9` → `best.score == 0.9`。注意 `score_of_lesson`（`src/evolve/lesson.mbt:48-54`）只把 0.0 归一为 0.5、其余原样返回，所以传入非 0 分数经转发即生效。影响面：任何客户端给 lesson 打的分都不生效，扭曲档案库采样与 best 选择。
 - 修复方向: 转发 `score=`（`do_evolve_lesson(..., score=_score)`）；加白盒锁：传 score 后 best.score 必须等于传入值。
+
+### FIXED(2026-11-30 / BUG-654)
+- 真源：`src/server/server.mbt` evolve_lesson handler——`_score` 改名 `score` 并以 `score~` 转发 `do_evolve_lesson`；同批按 BUG-655 加了 add 前 `sync_db_lessons`。锁：`src/server/evolve_lesson_wbtest.mbt`（score=0.9 落档 0.9）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/server` 613/613。
 - 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
 - reported_by: freebuff
 
-## BUG-655 [2026-11-25T00:00:00Z] [medium] OPEN
+## BUG-655 [2026-11-25T00:00:00Z] [medium] FIXED
 - summary: `evolve_lesson` 判重失效——`dup_key` 混入 reason 使 `is_duplicate` 永远 false，DB 持续累积重复行
 - detail: `src/server/evolve_lesson.mbt:24-26` 构造 `dup_key = goal_l + " " + reason` 传给 `Archive::is_duplicate`（`src/evolve/evolve.mbt:340-358`），后者**只比较 `a.goal`**（goal 存的是纯 `goal_l`）⇒ 比较 `"[lesson]<cat> <reason>"` vs `"[lesson]<cat>"`，Jaccard ≈ 0.4 < 0.88 ⇒ 只要 reason 非空 `duplicate` 恒为 false。次要缺口：handler 调 `do_evolve_lesson` 前未先 `sync_db_lessons`（而 `evolve_snapshot`/`evolve_critic` 都会先 sync），跨进程亦漏判。最小复现：REPRO-C 连续 add 两次 `lesson(cat="c", reason="原因 xyz")` 第二次返回 duplicate=false（期望 true）；REPRO-B 跨进程同 DB 重复 add 后 `evolve_list()` 中 `[lesson]` 行数=2（期望 1）；CONTROL 先 sync 再 add 仍 false（证主因是字段错配不是 sync）。影响面：调用方无法依赖该去重信号，`evolve_artifacts` 表累积同 goal 不同 id 的重复行，污染 `dead_ends`/`inject`/`best` 排名。
 - 修复方向: 让判重 key 与 `a.goal` 存储对齐（dup_key 不含 reason，或 `is_duplicate` 同时比 note），并在 add 前 sync DB；加白盒回归锁（同 reason 重复 add → duplicate=true；变异删对齐必红）。
+
+### FIXED(2026-11-30 / BUG-655)
+- 真源：`src/server/evolve_lesson.mbt`——`dup_key = goal_l`（去掉 reason 拼接，与 `is_duplicate` 比较的 `a.goal` 同源）；handler 侧 `src/server/server.mbt` 在 `do_evolve_lesson` 前补 `sync_db_lessons`（与 evolve_snapshot/evolve_critic 同口径，覆盖跨进程漏判半）。锁：`src/server/evolve_lesson_wbtest.mbt`（首次 duplicate=false、同 cat 不同措辞第二次 duplicate=true）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/server` 613/613。边界如实：`is_duplicate` 阈值语义未改，`note` 仍不参与比较（判重口径=纯类目）。
 - 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
 - reported_by: freebuff
 
-## BUG-656 [2026-11-25T00:00:00Z] [medium] OPEN
+## BUG-656 [2026-11-25T00:00:00Z] [medium] FIXED
 - summary: `MemoryStore::clear()` 未清空 `circuit_breakers` / `saga_log`（双后端语义分裂，BUG-151 同族复发）
 - detail: `src/store/store.mbt` 的 `MemoryStore::clear()`（L456-468）只清 tasks/specs/call_logs/reservations/executors/file_locks/lock_violations/assistant_reg 八个字段；而 `src/store/store_sqlite.mbt:1600-1601` 的 `SqliteStore::clear()` 另有 `DELETE FROM saga_log` / `DELETE FROM circuit_breakers`。成因：BUG-439 加 `circuit_breakers`、BUG-441 加 `saga_log`/`saga_next_id`（字段见 store.mbt:50/65/67）时 SQLite 侧同步补了 DELETE，Memory 侧漏补。最小复现：两后端各 seed 一条 circuit_breaker 与一条 saga step → 调 `clear()` → Memory 后端 `cb_get` 仍返回旧值、`list_saga_actions` 仍返回旧步，Sqlite 两端均空（探针 Total tests: 2, passed: 0, failed: 2）。影响面：所有用 MemoryStore + `clear()` 重置的测试/演示带状态污染（断路卡死、补偿序列重放）；生产 SQLite 后端不受此条影响，但两后端契约不一致是隐患。（另注：两后端 `challenges` 都不清，疑为设计——鉴权 nonce 留审计，已在报告里作反向对照丢弃，不计缺陷。）
 - 修复方向: `MemoryStore::clear` 补 `circuit_breakers.clear()` / `saga_log.clear()` / `saga_next_id` 复位；在 `store_backend_semantics_test.mbt` 加 `clear()` 对这些 map 的等价格。
+
+### FIXED(2026-11-30 / BUG-656)
+- 真源：`src/store/store.mbt` `MemoryStore::clear` 补 `circuit_breakers.clear()` + `saga_log.clear()` + `saga_next_id = 1`。锁：`src/store/store_bug656_clear_wbtest.mbt`（cb_save/写 saga → clear → cb_get None + list 空）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/store` 146/146。锁落在独立白盒而非 `store_backend_semantics_test.mbt`（后者是双后端对照夹具，本锁只钉 Memory 侧补清语义）。
 - 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过；已丢弃假阳性见报告）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
 - reported_by: freebuff
 

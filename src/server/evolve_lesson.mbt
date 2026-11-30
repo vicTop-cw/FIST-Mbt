@@ -21,8 +21,11 @@ pub fn do_evolve_lesson(
 ) -> Json {
   let goal_l = @evolve.lesson_goal(cat)
   let id = "lesson-" + @evolve.lesson_ts_part(now)
-  // 复用与 evolve_submit 相同的查重语义（同类目+相似原因视为重复教训）
-  let dup_key = goal_l + " " + reason
+  // 复用与 evolve_submit 相同的查重语义。
+  // BUG-655：dup_key 必须与 is_duplicate 比较的 a.goal（即 goal_l）同源——
+  // 旧形把 reason 拼进 key，比较变成 "[lesson]<cat> <reason>" vs "[lesson]<cat>"，
+  // Jaccard 恒低于阈值 ⇒ reason 非空时判重永远失效。
+  let dup_key = goal_l
   let duplicate = @evolve.Archive::is_duplicate(arc, dup_key, threshold=0.88)
   let note = reason
   let code = if fix == "" { reason } else { fix }

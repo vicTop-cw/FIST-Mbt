@@ -465,6 +465,11 @@ impl Store for MemoryStore with fn clear(self) {
   self.file_locks.clear()
   self.lock_violations.clear()
   self.assistant_reg.clear()
+  // BUG-656：与 SqliteStore::clear（DELETE FROM saga_log/circuit_breakers）对齐——
+  // 漏清会让 Memory 后端的测试/演示带断路卡死与补偿序列重放污染
+  self.circuit_breakers.clear()
+  self.saga_log.clear()
+  self.saga_next_id = 1
 }
 
 ///|
