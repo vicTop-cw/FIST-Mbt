@@ -2381,6 +2381,87 @@ fn scan_merge_rules(
 /// 规则驱动源码扫描主入口：递归收集 {dir} 下 .mbt 文件，对每条规则逐行匹配。
 /// 返回 {scanned_files, findings, by_severity, by_rule}；findings 可直接喂给
 /// report_bug（summary = "\[rule:id\] file:line code"）。
+
+///|
+/// BACKLOG P2（mcp-watcher 索引优先）：从覆盖 `dir` 的 watcher 索引库取文件清单。
+/// 逐级向上找最近的 `.mcp-watch-index.db`（watcher 约定：<watch_dir>/.mcp-watch-index.db，
+/// fs_nodes.path = 规范化绝对路径）；命中即查询，include_tests=false 时按现行口径滤 _test。
+/// 任何一步失败（无覆盖库 / 打不开 / 无 fs_nodes 表）⇒ None（调用方回退现行遍历）。
+/// `FIST_INDEX_MODE=off` ⇒ 直接 None（零回归）。
+fn scan_files_from_index(dir : String, include_tests : Bool) -> Array[String]? {
+  if @ops.index_mode() == "off" {
+    return None
+  }
+  let cwd = match @env.current_dir() {
+    Some(d) => @ops.norm_dir(d)
+    None => return None
+  }
+  let abs = @ops.norm_dir(dir)
+  if !abs.has_prefix("/") && !abs.has_prefix("./") {
+    // 相对目录（scan_dir_ok 已拒绝对路径/穿越）⇒ 按 server cwd 解析
+    let base = if cwd.has_suffix("/") { cwd } else { cwd + "/" }
+    let abs = base + abs
+    return scan_index_lookup(abs, include_tests)
+  }
+  scan_index_lookup(abs, include_tests)
+}
+
+///|
+/// 从 abs 目录逐级向上找覆盖索引库并查询（内部实现；失败返回 None 走兜底）。
+fn scan_index_lookup(abs : String, include_tests : Bool) -> Array[String]? {
+  // 空段过滤："/a/b" split 后可能有前导空段，统一剔除再拼接
+  let segs : Array[String] = []
+  for s in abs.split("/") {
+    if s.length() > 0 {
+      segs.push(s.to_string())
+    }
+  }
+  let mut checked = 0
+  let mut prefix = ""
+  while checked <= segs.length() {
+    let ancestor = if checked == 0 { "/" } else { prefix }
+    let db_path = (if ancestor.has_suffix("/") {
+        ancestor
+      } else {
+        ancestor + "/"
+      }) +
+      ".mcp-watch-index.db"
+    // 防副作用：node:sqlite 的 open 对不存在的文件可能顺手建空库——
+    // 必须先确认文件真的在（真读数见 2026-11-30 会话：祖先链 E:/ 与 E:/IDEProjects/ai 均有索引库）
+    if !@fs.path_exists(db_path) {
+      checked = checked + 1
+      continue
+    }
+    match @store.watch_index_db_open(db_path) {
+      Some(db) =>
+        // fs_nodes 缺席判定走 sqlite_master 门（缺表查询在 JS 桥抛裸异常）
+        match @store.watch_index_has_nodes(db) {
+          Some(true) =>
+            match @store.watch_index_files_under(db, abs) {
+              Some(paths) => {
+                // 与 scan_collect 同口径：include_tests=false 滤 _test 文件
+                let filtered = if include_tests {
+                  paths
+                } else {
+                  paths.filter(fn(p) { !p.has_suffix("_test.mbt") })
+                }
+                return Some(filtered)
+              }
+              None => () // 查询失败 ⇒ 继续向上找更高层的索引
+            }
+          _ => () // 无 fs_nodes（非 watcher 库）或探测失败 ⇒ 继续向上
+        }
+      None => ()
+    }
+    if checked < segs.length() {
+      prefix = prefix + "/" + segs[checked]
+    }
+    checked = checked + 1
+  }
+  None
+}
+
+///|
 pub fn issue_scan(
   dir : String,
   rules_file : String,
@@ -2410,9 +2491,18 @@ pub fn issue_scan(
     scan_rules()
   }
   let files : Array[String] = []
-  match scan_collect(dir, include_tests, files) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
+  let scan_source = match scan_files_from_index(dir, include_tests) {
+    Some(idx_files) => {
+      for f in idx_files {
+        files.push(f)
+      }
+      "index"
+    }
+    None =>
+      match scan_collect(dir, include_tests, files) {
+        Ok(_) => "walk"
+        Err(e) => return Err(e)
+      }
   }
   let findings : Array[ScanFinding] = []
   for f in files {
@@ -2630,6 +2720,7 @@ pub fn issue_scan(
   Ok(
     Json::object({
       "scanned_files": Json::number(files.length().to_double()),
+      "source": Json::string(scan_source),
       "total_findings": Json::number(dedup.length().to_double()),
       "truncated": Json::boolean(dedup.length() > max_findings),
       "include_tests": Json::boolean(include_tests),
