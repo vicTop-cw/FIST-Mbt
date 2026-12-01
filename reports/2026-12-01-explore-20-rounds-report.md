@@ -32,3 +32,13 @@
 ## 来源
 - 用户指令（本会话）：【探索】模式 20 轮，消灭既有计划 + 优化。
 - 台账：`memory/2026-12-01.md`；账本：`memory/bugs.md` 各条目追记与 FIXED 小记。
+
+## 二段（同日 · 【探索】第二圈 20 轮，2026-12-01）
+- **BUG-582 翻 FIXED**：hermetic rc=0（W=0/8、R=90/92、G=34/34 全在基线内）。两批处置：三脚本内联 temp 锚点化 + autoplan/whisperer 真树写入参数化注入（`save_plans(path=)`、`cmd_exec(rota_state_path=)`、`write_yaml(*, tasks_dir)` 必填关键字）+ `dispatch_suppressed` 可测缝。commit `0a434aa01`。
+- **BUG-653 观察项收口**：`fist_longrun_guard` 的 `budget_limit` 改 `get_i64` 直用（>2e9 不再静默归零）。server 614/614。commit `200e28baf`。
+- **BUG-651 C 案仓内侧收口**：`check_usage_tool_count` rc=0、`check_plan_location.py` known-red 补 `until={kind:rc,value:0}`、run_guards REGISTRY 补缺面两件——三把尺全 rc=0。commit `5e2e75e94`。
+- **BUG-590③ 同源化落地**：`--probe` 输出诊断 JSON、`laya_js.mbt` 降级 reason 透传 spawn_error + 新增 `spawn_error` 回执字段。真调确证新根因：`spawn_error=timeout after 20000ms`（WindowsApps python stub 下 predict 卡死，非 Laya 不可用）。commit `a1acf27f8`。
+- **watcher 索引 serve 接线**：`src/server/watch_boot.mbt` `index_boot_note()`（run_server 启动序列 stderr 单行）+ 白盒三格。运行时实测 `[fist-index] mode=auto covering_root=E:/IDEProjects/ai`（父子复用语义生效）。mcp_smoke/purity 双 rc=0。commit `343134fc2`。
+- **J14 逐面清账 188 计数漂移**：help_topics（FIST_VERSION 0.3.15→0.3.16 + 标题 + 分组表补齐 9 件，和=197）、ARCHITECTURE.md、docs/agent-map.md 三处、docs/fist-agent-principle.md、templates/tool_use_rubric.md、README 资产名 v0.3.16。doc_surface --selftest rc=0。commit `005700fc8`。
+- **全量验证**：`moon test --target js` **2153/2153（rc=0）**；格式门 PASS；check_tools_sync / check_plugin_sync / check_known_red_until / run_guards --selftest 全 rc=0。
+- **净结果**：账本 OPEN 维持 8（全部挂 owner/上游/宿主侧）；两圈共 9 笔 scoped 提交；J14 逐面清账 6 份文档计数漂移 + FIST_VERSION 版本硬编码漂移。
