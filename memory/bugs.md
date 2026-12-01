@@ -16429,3 +16429,11 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 终审实测（2026-12-01 统帅轮）：`--selftest` 20 格全过 rc=0；`check_entry_paths.py`（gate）现读 **rc=0**（R1/R2/R3 三面零违例，扫描面 423 份）。
 - 来源: 统帅【探索】模式 R13-R16 现读（2026-12-01，check_entry_paths --gate rc=1 6 处违例逐条归因）
 - reported_by: lead
+
+
+## 运行实录（2026-12-01 · omega 强验证全链路首例，ns=fist-mbt · T0r779）
+- **链路**：publish_parallel（description 带 `[omega:required]` 标记）→ omega_spec_create（author=human_steward，spec:T0r779:r1）→ omega_spec_review（reviewer=verifier，approved）→ claim/execute（交付物落库）→ omega_result_verify（reviewer=verifier，approved）→ omega_verify → omega_status（omega_enabled=true，spec/result 双 approved）→ submit（待验收）。
+- **角色矩阵实测**（src/core/core_role.mbt）：author=reviewer 被四眼原则拒（`验证者不可审核自己创建的语料`）；leader 无 review_spec 权限；合法组合 = `spec_author`（CreateSpec）/ `verifier`（ReviewSpec）/ `human_steward`（全能）。
+- **omega 开启条件**：任务 description 必须带 `[omega:required]` 标记（缺标记的 T0r778 spec_create 被拒「未开启 Omega 强验证」）。
+- **ns_gate 实测**：default ns 写入被拒（`ns_gate: 拒绝写入 default 命名空间`）——store_open(ns=fist-mbt) 后 publish_parallel 落 data/ 真源（根库归档后行为符合预期）。
+- **schema 备忘**：claim 用 `assignee`（非 agent）；execute 需 deliverable 必填；omega_status 需 task_id。
