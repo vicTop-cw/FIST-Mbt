@@ -13,21 +13,34 @@ pub fn watch_index_db_open(path : String) -> @sqlite.Database? {
 }
 
 ///|
-/// 索引库可用性门：`fs_nodes` 表是否在场。
+/// 索引库可信度门：`fs_nodes` 表在场 **且** meta 表 `walk_state == 'done'`。
 /// 先查 `sqlite_master`（该表恒存在、查询不抛）再动 fs_nodes——
 /// JS 桥对缺表查询抛**裸 JS 异常**（BUG-652 同族形态），不走错误返回通道。
+/// BUG-660 后续（R 探索轮）：`walk_state != done` 的索引只扫了部分树，
+/// 文件清单不可信——用它会导致 issue_scan 静默扫 0 文件（空清单假命中）。
 /// 返回 None = 探测本身失败（同样触发调用方兜底）。
 pub fn watch_index_has_nodes(db : @sqlite.Database) -> Bool? {
   match
     db.prepare(
       "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'fs_nodes'",
     ) {
-    None => None
+    None => return None
     Some(stmt) => {
       ignore(stmt.step())
       let n = stmt.column_int(0)
       stmt.finalize()
-      Some(n > 0)
+      if n <= 0 {
+        return Some(false)
+      }
+    }
+  }
+  match db.prepare("SELECT value FROM meta WHERE key = 'walk_state'") {
+    None => None
+    Some(stmt) => {
+      ignore(stmt.step())
+      let state = str_from_bytes(stmt.column_text(0))
+      stmt.finalize()
+      Some(state == "done")
     }
   }
 }
@@ -60,6 +73,26 @@ pub fn watch_index_files_under(
       let out : Array[String] = []
       while stmt.step() {
         out.push(str_from_bytes(stmt.column_text(0)))
+      }
+      stmt.finalize()
+      Some(out)
+    }
+  }
+}
+
+///|
+/// 读 watcher 索引库的 meta 表（key-value）。表不存在/查询失败 ⇒ None。
+/// BUG-660 后续（R 探索轮）：boot_note 用它区分「完整索引 / 不完整（walk 未完成）」——
+/// `walk_state != done` 的索引只扫了部分树，命中它的文件清单不可信。
+pub fn watch_index_meta(db : @sqlite.Database) -> Array[(String, String)]? {
+  match db.prepare("SELECT key, value FROM meta") {
+    None => None
+    Some(stmt) => {
+      let out : Array[(String, String)] = []
+      while stmt.step() {
+        let k = stmt.column_text(0)
+        let v = stmt.column_text(1)
+        out.push((str_from_bytes(k), str_from_bytes(v)))
       }
       stmt.finalize()
       Some(out)

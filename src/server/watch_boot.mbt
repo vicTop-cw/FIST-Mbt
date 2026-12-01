@@ -52,9 +52,21 @@ pub fn index_boot_note() -> String {
   for cand in ancestor_dirs(cwd) {
     let db_path = (if cand.has_suffix("/") { cand } else { cand + "/" }) +
       ".mcp-watch-index.db"
-    if @fs.path_exists(db_path) {
-      root = cand
-      break
+    if !@fs.path_exists(db_path) {
+      continue
+    }
+    // BUG-660 后续（R 探索轮）：walk_state != done 的不完整索引跳过——
+    // 它只扫了部分树，报覆盖根会误导（issue_scan 的文件清单不可信）
+    match @store.watch_index_db_open(db_path) {
+      Some(db) =>
+        match @store.watch_index_has_nodes(db) {
+          Some(true) => {
+            root = cand
+            break
+          }
+          _ => continue
+        }
+      None => continue
     }
   }
   if root == "" {
