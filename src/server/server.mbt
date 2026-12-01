@@ -2737,6 +2737,15 @@ pub async fn run_server() -> Unit {
   // 另外把生效档位也报一次 —— 合法值下 warning 是空串，但「现在是什么档」本身要可见。
   eprintln("[fist-mbt] auth_mode = " + @engine.auth_mode().to_string())
 
+  // ══ BACKLOG P2（watcher 索引接线，R 探索轮）：启动即报索引覆盖状态 �══════
+  // FIST_INDEX_MODE != off 时从 server cwd 逐级向上探测覆盖索引库，结果走
+  // stderr 一行（MCP stdio 铁律：stdout 是 JSON-RPC 通道）。未找到只降级打一行
+  // （issue_scan 的 walk 兜底照旧），零阻断。
+  let idx_note = index_boot_note()
+  if idx_note != "" {
+    eprintln(idx_note)
+  }
+
   // ══ BUG-538（工程半）：server 落盘日志 ══════════════════════════════════
   // server 的 stdout/stderr 被宿主连接器吞掉 ⇒ 任何一次进程死亡都永远不可判因
   // （BUG-538：2026-11-02 server 消失，进程面取证只能证明「进程已死」）。
