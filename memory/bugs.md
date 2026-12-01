@@ -15997,10 +15997,7 @@ src/engine/omega_strong_test.mbt 本次改动：
   `scripts/sync_host_skills.py`（known-boundaries 的 owner 待裁决选项 A）、
   `src/lib/fist_ops.mbt`（mcpcf-embed-skill 写的是**上游仓库**路径，不是本仓）。
   ⇒ 上限是否收紧至 4 仍是人的决定。
-- **追记（2026-11-30 统帅轮，①③现读）**：① `tool-reference.md` 已不存在于仓内与宿主技能副本任何一面
-  （宿主 references/ 十个文件均无此名），技能主文档计数随 gen_plugins 投影现读一致（197 工具）——① 的
-  指称对象已消解；③ `laya_decide.py --probe` 现读 rc=0 但零输出，与 MCP 工具 `available:false` 的
-  对照分叉未能在本会话复现（sidecar 未起），留现读待验，不据此翻账。② 已于 2026-11-11 轮 184 修毕。
+- **追记（2026-12-01 统帅探索轮 R13，③分叉复现）**：昨日「未复现」的读数被推翻——本轮 stdio JSON-RPC 真调 `laya_decide`（context 必填）回 `available:false / reason:"laya sidecar 退出码非 0（code=-1）——视为不可用" / decision.source:"fallback"`，而同刻 `laya_decide.py --probe` rc=0 且零输出：**探针 rc=0 与 sidecar 实际退出码 -1 的分叉在本会话确证复现**。病灶形状：探针对 sidecar 的可用性判定与 MCP 工具侧的实测通道不同源（探针报活、工具侧起不来）。修法方向：探针改用与 MCP 工具同源的 sidecar 探测通道（或探针输出对齐 available/reason 字段），属 scripts 侧可落码面；状态维持 OPEN。
 - reported_by: lead
 ## BUG-592 [2026-11-12T08:22:39Z] [medium] FIXED
 - summary: probe
