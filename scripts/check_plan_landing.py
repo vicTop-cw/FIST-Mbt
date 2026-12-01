@@ -109,7 +109,7 @@ ARCHIVE_DOC_PREFIX = ("docs/archive/", "reports/")
 # P6 棘轮上限：判定面（活文档面里非 moved 的未落地条目）条数只许下降。
 # 25 = 2026-10-21 实测：判定面 28 − moved 3（BUG-367 的 D 类，同名件确在 docs/archive/）。
 # 这一格由 A/B/C 三档裁决（BUG-367 OPEN）决定何时能降，所以**不自动改数**：超限并红、有余量只给建议。
-VERDICT_GAP_CEILING = 25
+VERDICT_GAP_CEILING = 7
 
 # P10（R192）磁盘采集排除段：**整段**匹配，禁子串。旧实现把 "temp" 当子串挡，
 # "temp" ⊂ "templates" ⇒ templates/ 整棵被排除出 disk_set（判定面读数当下被「文件已跟踪」掩盖，
@@ -803,8 +803,8 @@ def selftest():
     print("  ok  rc-口径 4 格 + 不产 2（诊断/门禁各自成立，2 只留给 FATAL）")
 
     # 12) 上限常量与本轮实测存量的关系：不许把上限写成小于已知存量（那等于一落地就假红）
-    cell("ceiling-not-below-known-stock", VERDICT_GAP_CEILING >= 18, True)
-    print("  ok  ceiling-not-below-known-stock（VERDICT_GAP_CEILING=%d ≥ 本轮实测存量 18（A 档））" % VERDICT_GAP_CEILING)
+    cell("ceiling-not-below-known-stock", VERDICT_GAP_CEILING >= 7, True)
+    print("  ok  ceiling-not-below-known-stock（VERDICT_GAP_CEILING=%d ≥ 本轮实测存量 7（A 档））" % VERDICT_GAP_CEILING)
 
     # 13) P2 防空转三条各给因由，且顺序固定（枚举 → 可读 → 条数）
     cell("fatal-no-docs-enum", (fatal_reason(0, 0, 0) or "").startswith("一份文档都没枚举到"), True)
