@@ -42,3 +42,10 @@
 - **J14 逐面清账 188 计数漂移**：help_topics（FIST_VERSION 0.3.15→0.3.16 + 标题 + 分组表补齐 9 件，和=197）、ARCHITECTURE.md、docs/agent-map.md 三处、docs/fist-agent-principle.md、templates/tool_use_rubric.md、README 资产名 v0.3.16。doc_surface --selftest rc=0。commit `005700fc8`。
 - **全量验证**：`moon test --target js` **2153/2153（rc=0）**；格式门 PASS；check_tools_sync / check_plugin_sync / check_known_red_until / run_guards --selftest 全 rc=0。
 - **净结果**：账本 OPEN 维持 8（全部挂 owner/上游/宿主侧）；两圈共 9 笔 scoped 提交；J14 逐面清账 6 份文档计数漂移 + FIST_VERSION 版本硬编码漂移。
+
+## 三段（同日 · 【探索】第三圈 20 轮，2026-12-01）
+- **BUG-660 销账**（判据精度修正）：R1 跨仓豁免（`judge` 算 `root_norm` 传入 `mentions`，盘符绝对路径不含本仓根前缀时豁免）+ R2 词边界（`.js` 条件改 `\.js\b`，`.json` 不再误触发）。`--selftest` 20 格全过、`--gate` 现读 **rc=0**（R1/R2/R3 三面零违例，扫描面 423 份）。commit `f4a63e0c3`。
+- **590③ 诊断增强**：sidecar `_decide()` 前置 WindowsApps stub 检测（`stub:true` + 可行动 reason + 退出码 3）、`laya_decide_external` 优先保留 sidecar 自报 reason。端到端真调：`laya_decide` 从 20s 超时降到 **0.8s 快速失败**。commit `e6b3dc9db`。
+- **watcher 索引端到端闭环**：`issue_scan` 索引优先端到端真调命中——`source=index / scanned_files=3 / total_findings=12` 与 walk 兜底逐项一致（三层修复：COLLATE NOCASE 大小写、盘符祖先复用 `ancestor_dirs`、同口径过滤 .mbt/scan_skip/_test）。serve 启动接线运行时实测 `[fist-index] mode=auto covering_root=E:/IDEProjects/ai`（父子复用语义生效）。commits `343134fc2` `c395f2261` `12495cbac`。
+- **验证终值**：全量 `moon test --target js` **2153/2153（rc=0）**（过程快照 2150 为并发 agent 工作树波动期读数，bg-6/bg-7 完成通知终值均为 2153/2153）；格式门 PASS；hermetic/known_red/doc_surface/usage/entry_paths/check_tools_sync/check_plugin_sync/mcp_smoke 全 rc=0。
+- **净结果**：账本 OPEN **8 条**（660 销账后），全部挂 owner/上游/宿主侧：527（上游）、565/566/650/651（owner 裁决）、589①（qoder 重装）、590③（宿主环境层——诊断面已闭环，剩换真 python）、591 剩②⑤（owner 裁决）。**本仓会话内可自主清零的计划面持续清尽**。
