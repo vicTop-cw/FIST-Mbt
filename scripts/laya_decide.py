@@ -55,15 +55,30 @@ def _json_compact(obj):
 
 
 def _probe():
-    """探测 Laya 是否可用。退出码 0=可用，3=不可用，1=异常。"""
+    """探测 Laya 是否可用。退出码 0=可用，3=不可用，1=异常。
+
+    R 探索轮（BUG-590③）：额外输出一行 JSON 诊断到 stdout（python 路径 + import 结果），
+    供与 MCP 工具侧回执（available/reason/spawn_error）同源对照——
+    探针 rc=0 ≠ 工具侧可用（server 进程 PATH 断会让 spawn 层失败），口径必须能对上。
+    """
+    import os
+    import sys as _sys2
+
+    diag = {"python": _sys2.executable or "", "cwd": os.getcwd(), "import_ok": False}
     try:
         import laya  # noqa: F401
-    except Exception:
+    except Exception as e:
+        diag["import_error"] = str(e)
+        print(_json_compact(diag))
         sys.exit(_RET_UNAVAILABLE)
     try:
         from laya import Router  # noqa: F401
-    except Exception:
+    except Exception as e:
+        diag["import_error"] = str(e)
+        print(_json_compact(diag))
         sys.exit(_RET_UNAVAILABLE)
+    diag["import_ok"] = True
+    print(_json_compact(diag))
     sys.exit(_RET_OK)
 
 

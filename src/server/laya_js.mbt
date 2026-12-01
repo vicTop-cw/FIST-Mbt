@@ -129,6 +129,16 @@ pub async fn laya_decide_external(
       }
     _ => ""
   }
+  // 解析 spawn 层 error（ENOENT / timeout 等——探针 rc=0 但工具侧不可用时，
+  // 根因通常在这里：server 进程 PATH 断导致 spawn 失败，而非 Laya 本身不可用）
+  let spawn_error = match payload {
+    Object(m) =>
+      match m.get("error") {
+        Some(String(s)) => s
+        _ => ""
+      }
+    _ => ""
+  }
   // 解析 sidecar stdout 里的 JSON（可能混有 stderr 噪音）
   let trimmed = stdout_str.trim()
   let out : Json = @json.parse(trimmed.to_owned()) catch {
@@ -146,12 +156,18 @@ pub async fn laya_decide_external(
   obj.set("exit_code", Json::number(code.to_double()))
   if code != 0 {
     obj.set("available", Json::boolean(false))
-    obj.set(
-      "reason",
-      Json::string(
-        "laya sidecar 退出码非 0（code=\{code}）——视为不可用",
-      ),
-    )
+    let base = "laya sidecar 退出码非 0（code=\{code}）——视为不可用"
+    // spawn 层错误细节透传（R 探索轮 BUG-590③：探针 rc=0 ≠ 工具侧可用，
+    // 两边口径要对上必须把 spawn 层的 ENOENT/timeout 之类根因暴露在回执里）
+    if spawn_error != "" {
+      obj.set(
+        "reason",
+        Json::string(base + "；spawn 层错误：" + spawn_error),
+      )
+      obj.set("spawn_error", Json::string(spawn_error))
+    } else {
+      obj.set("reason", Json::string(base))
+    }
   }
   Ok(Json::object(obj))
 }
