@@ -16413,9 +16413,15 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 来源: BugHunter 自驱狩猎 G8 切片 2026-11-25（T0r150，7-Q 门全过，含两组对照）—— `reports/2026-11-25-bughunt-G8.md`
 - reported_by: atomcode
 
-## BUG-660 [2026-12-01T00:00:00Z] [low] OPEN
+## BUG-660 [2026-12-01T00:00:00Z] [low] FIXED
 - summary: check_entry_paths 两枚假阳性：R1 跨仓同形路径误判（AGENTS.md 引用 mcp-watcher 的 cmd\main\main.exe）+ R2 `.json` 子串误触发 `.js` 条件（五个 e2e_agent_* 经 gateway 间接起 server 的合法 spawn）
 - detail: 统帅探索轮 R14-R16 现读发现 6 处违例全部为假阳性，分两族。**R1 一枚**：`AGENTS.md:437` 的本机文件搜索指南引用 `E:\IDEProjects\AI\_build\native\debug\build\cmd\main\main.exe`——那是**兄弟仓 mcp-watcher** 的构建产物（AI 目录），不是本仓退役入口 `cmd/main`；`mentions()` 的斜杠归一（`\` → `/`）后字面命中 `cmd/main` needle。**R2 五枚**：`blackbox/e2e_agent_models_status.py:110`（同族 5 个 e2e_agent_*）spawn 的是 `fist_gateway.py`（间接起 server），Popen 列表里的 `"--router-config", os.path.join(td, "model-router-ms.json")` 段含 `.json` 子串 ⇒ 判据的 `".js" not in seg` 条件被 `.json` 误触发（`.js` 是 `.json` 的前缀子串）⇒ 无 serve 的 gateway spawn 被判 R2 违例，而实际 server 由 gateway 内部带 serve 拉起。
 - 修复方向: R1——`judge`/`mentions` 加「仓外构建产物路径豁免」格（needle 命中行里若同时存在 `_build/…` 等仓外绝对路径前缀且非本仓 ROOT 派生，则不判），带变异对照（本仓真引用仍判红 + 跨仓路径豁免不误伤）；R2——`launcher_serve_check` 的 `.js` 条件收紧为带词边界/引号定位（`".js"` 出现在引号定界段内而非任意子串），同批更新 selftest 夹具（R2 成对格不受影响——夹具用 .js 文件名仍命中）。两枚都属判据形状精度问题，修判据不修脚本（脚本行为合法）。
+- reported_by: lead
+
+### FIXED(2026-12-01 / BUG-660)
+- 真源：`scripts/check_entry_paths.py`——① R1 跨仓豁免：`judge` 算本仓根归一绝对路径（`root_norm`）传入 `mentions`，命中行含盘符绝对路径（`DRIVE_ABS`）且不含本仓根前缀（casefold）时豁免（引用的是其他项目的同形产物）；② R2 词边界：`.js` 子串条件改 `JS_TOKEN`（`\.js\b`），`.json` 不再误触发。
+- 锁：selftest 新增三格（R1 跨仓豁免不误伤 / R1 本仓绝对路径照判防洗白 / R2 `.json` 不误触发），夹具 tick_cron.py 改相对形态（与跨仓豁免正交）。自纠记录：首版豁免实现用 `DRIVE_ABS.findall` 返回的盘符前缀做 `startswith(root_norm)` 判断完全失效——改为「行含盘符路径且不含本仓根前缀」的整行判定后绿。
+- 终审实测（2026-12-01 统帅轮）：`--selftest` 20 格全过 rc=0；`check_entry_paths.py`（gate）现读 **rc=0**（R1/R2/R3 三面零违例，扫描面 423 份）。
 - 来源: 统帅【探索】模式 R13-R16 现读（2026-12-01，check_entry_paths --gate rc=1 6 处违例逐条归因）
 - reported_by: lead

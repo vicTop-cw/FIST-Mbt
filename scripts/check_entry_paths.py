@@ -183,7 +183,7 @@ def candidates(root):
     return sorted(set(rels))
 
 
-def mentions(rel, text, retired):
+def mentions(rel, text, retired, root_norm=None):
     """命中退役入口**且这行是可执行指向**（命令 / 产物路径）才算引用。
 
     为什么不做子串全量匹配：本仓的历史叙述合法地写着"moonc 当年对 cmd/main 输出 ESM"，
@@ -194,6 +194,12 @@ def mentions(rel, text, retired):
     .py 的**整行注释**（行首 `#`）同一条口径豁免：注释不会被任何 shell 执行，
     把"解释搬家历史的注释"判红只会逼人删掉解释（历史面同理）。行尾注释**不豁免**——
     那一行的代码部分照样承重；`# cmd/main/main.js` 之外的一切形状照旧判。
+
+    BUG-660（R 探索轮）：**跨仓同形路径豁免**——行内出现盘符绝对路径（`X:/...`）且
+    该路径不含本仓根前缀（root_norm，casefold 后）时，命中行引用的是**其他项目**
+    的同形产物（如实测：AGENTS.md 引用兄弟仓 mcp-watcher 的
+    `E:\\IDEProjects\\AI\\_build\\...\\cmd\\main\\main.exe`），不属本仓退役面。
+    root_norm 未传（selftest 夹具）时不启用豁免——夹具测的是相对路径形状，照判。
     """
     hits = []
     is_py = rel.endswith(".py")
@@ -210,6 +216,11 @@ def mentions(rel, text, retired):
                 continue
             if not ACTIONABLE.search(norm):
                 continue
+            if root_norm is not None:
+                low = norm.lower()
+                drives = DRIVE_ABS.findall(low)
+                if drives and root_norm not in low:
+                    continue
             hits.append((needle, i, line.strip()[:110]))
     return hits
 
@@ -230,6 +241,7 @@ def judge(root, retired, files):
         return (["判据空转：退役入口清单为空 ⇒ 本守卫无事可做。"
                  "入口若真已统一就该删掉本守卫，否则就是发现逻辑坏了。"], 0, [])
     problems, scanned, detail = [], 0, []
+    root_norm = os.path.abspath(root).replace("\\", "/").lower().rstrip("/")
     for rel in files:
         if rel in HISTORY_FILES or rel.startswith(HISTORY_PREFIXES) or rel in SELF_EXEMPT:
             continue
@@ -242,7 +254,8 @@ def judge(root, retired, files):
         scanned += 1
         txt = io.open(p, encoding="utf-8", errors="replace").read()
         for needle, ln, snippet in mentions(rel, txt,
-                                           [e for e in retired if e != skip_self]):
+                                           [e for e in retired if e != skip_self],
+                                           root_norm=root_norm):
             problems.append("R1 %s:%d 引用退役入口 %s：%s" % (rel, ln, needle, snippet))
             detail.append((rel, ln, needle))
     return (problems, scanned, detail)
@@ -253,6 +266,10 @@ def collect_files(root):
 
 
 POPEN_SEG = re.compile(r"Popen\(\s*(\[[^]]{0,240}\])", re.S)
+# BUG-660：`.js` 子串会误匹配 `.json`（gateway spawn 的 --router-config 参数）——
+# 词边界形态（.js 后非词字符）才算 .js 产物引用
+JS_TOKEN = re.compile(r"\.js\b")
+DRIVE_ABS = re.compile(r"[A-Za-z]:/")
 
 
 def launcher_serve_check(root, files):
@@ -276,7 +293,7 @@ def launcher_serve_check(root, files):
             continue
         for m in POPEN_SEG.finditer(txt):
             seg = m.group(1)
-            if "MAIN" not in seg and "main_js" not in seg and ".js" not in seg:
+            if "MAIN" not in seg and "main_js" not in seg and not JS_TOKEN.search(seg):
                 continue
             if "serve" in seg:
                 continue
@@ -395,6 +412,38 @@ def selftest():
             print("SELFTEST FAIL：judge 没能力发红（夹具含 2 处可执行指向，却 0 问题）")
             ok = False
         elif len(bad) != 2:
+            print("SELFTEST FAIL：R1 夹具应命中 2 处，实得 %d" % len(bad))
+            ok = False
+        # BUG-660 变异对照：跨仓同形路径豁免（root_norm 传 box 的归一绝对路径，
+        # 行内盘符路径是另一个项目的构建产物 ⇒ 豁免不红）
+        cross = os.path.join(box, "scripts", "cross.py")
+        with io.open(cross, "w", encoding="utf-8") as f:
+            f.write("& 'X:/other-proj/_build/native/debug/build/cmd/main/main.exe' search 'X:/other-proj'\n")
+        cross_hits = mentions("scripts/cross.py", io.open(cross, encoding="utf-8").read(),
+                              ["main"], root_norm=os.path.abspath(box).replace("\\", "/").lower().rstrip("/"))
+        ran.append("R1 跨仓豁免")
+        if cross_hits:
+            print("SELFTEST FAIL：跨仓同形路径应豁免，实得 %r" % (cross_hits,))
+            ok = False
+        # 本仓绝对路径照判（防「绝对路径=豁免」洗白）：盘符路径以本仓根为前缀 ⇒ 照判
+        own = os.path.join(box, "scripts", "own.py")
+        with io.open(own, "w", encoding="utf-8") as f:
+            f.write("& '%s/cmd/main/main.exe' run\n" % os.path.abspath(box).replace("\\", "/"))
+        own_hits = mentions("scripts/own.py", io.open(own, encoding="utf-8").read(),
+                            ["main"], root_norm=os.path.abspath(box).replace("\\", "/").lower().rstrip("/"))
+        ran.append("R1 本仓绝对路径照判")
+        if not own_hits:
+            print("SELFTEST FAIL：本仓绝对路径引用退役入口应照判（不许被绝对路径豁免洗白）")
+            ok = False
+        # BUG-660 变异对照：`.json` 子串不再误触发 `.js` 条件（gateway spawn 合法形态不报）
+        jf = os.path.join(box, "scripts", "json_seg.py")
+        with io.open(jf, "w", encoding="utf-8") as f:
+            f.write('proc = subprocess.Popen([sys.executable, str(GATEWAY), "--router-config", "model-router-ms.json"])\n')
+        json_hits = launcher_serve_check(box, ["scripts/json_seg.py"])
+        ran.append("R2 .json 不误触发")
+        if json_hits:
+            print("SELFTEST FAIL：.json 子串不应触发 R2（.js 词边界修正失效）%r" % (json_hits,))
+            ok = False
             print("SELFTEST FAIL：夹具应命中 2 处，实得 %d：%s" % (len(bad), bad[:2]))
             ok = False
         clean = os.path.join(d, "clean.md")
@@ -425,9 +474,11 @@ def selftest():
             ok = False
         # ---- 格 5：仓库根 .py 入面（BUG-118 补的盲区，必须能自己发红）----
         # 夹具形状就是本轮实测抓到的那两行（无人值守驱动器把产物路径写进模块常量）。
+        # R 探索轮：路径形态改为**相对形态**——盘符绝对路径已被 BUG-660 的跨仓豁免
+        # 覆盖（引用其他项目的构建产物不属本仓退役面），相对形态才承重本仓违例判定。
         with io.open(os.path.join(box, "tick_cron.py"), "w", encoding="utf-8") as f:
-            f.write('MCP_SERVER = r"D:\\Repo\\_build\\js\\debug\\build\\cmd\\main\\main.js"\n'
-                    'WORKDIR = r"D:\\Repo"\n')
+            f.write('MCP_SERVER = "_build/js/debug/build/cmd/main/main.js"\n'
+                    'WORKDIR = "_repo_root"\n')
         keep = select_root_py(["tick_cron.py", "scratch.py", "_tmp.py"], {"tick_cron.py"})
         ran.append("根 .py 选取(入库留/未入库点名)")
         if keep[0] != ["tick_cron.py"] or keep[1] != ["scratch.py"]:
