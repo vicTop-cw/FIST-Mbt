@@ -63,6 +63,12 @@
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0）**；格式门 PASS；mcp_smoke/hermetic/tools_sync/known_red/doc_surface/usage/entry_paths 全 rc=0。
 - **净结果**：账本 OPEN 维持 8 条（全部 owner/上游/宿主侧）；第六圈 1 笔 scoped 提交；探索验证→常驻锁的判据化纪律闭环。
 
+## 八段（同日 · 【探索】第七圈 20 轮，自驱闭环首例）
+- **issue_scan 全仓扫实质运行**：src/ 157 文件**索引命中**——唯一 medium 候选 `src/ops/ops_ts.mbt:186`（secs-overflow 规则）复核为**误报**（days 先 `to_int64()` 再乘、Int64 域不溢出，上游有值域校验早退）。
+- **修复落在规则面**：secs-overflow 的 why 语义「仅显式 Int32 报警」与实现（纯子串匹配）不符 ⇒ suppressed 链加排除判定（命中行含 `to_int64()` 显式转换即抑制）。真调回归：src/ 全仓 medium+ 档 findings **1→0**（误报清零）。commit `6e5e0f7a9`。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-14）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
+- **净结果**：**自驱闭环首例走通**——issue_scan 扫描 → 候选复核 → 修复落在规则面 → 真调回归，工具描述声明的「扫描→上报→修复」闭环以「误报修复」形态首次完整运行；OPEN 维持 8 条（全部 owner/上游/宿主侧）。
+
 ## 七段（同日 · 裁决推行批次，owner 批准「全部按建议推行 8 项」）
 - **批次 B（3A+8A）**：ci.yml 新增 `Known-red execution surface` 步骤——BUG-651 两枚活样本 CI 真跑（现读 rc 双 0，651 摘要里的 rc=1 预存红已被修复）；整轮电池裸跑 >300s 不宜进 push CI（完整执行面留 nightly）。
 - **批次 C（2A）**：SQLite 在线 backup API 一致性快照归档根库至 `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验）；根文件被常驻进程占用待退出后删除（遗留已追记）。
