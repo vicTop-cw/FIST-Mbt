@@ -193,8 +193,10 @@ def yaml_exists(key, tasks_dir=None):
     return False
 
 
-def write_yaml(key, title, problem, evidence, priority="P3", tasks_dir=None):
-    _d = tasks_dir or TASKS_DIR   # R114：可注入（同 next_task_id）
+def write_yaml(key, title, problem, evidence, priority="P3", *, tasks_dir):
+    # tasks_dir 必填（R 探索轮）：原 `or TASKS_DIR` 回退让自检静态面恒挂 W 档
+    # （TASKS_DIR 是 ROOT 派生的真树锚点），且唯一调用方本就显式传参 ⇒ 回退是死分支。
+    _d = tasks_dir   # R114：可注入（同 next_task_id）
     if yaml_exists(key, tasks_dir=_d):
         return None
     n = next_task_id(tasks_dir=_d)
@@ -316,7 +318,7 @@ def pool_findings(notes, governance, cells, tasks_dir=None):
     # R114：体内 3 处 `write_yaml(...)` 都是**多行调用**（R113 正漏在此）。
     # 用嵌套函数一次绑定 `tasks_dir`，只改调用名 ⇒ 不受多行形态影响、且无新增依赖。
     def _wy(key, title, problem, evidence, priority="P3"):
-        return write_yaml(key, title, problem, evidence, priority, tasks_dir)
+        return write_yaml(key, title, problem, evidence, priority, tasks_dir=tasks_dir)
     """把「看见的问题」写成下游可认领的 yaml，返回本轮新写的文件名（幂等重跑返回空）。
 
     抽成函数而不是留在 main() 里：main() 的写侧没人自证过，两个 TypeError 级漏参数

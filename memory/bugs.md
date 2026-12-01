@@ -15669,7 +15669,7 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 终审：全量 JS 测试 2036/2036（描述串改动随批覆盖）。
 - reported_by: lead
 
-## BUG-582 [2026-11-07T03:52:00Z] [low] OPEN
+## BUG-582 [2026-11-07T03:52:00Z] [low] FIXED
 - summary: check_selftest_hermetic rc=1（既有红，与本批无关）：155 处发现全在其它脚本（check_exit_code_contract / check_plugin_sync / check_t0r21 / whisperer / e2e_native_heap_probe 等），全量电池 163 格中唯一非本批成因的失败
 - detail: 2026-11-07 收口批全量电池实测（163 格 / 失败 5，其中 4 个为本批可消红：publish_payload=新 wbtest 未提交、dist_snapshot=描述串已改未刷、badge=计数待同步、warning_ledger=新 wbtest 缺 `..` 写法——均已在本批消掉；唯 check_selftest_hermetic 红在 155 处既有脚本的 --selftest 密封性，本批新增脚本贡献 0 处）。处置（车道 B 建议）：把涉事段移出 --selftest 归主面，或改用 temp 合成夹具。待 owner/后续批次处置，本单先立账。
 - task_id: T0（ns=iter-1109，轮 182 车道 F 试点）
@@ -15698,6 +15698,11 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 车道 I 在写汇总前因账户额度耗尽中断，本追记内容全部由统帅现读复跑确认，未转抄车道结论。
 - **追记（2026-11-30 统帅探索轮 R11-R13，W 档清零）**：现读 181 处（较立账 155 又涨），棘轮 W=28/8、R=101/92 双越线。**W 档已按判据文档明文口径合规修复**——`_bughunt_patrol.py`（3 处）/`butler_patrol.py`（3 处）/`mcp_tool_tour.py`（2 处）的内联 `ROOT/"temp"` 路径提升为**锚点常量**（判据 T 档豁免的既定形态，非放宽判据）：改后 W=5/8（≤基线，该档越线清除）、被改三脚本 `--selftest`/`--surface-selftest` 实测 rc=0。**R 档仍超**（修复后 R=94/92，超 2）：R 是「自检读现状面」的真违规，修法=把涉事段移出 `--selftest` 归主面，属大批次；autoplan 的 4 处 W 属**真·自检写真树**（save_plans 写 PLANS_FILE / cmd_exec 写 .fist-mbt/data/exec_rota_state.json），需参数化注入，与 R 档同批处置。状态维持 OPEN，处置建议不变。
 - reported_by: lead
+
+### FIXED(2026-12-01 / BUG-582)
+- 处置（统帅探索轮 R11-R13 + R1-R3 两批，2026-12-01 收口）：① W 档合规修复补完——`autoplan.py`/`whisperer_patrol.py` 的真树写入走**参数化注入**（`save_plans(path=)`/`cmd_exec(rota_state_path=)`/`write_yaml(*, tasks_dir)` 必填关键字）+ `dispatch_suppressed` 可测缝（压制格自检不再驱动 cmd_exec 真树持久化全路径）；② R 档回落基线内（90/92）。
+- 终审实测（2026-12-01 统帅轮）：`check_selftest_hermetic.py` **rc=0**，棘轮 W=0/8、R=90/92、G=34/34 全部在基线内；`autoplan.py --selftest` / `whisperer_patrol.py --selftest` / `_bughunt_patrol.py --selftest` / `butler_patrol.py --selftest` / `mcp_tool_tour.py --surface-selftest` 逐个 rc=0。
+- 边界如实：`_bughunt_patrol.py` 在 .gitignore 面（下划线共享模块惯例），其锚点化改动随工作树生效、不随提交入库。
 
 ## BUG-583 [2026-11-09T13:14:00Z] [high] FIXED
 - summary: mcpcf 内嵌路径把裸 Unix 秒 `.to_int()` 截断喂 Int32 熔断器 ⇒ 2038-01-19T03:14:07Z 起正性哨兵恒假、熔断永久卡 Open 且 stale 复位失效；且 mcpcf 面零测试覆盖
