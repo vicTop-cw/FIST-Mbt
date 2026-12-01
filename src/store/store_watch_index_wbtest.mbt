@@ -11,9 +11,10 @@ fn setup_index_db(db_path : String, walk_state : String) -> @sqlite.Database? {
   match @sqlite.Database::open(db_path) {
     None => None
     Some(db) => {
+      // 幂等建库：temp/ 下库文件跨次运行残留（@fs 无删除 API），IF NOT EXISTS + DELETE 清场
       match
         db.prepare(
-          "CREATE TABLE fs_nodes (rowid INTEGER PRIMARY KEY, path TEXT, depth INTEGER, type TEXT, size INTEGER, mtime TEXT, ctime TEXT, ext TEXT)",
+          "CREATE TABLE IF NOT EXISTS fs_nodes (rowid INTEGER PRIMARY KEY, path TEXT, depth INTEGER, type TEXT, size INTEGER, mtime TEXT, ctime TEXT, ext TEXT)",
         ) {
         None => return None
         Some(stmt) => {
@@ -21,7 +22,22 @@ fn setup_index_db(db_path : String, walk_state : String) -> @sqlite.Database? {
           stmt.finalize()
         }
       }
-      match db.prepare("CREATE TABLE meta (key TEXT, value TEXT)") {
+      match
+        db.prepare("CREATE TABLE IF NOT EXISTS meta (key TEXT, value TEXT)") {
+        None => return None
+        Some(stmt) => {
+          ignore(stmt.step())
+          stmt.finalize()
+        }
+      }
+      match db.prepare("DELETE FROM meta") {
+        None => return None
+        Some(stmt) => {
+          ignore(stmt.step())
+          stmt.finalize()
+        }
+      }
+      match db.prepare("DELETE FROM fs_nodes") {
         None => return None
         Some(stmt) => {
           ignore(stmt.step())
