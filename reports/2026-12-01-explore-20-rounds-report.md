@@ -62,3 +62,11 @@
 - **守护回归面**：ready 门、COLLATE NOCASE 大小写、盘符祖先、同口径过滤四个修复全部被常驻锁覆盖。
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0）**；格式门 PASS；mcp_smoke/hermetic/tools_sync/known_red/doc_surface/usage/entry_paths 全 rc=0。
 - **净结果**：账本 OPEN 维持 8 条（全部 owner/上游/宿主侧）；第六圈 1 笔 scoped 提交；探索验证→常驻锁的判据化纪律闭环。
+
+## 七段（同日 · 裁决推行批次，owner 批准「全部按建议推行 8 项」）
+- **批次 B（3A+8A）**：ci.yml 新增 `Known-red execution surface` 步骤——BUG-651 两枚活样本 CI 真跑（现读 rc 双 0，651 摘要里的 rc=1 预存红已被修复）；整轮电池裸跑 >300s 不宜进 push CI（完整执行面留 nightly）。
+- **批次 C（2A）**：SQLite 在线 backup API 一致性快照归档根库至 `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验）；根文件被常驻进程占用待退出后删除（遗留已追记）。
+- **批次 A（1A 治本）**：判定面 30→7（4 条 on-disk 建跟踪面 commit `271f7d9b3` + 3 条 missing 入册维持）；棘轮收紧 `VERDICT_GAP_CEILING` 25→7 + selftest 快照同步，双 rc=0（commit `ade1c3f80`）。
+- **批次 D（5B）**：误落 21 条账迁移确认已于 2026-11-02 勘误块闭环；落账口径写入 AGENTS-mcp-inventory report_bug 条目（commit `2dabb8c27`）。
+- **批次 E（4A）**：上游 issue 草稿 `docs/upstream-issue-moon-native-lib-link.md`；#6/#7 裁决呈报追记（commit `f2a5e1b52`）。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0）**（bg-13）；账本 OPEN 8 条全部进入「已裁决/待宿主/待上游」状态——**裁决面清零**。
