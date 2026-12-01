@@ -1,0 +1,34 @@
+# 2026-12-01 统帅【探索】20 轮 · 消灭既有计划 + 优化 · 汇报
+
+## 结果摘要
+- **BUG-582 翻 FIXED**（low）：check_selftest_hermetic 现读 **rc=0**，棘轮 W=0/8、R=90/92、G=34/34 全在基线内。两批处置：① 三脚本内联 temp 路径提升为判据 T 档既定形态的锚点常量；② autoplan/whisperer 真树写入参数化注入（`save_plans(path=)`、`cmd_exec(rota_state_path=)`、`write_yaml(*, tasks_dir)` 必填关键字）+ `dispatch_suppressed` 可测缝（压制格自检退出 cmd_exec 真树持久化全路径）。
+- **BUG-653 次要观察项收口**：`fist_longrun_guard` 的 `budget_limit` 改 `get_i64` 直用（>2e9 token 预算不再静默归零），白盒补两形态格。
+- **BUG-651 C 案仓内侧收口**：`check_usage_tool_count` rc=0（197 零漂移）、`check_plan_location.py` known-red 补 `until={kind:rc,value:0}`（销账机核化）、run_guards REGISTRY 补缺面两件（pack_exe_to_md / e2e_web_agent_p1）——`--selftest`/`--list` 双 rc=0。预存红存量归零。
+- **BUG-590③ 分叉确证复现**：stdio 真调 `laya_decide` 回 `available:false / sidecar code=-1` vs 同刻 `--probe` rc=0——分叉确证（推翻前日"未复现"读数），修法方向（探针同源化）已追记。
+- **watcher 索引集成推进**：`issue_scan` 索引优先路径落地（`scan_files_from_index` + `source:index|walk` 回执 + 双层防护），BACKLOG 行推进至"待 serve 启动接线"。
+
+## 资源消耗
+- 统帅单会话多轮（ glm5.3-flash ），无子代理团队（各轮均为账本钉死方向的小切口）。
+- 全量测试 4 轮（2139 → 2145 → 2149 → 2150，随新增测试递增）、hermetic 现算 6 轮。
+
+## 验证证据
+| 项 | 读数 |
+|---|---|
+| 全量 JS 测试 | `Total tests: 2150, passed: 2150, failed: 0`（rc=0） |
+| 格式门 | check_fmt_gate PASS |
+| hermetic | rc=0（W=0/8、R=90/92、G=34/34） |
+| 守卫族 | check_tools_sync / check_plugin_sync / check_known_red_until / run_guards --selftest / --list 全 rc=0 |
+| 提交 | `4c68295fa` `f59ac20d3` `0a434aa01` `200e28baf` `5e2e75e94` `65715a749`（全走 commit_scoped 两半法） |
+
+## 遗留风险
+- OPEN 9 条，全部挂 owner/上游/宿主侧：527（上游 issue）、565/566（owner 裁决+宿主门禁）、650/651（owner 裁决：数据合并 / CI 可见性 A-B 案）、589①（qoder 插件重装）、590③（laya 探针同源化，修法已留 scripts 侧）、591 剩项（owner 裁决）。
+- 工作树含他方并发 WIP（AGENTS.md、cmd/cli 等），本轮未触碰。
+
+## 后续建议
+1. laya 探针同源化（BUG-590③ 修法已留：探针改用与 MCP 工具同源的 sidecar 探测通道）。
+2. watcher 索引 serve 启动接线（BACKLOG 行"待轮"项）。
+3. owner 裁决单：650 数据合并、651 CI 可见性 A/B 案。
+
+## 来源
+- 用户指令（本会话）：【探索】模式 20 轮，消灭既有计划 + 优化。
+- 台账：`memory/2026-12-01.md`；账本：`memory/bugs.md` 各条目追记与 FIXED 小记。
