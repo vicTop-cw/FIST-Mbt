@@ -75,6 +75,13 @@
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-15）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
 - **净结果**：自驱闭环第二例——include_tests 扫描信噪比从 0% 修复到可用（下标字面量噪音 626 条清零），产品代码零候选结论经双档复核确认；OPEN 维持 8 条（全部 owner/上游/宿主侧）。
 
+## 十段（同日 · 组合模式批次，omega 全链路实质运行）
+- **上游勘察**：rx-mbt 无真 OPEN 条目（grep 命中的 2 处是抬头文法说明的字样）；mcp-watcher 无账本、守护已登录自启常驻（两目录各一）——上游缺陷面清空，组合模式回本仓。
+- **omega 全链路首例**：publish_parallel（description 带 `[omega:required]` 标记）→ spec_create（spec:T0r779:r1）→ spec_review（reviewer=verifier，approved）→ claim/execute（交付物落库）→ result_verify（approved）→ omega_verify → omega_status（omega_enabled=true，双 approved）→ submit（待验收）。运行实录入库 commit `f4c224fca`。
+- **角色矩阵实测**：author=reviewer 被四眼原则拒；leader 无 review_spec；合法组合 = `spec_author`（CreateSpec）/ `verifier`（ReviewSpec）/ `human_steward`（全能）。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-16）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
+- **净结果**：组合模式（寻虫→修并→打磨→验证→清整）的 omega 强验证环节首次端到端运行；账本 OPEN 8 条维持「已裁决/待宿主/待上游」状态。
+
 ## 七段（同日 · 裁决推行批次，owner 批准「全部按建议推行 8 项」）
 - **批次 B（3A+8A）**：ci.yml 新增 `Known-red execution surface` 步骤——BUG-651 两枚活样本 CI 真跑（现读 rc 双 0，651 摘要里的 rc=1 预存红已被修复）；整轮电池裸跑 >300s 不宜进 push CI（完整执行面留 nightly）。
 - **批次 C（2A）**：SQLite 在线 backup API 一致性快照归档根库至 `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验）；根文件被常驻进程占用待退出后删除（遗留已追记）。
