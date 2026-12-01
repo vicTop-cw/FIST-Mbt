@@ -993,6 +993,12 @@ fn scan_match_lines(
             // Int64 域不溢出（why 语义本就「仅显式 Int32 报警」）——命中行含
             // to_int64() 显式转换时抑制
             ls.contains("to_int64()")
+          } else if rule.id == "index-out-of-bounds" ||
+            rule.id == "string-index" {
+            // R 探索轮实测（include_tests=true）：测试文件的下标字面量命中 4700+ 条
+            // 全是断言里的已知索引访问（构造后 `logs[0]`，合法形态）——测试里的真越界
+            // 会被测试失败暴露，字面量命中在测试面是纯噪音（非字面量下标如 vars[i] 不受影响）
+            scan_is_test_file(file) && scan_is_literal_index(ls)
           } else {
             false
           }
@@ -2169,6 +2175,33 @@ fn scan_detect_dir(p : String) -> Bool {
 ///|
 /// 是否为测试文件（blackbox `_test.mbt` / whitebox `_wbtest.mbt`）。
 /// 测试文件自带断言前置，命中多为安全场景；默认跳过以降噪、聚焦产品代码。
+
+///|
+/// 判定行内含 `[<数字>]` 字面量下标（`logs[0]`、`rows[1]` 形态）。
+/// 免 regex 依赖的逐字符扫描；负数/表达式下标（`[i]`/`[x-1]`）不命中。
+fn scan_is_literal_index(line : StringView) -> Bool {
+  let cs = line.to_array()
+  let n = cs.length()
+  let mut i = 0
+  while i < n {
+    if cs[i] == '[' {
+      let mut j = i + 1
+      let mut digits = 0
+      while j < n && cs[j] >= '0' && cs[j] <= '9' {
+        j = j + 1
+        digits = digits + 1
+      }
+      if digits > 0 && j < n && cs[j] == ']' {
+        return true
+      }
+      i = j
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn scan_is_test_file(p : String) -> Bool {
   p.has_suffix("_test.mbt") || p.has_suffix("_wbtest.mbt")
 }
