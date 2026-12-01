@@ -49,3 +49,9 @@
 - **watcher 索引端到端闭环**：`issue_scan` 索引优先端到端真调命中——`source=index / scanned_files=3 / total_findings=12` 与 walk 兜底逐项一致（三层修复：COLLATE NOCASE 大小写、盘符祖先复用 `ancestor_dirs`、同口径过滤 .mbt/scan_skip/_test）。serve 启动接线运行时实测 `[fist-index] mode=auto covering_root=E:/IDEProjects/ai`（父子复用语义生效）。commits `343134fc2` `c395f2261` `12495cbac`。
 - **验证终值**：全量 `moon test --target js` **2153/2153（rc=0）**（过程快照 2150 为并发 agent 工作树波动期读数，bg-6/bg-7 完成通知终值均为 2153/2153）；格式门 PASS；hermetic/known_red/doc_surface/usage/entry_paths/check_tools_sync/check_plugin_sync/mcp_smoke 全 rc=0。
 - **净结果**：账本 OPEN **8 条**（660 销账后），全部挂 owner/上游/宿主侧：527（上游）、565/566/650/651（owner 裁决）、589①（qoder 重装）、590③（宿主环境层——诊断面已闭环，剩换真 python）、591 剩②⑤（owner 裁决）。**本仓会话内可自主清零的计划面持续清尽**。
+
+## 四段（同日 · 【探索】第五圈 20 轮，2026-12-01）
+- **watcher 索引 ready 门**（R3-R6）：meta 表勘察（key-value，无时间戳字段——陈旧度的可判定信号是 `walk_state≠done` 即"不完整"而非时间维度）⇒ `watch_index_has_nodes` 升级为 **ready 门**（fs_nodes 在场 + meta.walk_state=done 才可信——不完整索引只扫了部分树，文件清单不可信）；`index_boot_note` 接入（不完整索引跳过，报覆盖根不再误导）；新增 `watch_index_meta`（meta 只读）。commit `61f43ddef`。
+- **白盒幂等修复**（R13-R16）：新白盒三格用 temp/ 持久库文件跨次运行残留致 CREATE TABLE 撞表（首次全量 bg-10 实测 2 failed）⇒ 改幂等建库（IF NOT EXISTS + DELETE 清场），连跑两次 149/149 验证。commit `1171bceb4`。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0）**（bg-10 的 2 failed 即白盒非幂等，修复后 bg-11 回全绿）；格式门 PASS；mcp_smoke/hermetic/tools_sync/known_red/doc_surface/usage/entry_paths 全 rc=0；端到端真调 `source=index / scanned_files=3 / total_findings=12` 保持命中。
+- **净结果**：账本 OPEN 维持 8 条（全部 owner/上游/宿主侧——591② 现读复核 CI 零命中维持归属）；第五圈 2 笔 scoped 提交；watcher 索引 ready 门补上"不完整索引不可信"的最后一块判定面。
