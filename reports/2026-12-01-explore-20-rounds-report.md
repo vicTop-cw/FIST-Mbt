@@ -69,6 +69,12 @@
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-14）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
 - **净结果**：**自驱闭环首例走通**——issue_scan 扫描 → 候选复核 → 修复落在规则面 → 真调回归，工具描述声明的「扫描→上报→修复」闭环以「误报修复」形态首次完整运行；OPEN 维持 8 条（全部 owner/上游/宿主侧）。
 
+## 九段（同日 · 【探索】第八圈 20 轮，测试面降噪）
+- **复核面扩展**（include_tests=true）：high 58 / medium 91 **全在测试文件**（产品代码 high/medium **零候选**——产品面在 33 条规则视角下完全干净）；low 4773 条测试面命中全是断言里的已知索引访问（构造后 `logs[0]` 合法形态）。
+- **测试面下标字面量降噪**：suppressed 链扩展 `index-out-of-bounds` 与 `string-index` 两规则对 `_test/_wbtest` 文件的字面量下标命中抑制（`scan_is_literal_index` 辅助，免 regex 依赖）；result-discard **刻意不抑制**（测试里 ignore() 清理失败被吞也可能是真问题——抑制风险大于收益，收益递减区按判据纪律不做）。真调回归 findings **4864→4238**（下标字面量噪音 626 条清零）。commit `85eb4b725`。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-15）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
+- **净结果**：自驱闭环第二例——include_tests 扫描信噪比从 0% 修复到可用（下标字面量噪音 626 条清零），产品代码零候选结论经双档复核确认；OPEN 维持 8 条（全部 owner/上游/宿主侧）。
+
 ## 七段（同日 · 裁决推行批次，owner 批准「全部按建议推行 8 项」）
 - **批次 B（3A+8A）**：ci.yml 新增 `Known-red execution surface` 步骤——BUG-651 两枚活样本 CI 真跑（现读 rc 双 0，651 摘要里的 rc=1 预存红已被修复）；整轮电池裸跑 >300s 不宜进 push CI（完整执行面留 nightly）。
 - **批次 C（2A）**：SQLite 在线 backup API 一致性快照归档根库至 `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验）；根文件被常驻进程占用待退出后删除（遗留已追记）。
