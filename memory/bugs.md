@@ -15466,6 +15466,7 @@ BUG-538 心跳 wbtest i4 的「恰好 3 行」锁在 CI windows 臂抖动红：3
 ## BUG-567 [2026-11-03T04:44:08Z] [high] FIXED
 - summary: preserve_plan_markers 对 5 个前缀式结构标记只回贴前缀、丢标记内容（梯度档/父计划引用/边界四问载荷/spec 指纹），回归锁②误锁坏行为
 - detail: 缺陷位置 src/engine/omega_strong.mbt:164-175 preserve_plan_markers(old_desc,new_desc)；plan_markers()(:125-134) 6 标记中前 5 个为前缀式（无 ]）只回贴前缀 m、丢冒号后全部内容（梯度档/父计划引用/边界四问载荷/spec 指纹），留悬空前缀；omega_mark()=[omega:required] 完整带 ] 故侥幸正确。错误回归锁 omega_strong_test.mbt:504-510 preserve_plan_markers_keeps_boundary_mark 只断言 got.contains([边界四问) 验前缀，把坏行为锁成预期（判例-36 同族假绿）。唯一调用方 engine_supervisor.mbt:423 supervisor_task_upsert（with_description 整体覆盖后补回标记），修复后无需改调用点。与 BUG-503(DAG 成环,已 FIXED) 无关；本缺陷未建档。修复：对缺失标记回贴「前缀→配对 ] 的完整段」，落实规则②(自身闭合标记整段照搬不再向后找 ]) 与规则③(被更长前缀覆盖的短前缀跳过防父计划补两次)；禁改 plan_markers/cut_before/strip_plan_annotations 单一真源。
+- **追记（2026-12-01 统帅探索轮，6A 呈报）**：裁决清单已呈报——修复位在宿主侧分类器（写入点全在工作区内却标 `writes outside the workspace`），本仓零行动不越权；复发时以 BUG-565 §5.3 同族口径对表。
 - reported_by: lead
 
 ### FIXED(2026-11-03T04:56:32Z / BUG-567)
@@ -15974,6 +15975,7 @@ src/engine/omega_strong_test.mbt 本次改动：
   本项未立新单：待下一轮用 `gen_plugins` 后的副本与本机缓存逐文件比对再定。
 
 **状态：保持 OPEN**——②的代码面已收口，①在仓库面未复现、③归 BUG-587 待裁决。
+- **追记（2026-12-01 统帅探索轮，7A 呈报）**：裁决清单已呈报——7A（宿主装真 python + 重装 laya）为环境层唯一修复位，诊断面已就绪（0.8s 快速失败 + 可行动 reason）；本仓零行动。
 - reported_by: lead
 
 ### 追记（2026-11-11 / 轮 185：判定面 11 → 6，仍 OPEN）
