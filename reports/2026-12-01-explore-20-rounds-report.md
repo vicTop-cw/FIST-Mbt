@@ -55,3 +55,10 @@
 - **白盒幂等修复**（R13-R16）：新白盒三格用 temp/ 持久库文件跨次运行残留致 CREATE TABLE 撞表（首次全量 bg-10 实测 2 failed）⇒ 改幂等建库（IF NOT EXISTS + DELETE 清场），连跑两次 149/149 验证。commit `1171bceb4`。
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0）**（bg-10 的 2 failed 即白盒非幂等，修复后 bg-11 回全绿）；格式门 PASS；mcp_smoke/hermetic/tools_sync/known_red/doc_surface/usage/entry_paths 全 rc=0；端到端真调 `source=index / scanned_files=3 / total_findings=12` 保持命中。
 - **净结果**：账本 OPEN 维持 8 条（全部 owner/上游/宿主侧——591② 现读复核 CI 零命中维持归属）；第五圈 2 笔 scoped 提交；watcher 索引 ready 门补上"不完整索引不可信"的最后一块判定面。
+
+## 五段（同日 · 【探索】第六圈 20 轮，2026-12-01）
+- **常驻判据落码**：`scripts/blackbox/e2e_issue_scan_index_parity.py`——把第三圈的「索引优先 vs walk 兜底一致性对照」从一次性探索验证升级为常驻黑盒判据。真跑三格：A 索引优先（夹具库 walk_state=done，source=index）/ B walk 兜底（FIST_INDEX_MODE=off）双路逐项一致 / C 变异格（walk_state=building 被 ready 门拒掉 source=walk）。`--selftest`（CI 面）构造器形状断言 + building 变异格。commit `ff4765d88`。
+- **电池登记**：`run_guards.py` case(--selftest) 入电池 + `scripts/README.md` BATTERY-REGISTRATION 锚点同批更新（rulers=171→172、battery=129→128）——battery_doc 门转 0。
+- **守护回归面**：ready 门、COLLATE NOCASE 大小写、盘符祖先、同口径过滤四个修复全部被常驻锁覆盖。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0）**；格式门 PASS；mcp_smoke/hermetic/tools_sync/known_red/doc_surface/usage/entry_paths 全 rc=0。
+- **净结果**：账本 OPEN 维持 8 条（全部 owner/上游/宿主侧）；第六圈 1 笔 scoped 提交；探索验证→常驻锁的判据化纪律闭环。
