@@ -98,8 +98,26 @@ def _normalize_answers(answers):
     return out
 
 
+def _is_windowsapps_stub():
+    """BUG-590③（R 探索轮）：Microsoft Store 的 WindowsApps python stub 下
+    `import laya` 正常但 `Router.predict` 会卡死（实测 spawn 20s 超时）——
+    探针 import 层探不到这一层，必须在 predict 前显式检测并给出可行动诊断。"""
+    exe = (sys.executable or "").replace("\\", "/").lower()
+    return "windowsapps/pythonsoftwarefoundation" in exe
+
+
 def _decide():
     """从 stdin 读决策请求，调用 Laya Router.predict，输出决策 JSON。"""
+    # BUG-590③：WindowsApps python stub 下 predict 卡死（spawn 20s 超时的实测根因）——
+    # 前置检测立即退出（code=3），让调用方拿到可行动诊断而不是干等超时。
+    if _is_windowsapps_stub():
+        print(_json_compact({
+            "available": False,
+            "reason": "python 是 WindowsApps stub（Microsoft Store 重定向），"
+                      "predict 层会卡死——请改用真 python 安装并运行本 sidecar",
+            "stub": True,
+        }))
+        sys.exit(_RET_UNAVAILABLE)
     try:
         raw = sys.stdin.read()
         req = json.loads(raw) if raw.strip() else {}

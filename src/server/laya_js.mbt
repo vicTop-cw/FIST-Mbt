@@ -157,16 +157,30 @@ pub async fn laya_decide_external(
   if code != 0 {
     obj.set("available", Json::boolean(false))
     let base = "laya sidecar 退出码非 0（code=\{code}）——视为不可用"
-    // spawn 层错误细节透传（R 探索轮 BUG-590③：探针 rc=0 ≠ 工具侧可用，
-    // 两边口径要对上必须把 spawn 层的 ENOENT/timeout 之类根因暴露在回执里）
-    if spawn_error != "" {
-      obj.set(
-        "reason",
-        Json::string(base + "；spawn 层错误：" + spawn_error),
-      )
-      obj.set("spawn_error", Json::string(spawn_error))
+    // BUG-590③：sidecar 自报 reason（如 WindowsApps stub 诊断）优先保留——
+    // 它比 spawn 层错误更可行动；spawn_error 仍追加在 reason 尾部供对表。
+    let sidecar_reason = match out {
+      Object(m) =>
+        match m.get("reason") {
+          Some(String(s)) => s
+          _ => ""
+        }
+      _ => ""
+    }
+    if sidecar_reason != "" {
+      obj.set("reason", Json::string(sidecar_reason))
+      if spawn_error != "" {
+        obj.set("spawn_error", Json::string(spawn_error))
+      }
     } else {
       obj.set("reason", Json::string(base))
+      if spawn_error != "" {
+        obj.set(
+          "reason",
+          Json::string(base + "；spawn 层错误：" + spawn_error),
+        )
+        obj.set("spawn_error", Json::string(spawn_error))
+      }
     }
   }
   Ok(Json::object(obj))
