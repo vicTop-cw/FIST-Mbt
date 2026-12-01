@@ -42,3 +42,19 @@ test "BUG-653：Number 形态对照不回归" {
   let num_i64 = Json::object({ "k": Json::number(123.0) })
   assert_eq(get_i64(num_i64, "k", default=0L), 123L)
 }
+
+///|
+test "BUG-653：budget_limit 大预算域（>2e9 不再静默归零，fist_longrun_guard 取参口径）" {
+  // 旧形 get_int(...).to_int64() 对 >2e9 的预算回落默认 0 ⇒ 预算阈值整体关闭；
+  // 改 get_i64 直用后（域 2^53），token 级预算照常读取
+  assert_eq(
+    get_i64(
+      Json::object({ "k": Json::number(3_000_000_000.0) }),
+      "k",
+      default=0L,
+    ),
+    3_000_000_000L,
+  )
+  // 字符串形态同样命中（客户端整体字符串化参数时不再静默取默认）
+  assert_eq(get_i64(gdi_str("3000000000"), "k", default=0L), 3_000_000_000L)
+}

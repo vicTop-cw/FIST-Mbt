@@ -16350,6 +16350,7 @@ src/engine/omega_strong_test.mbt 本次改动：
 
 ### FIXED(2026-11-30 / BUG-653)
 - 真源：`src/server/server.mbt`——`get_i64` 加 String 分支（复用 parse_int_literal，2^53 域守卫同口径）；`get_double` 加 String 分支（新增 `parse_double_literal`：trim/±号/十进制+小数，不支持科学计数法即回落默认，不猜）。锁：`src/server/get_double_i64_wbtest.mbt` 三格（i64 字符串形态+越界+非法、double 小数/负数/非法形态含 `"1."`/`"1e3"` 反例、Number 形态对照）。终审实测（2026-11-30 统帅轮）：`moon test --target js src/server` 613/613。自纠记录：首版解析器 `"1."` 被 `digits` 总计数误放行，白盒当场抓到，改小数位独立计数后绿。
+- **追记（2026-12-01 统帅轮，次要观察项收口）**：FIXED 原文留的「`budget_limit=3_000_000_000` 被 get_int 静默回落 0」观察项已收口——`fist_longrun_guard` 外壳取参改 `get_i64` 直用（Int32 域绕行），锁：`get_double_i64_wbtest.mbt` budget_limit 大预算域格（Number 与字符串两形态，>2e9 照常读取）。终审实测：`moon test --target js src/server` 614/614。
 - 来源: BugHunter 自驱狩猎 2026-11-24（7-Q 门全过）—— `reports/2026-11-24-bughunter-selfhunt-findings-report.md`
 - reported_by: freebuff
 

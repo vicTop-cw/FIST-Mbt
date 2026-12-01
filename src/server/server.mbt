@@ -3812,7 +3812,7 @@ pub async fn run_server() -> Unit {
       match
         eng.longrun_guard(
           task_id~,
-          budget_limit=get_int(args, "budget_limit", default=0).to_int64(),
+          budget_limit=get_i64(args, "budget_limit", default=0L),
           // BUG-659：负值会让双阈值语义反转（零失败也判超阈 / 单条样本即触发），
           // 取参后统一钳到安全域再进裁决（库内纯函数，白盒在 guard_wbtest.mbt）
           ratio_pct=@longrun.clamp_ratio_pct(
