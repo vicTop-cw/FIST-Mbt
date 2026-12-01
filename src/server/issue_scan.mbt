@@ -988,6 +988,11 @@ fn scan_match_lines(
             scan_word_occurs(code[l], "token"))
           } else if rule.id == "moonbit-shared-mutable" {
             !scan_let_mut_field_copy(code[l])
+          } else if rule.id == "secs-overflow" {
+            // R 探索轮实测误报：`days.to_int64() * 86400L` 已显式转 Int64，算术在
+            // Int64 域不溢出（why 语义本就「仅显式 Int32 报警」）——命中行含
+            // to_int64() 显式转换时抑制
+            ls.contains("to_int64()")
           } else {
             false
           }
