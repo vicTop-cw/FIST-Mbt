@@ -45,9 +45,11 @@ pub fn watch_index_files_under(
     .replace_all(old="%", new="\\%")
     .replace_all(old="_", new="\\_")
   let prefix = escaped + "/%"
+  // COLLATE NOCASE：Windows 路径大小写不敏感（磁盘上 E:/AI 与 E:/ai 同目录），
+  // 而索引库写入的真实盘符大小写可能与调用方 cwd 不同 ⇒ 二进制 LIKE 会漏配
   match
     db.prepare(
-      "SELECT path FROM fs_nodes WHERE type = 'file' AND (path = ? OR path LIKE ? ESCAPE '\\')",
+      "SELECT path FROM fs_nodes WHERE type = 'file' AND (path = ? COLLATE NOCASE OR path LIKE ? COLLATE NOCASE ESCAPE '\\')",
     ) {
     None => None
     Some(stmt) => {

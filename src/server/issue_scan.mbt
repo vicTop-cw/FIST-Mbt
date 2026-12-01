@@ -2408,18 +2408,11 @@ fn scan_files_from_index(dir : String, include_tests : Bool) -> Array[String]? {
 
 ///|
 /// 从 abs 目录逐级向上找覆盖索引库并查询（内部实现；失败返回 None 走兜底）。
+/// 探测顺序：abs 自身 → 逐级父目录 → 根（watcher 约定：DB 在其 watch_dir 直下）。
 fn scan_index_lookup(abs : String, include_tests : Bool) -> Array[String]? {
-  // 空段过滤："/a/b" split 后可能有前导空段，统一剔除再拼接
-  let segs : Array[String] = []
-  for s in abs.split("/") {
-    if s.length() > 0 {
-      segs.push(s.to_string())
-    }
-  }
-  let mut checked = 0
-  let mut prefix = ""
-  while checked <= segs.length() {
-    let ancestor = if checked == 0 { "/" } else { prefix }
+  // 复用 watch_boot 的祖先序列（含盘符路径无前导斜杠的修正——
+  // 旧形 `prefix + "/" + segs[k]` 会把 E:/ws 拼成 /E:/ws ⇒ path_exists 全失败）
+  for ancestor in ancestor_dirs(abs) {
     let db_path = (if ancestor.has_suffix("/") {
         ancestor
       } else {
@@ -2429,7 +2422,6 @@ fn scan_index_lookup(abs : String, include_tests : Bool) -> Array[String]? {
     // 防副作用：node:sqlite 的 open 对不存在的文件可能顺手建空库——
     // 必须先确认文件真的在（真读数见 2026-11-30 会话：祖先链 E:/ 与 E:/IDEProjects/ai 均有索引库）
     if !@fs.path_exists(db_path) {
-      checked = checked + 1
       continue
     }
     match @store.watch_index_db_open(db_path) {
@@ -2438,25 +2430,30 @@ fn scan_index_lookup(abs : String, include_tests : Bool) -> Array[String]? {
         match @store.watch_index_has_nodes(db) {
           Some(true) =>
             match @store.watch_index_files_under(db, abs) {
-              Some(paths) => {
-                // 与 scan_collect 同口径：include_tests=false 滤 _test 文件
-                let filtered = if include_tests {
-                  paths
+              Some(paths) =>
+                // 空清单不信任（watcher 可能只扫了部分树）⇒ 继续向上/兜底 walk，
+                // 宁可多扫不少扫（R 探索轮端到端实测：真索引存在但 LIKE 大小写
+                // 漏配时曾把空清单当命中，issue_scan 静默扫 0 文件）
+                if paths.length() > 0 {
+                  // 与 scan_collect 同口径：只收 .mbt + scan_skip 跳过 +
+                  // include_tests=false 滤 _test 文件——两路结果才可对照
+                  let filtered = paths
+                    .filter(fn(p) { p.has_suffix(".mbt") && !scan_skip(p) })
+                    .filter(fn(p) { include_tests || !scan_is_test_file(p) })
+                  if filtered.length() > 0 {
+                    return Some(filtered)
+                  } else {
+                    ()
+                  }
                 } else {
-                  paths.filter(fn(p) { !p.has_suffix("_test.mbt") })
+                  ()
                 }
-                return Some(filtered)
-              }
               None => () // 查询失败 ⇒ 继续向上找更高层的索引
             }
           _ => () // 无 fs_nodes（非 watcher 库）或探测失败 ⇒ 继续向上
         }
       None => ()
     }
-    if checked < segs.length() {
-      prefix = prefix + "/" + segs[checked]
-    }
-    checked = checked + 1
   }
   None
 }
