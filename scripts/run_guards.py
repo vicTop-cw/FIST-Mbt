@@ -129,7 +129,7 @@ def discover_scripts():
     以及长驻服务脚本（R84 实测：run_fist_mbt_http.py 进电池即起 serve 永不退出——
     e2e_http_contract 外的裸跑无终止路径，电池整轮挂死；CI 只跑 --selftest/--list 不受影响）。
     返回相对 scripts/ 的路径名（blackbox 子目录带 `blackbox/` 前缀）。"""
-    EXCLUDE_EXACT = {"__init__.py", "run_guards.py", "run_fist_mbt_http.py", "run_fist_mbt_web.py"}
+    EXCLUDE_EXACT = {"__init__.py", "run_guards.py", "run_fist_mbt_http.py"}
     EXCLUDE_PREFIX = ("test_", "verify_", "selfdrive_")
     out = []
     for base, prefix in ((SCRIPTS_DIR, ""), (BLACKBOX_DIR, "blackbox/")):
@@ -168,8 +168,13 @@ SPECIAL_CASES = [
     # —— agent-service-platform 配套面（2026-11-22 补登记，清 run_guards --list 缺面）——
     # autoplan 协议 v2 工具：parse_plan 双类目拆解自证（纯计算，零 IO/零网络）。
     case("autoplan.py", "--selftest"),
-    # notify 钩子：合成配置 + 临时收件箱的追加/幂等去重三格（零网络）。
-    case("notify_agent_service_up.py", "--selftest"),
+    # T0r30：`drop` 的归位校验 / 守卫单测面——`test_` 前缀在 EXEMPT_RULES 里天然豁免
+    # （不会进 G1 宇宙、也不会被 check_battery_count_doc 当缺面点名），但「在册」必须显式：
+    # 本格是它唯一执行面。真跑 import autoplan 后 monkeypatch PLAN_*_DIR/PLANS_FILE 进临时目录，
+    # 覆盖 plan_zone 归属四格 / parse_plan 三格 / cmd_drop 两门与正常登记 / finalize 的
+    # draft→active 归位（含一格变异对照：改坏 dst 指向必被判红）。16 格，未知旗标 rc=2。
+    case("test_plan_guards.py", "--selftest"),
+    # notify 钩子（notify_agent_service_up.py）已随公网暴露面清除（T0r161 用户裁决），电池格摘除。
     # 管家巡检盘点工具：缺失收件箱/死端口两格不崩（零网络依赖）。
     case("butler_patrol.py", "--selftest"),
     # T0r94：六服务网关守护器自检（全合成夹具，零网络/零写盘/零 spawn）。
@@ -186,8 +191,6 @@ SPECIAL_CASES = [
     case("blackbox/e2e_agent_suite.py", "--selftest"),
     case("blackbox/e2e_agent_task_ns_pairing.py", "--selftest"),
     case("blackbox/e2e_agent_task_wait.py", "--selftest"),
-    # web_bridge：会话台账读写与首跑引导（--selftest 合成会话自证）。
-    case("web_bridge.py", "--selftest"),
     case("check_tools_sync.py"),
     # BUG-525 关闭条件：USAGE.md 工具计数散文自述 ↔ 真源 `_tool_registry.real_tools()` 对表
     # （精确式必须相等 / N+ 下限式真源 ≥ N / 整份无自述也红）。与 check_tools_sync 同一真源口径，
@@ -238,6 +241,12 @@ SPECIAL_CASES = [
     #    手写点名两格而不靠自动补格：自动补格只补裸跑，自检格必须点名（本文件既有纪律）。
     case("check_slave_task_list.py"),
     case("check_slave_task_list.py", "--selftest"),
+    # —— T0r41：`_` 前缀工件 gitignore 守卫。`_` 前缀 = 本地/忽略工件约定（.gitignore 已有
+    #    大量 `_` 条目）；新出现的 `_` 开头文件/目录若既未跟踪又未 ignore ⇒ 红（游离在两套
+    #    管理之外，会被批量 add 意外带进仓库）。有意的 `_` 共享模块（scripts/_*.py）被跟踪、
+    #    本地工件被 ignore，都不算。why 无读数（违例数现状恒 0，R119 无需对表）。
+    case("check_underscore_ignore.py"),
+    case("check_underscore_ignore.py", "--selftest"),
     case("check_mbti_sync.py"),
     case("check_mbti_sync.py", "--selftest"),
     # —— R12：「两面」漂移普查判据（形态 ①②③）——
@@ -256,6 +265,11 @@ SPECIAL_CASES = [
     #    现读 **0 把**（75/75 全部拒绝未知旗标）。按本仓律「被检面修到 0 ⇒ 把期望改回门禁格」。
     case("check_arg_face_strict.py"),
     case("check_arg_face_strict.py", "--selftest"),
+    # —— T0r57：longrun 长程接力 CLI（scripts/longrun_cli.py）执行面 ——
+    # 五子命令（checkpoint/resume/baton/handoff/guard）封装 T0r53 checkpoint/resume MCP 基座；
+    # --selftest 离线 7 格（baton 字段齐全/缺 next_step 拒绝/预算熔断/放行/幂等键去重/
+    # 失败比例熔断/变异对照 M1），不起 server、不碰网络。
+    case("longrun_cli.py", "--selftest"),
     # —— R82/R94：Python 侧死参数判据 —— `check_dead_params.py` 只扫 .mbt，Python 形参此前从未被查过。
     #    【债已清零】R82 建判据（36 条）⇒ R85 加两面口径（真债 12 / NOTE 19）⇒ R86–R94 逐条清完，
     #    现读 **真债 0 条**（1771 个函数）。按本仓律「被检面修到 0 ⇒ 把期望改回门禁格」。
@@ -270,9 +284,19 @@ SPECIAL_CASES = [
     # —— BUG-440：docs/plans/ frontmatter 守卫（README:22 承诺了 5 天，守卫文件此前不存在）——
     # 判据：文件名 / frontmatter 必须第 1 行起 / 四强制字段 / status 闭集 / 已定案自洽(含 decisions 记录)。
     # 实测抓出过真违例：4pools 提案的第一个 `---` 块是 AIGC 水印元数据，四字段全缺。
-    # 自证 16 格含 3 个变异对照（删字段 / AIGC 伪 frontmatter / 已定案缺 decisions 记录）+ 空扫描自拒。
+    # 自证格数从实现反解（--selftest 末行汇总，当前 58 格）含多个变异对照
+    # （删字段 / AIGC 伪 frontmatter / 已定案缺 decisions / 收纳面非卡免 P2 / 散落新文件 / 词表掏空）+ 空扫描自拒。
+    # T0r28（2026-11-24）：plans 面重指 fist-mbt/plan/draft（计划树整体迁出 docs/plans，旧面枚举空 → rc=2 自拒）；
+    # 新增 P10 散落对表（fist-mbt/plan/**、docs/proposals/** 之外新散落计划即红，存量以 SCATTER_BASELINE 记账）。
     case("check_plan_location.py", "--selftest"),
-    case("check_plan_location.py"),
+    # 真跑现读 rc=1（known-red，BUG-455 先例）：唯一违例是
+    # docs/proposals/2026-11-22-longrun-upgrade-proposal.md 缠 P9 缺 status 字段 ——
+    # 该卡归 longrun 车道所有，补齐 frontmatter 后此格应反转回 case()。
+    # 读出 0 算这格漂移（守卫失效也不许静默变绿）。
+    expected("check_plan_location.py", 1,
+             "known-red：docs/proposals/2026-11-22-longrun-upgrade-proposal.md 缺 status 字段（P9，longrun 车道债）；"
+             "draft 收纳面/散落对表现读干净",
+             until={"kind": "rc", "value": 0}, blame="subject"),
     # —— BUG-455：MCP 工具「外壳 + 实现两层」覆盖判据 ——
     # 核心洞察：零覆盖的危害不是「实现没测」，而是「外壳与实现之间那根线没测」。
     # 本会话 3 次实证：BUG-440/453/436 都是「实现层测试全绿、工具照样是坏的」。
@@ -284,6 +308,11 @@ SPECIAL_CASES = [
     # —— R135：文档引用的**文件路径必须真实存在**（R134 抓出一份从未存在的白盒锁后立尺）
     # —— R154：**中文文本字节硬切**（`[0:N]`）的常驻判据。R148/R149 清完 `replace` 类之后，
     #    R152/R153 清 `[0:N]` 硬切（切半个汉字）；本尺保证「新增的硬切必须被解释一次」。
+    # —— T0r41：仓库根 `_` 前缀条目必须列入 .gitignore（moon publish 载荷面 = 工作树−ignore，
+    #    未 ignore 的 `_xxx/` 会被公开出去；权威面 = git check-ignore）。
+    #    --selftest 临时 git 仓真跑 4 格（A 干净必绿 / B 违例必红 / C 变异对照删 ignore 行 / D 自拒）。
+    case("check_underscore_ignore.py"),
+    case("check_underscore_ignore.py", "--selftest"),
     case("check_byte_slice_truncation.py"),
     case("check_byte_slice_truncation.py", "--selftest"),
     # —— R177：**SQL 三方对齐**（列 ↔ VALUES 项 ↔ bind 次数）。R176 人工核过一处
@@ -346,6 +375,15 @@ SPECIAL_CASES = [
     # 判据只报「**完整三段式被拼接**」（`##` 前一个字符非空白且非行号冒号）。
     case("check_bug_ledger_shape.py"),
     case("check_bug_ledger_shape.py", "--selftest"),
+    # —— T0r120（P19 · 修复闭环门禁）：已派修复单的三格验收口径核对 ——
+    # 口径真源 = fist-mbt/plan/active/2026-11-25-bughunter-builtin-autonomy-loop.md L44-46。
+    # 三格：① specs(spec_type='check') 最新读数 passed 且晚于建单 ② 账本条目段内点名回归锁
+    # （或写明不需锁，同 bug_fix R105 二选一）③ 抬头 FIXED + `### FIXED(... / BUG-n)` 小记。
+    # 正则**经 importlib 复用 gen_plugins**（RE_BUG_HEAD/RE_BUG_STATUS/RE_FIXED_IDS），不另造第二份。
+    # 入面只认任务描述里的 BUG-n 且状态终态；未完成只计数不判红（没做的单不该被判没闭环）。
+    # 现状读 PASS_EMPTY（池内唯一点名单 T0r123 仍待领取）⇒ rc=0，故**无 known-red 登记**。
+    case("check_fix_acceptance_gate.py"),
+    case("check_fix_acceptance_gate.py", "--selftest"),
     # —— BUG-565 后续动作：账本**外来条目**检测守卫 ——
     # 别的项目（vq 等）的 bug 误落本仓 memory/bugs.md；本尺只做检测与棘轮：
     # 既有外来条目登记为白名单基线（39 条：Pentad/p5c 13 + vools 10 + vq 勘误批 15 + 跨仓 1），
@@ -655,6 +693,15 @@ SPECIAL_CASES = [
     #    参数面 + 自检（16 格，含 owner_guard / dup_guard 两处**变异对照**：把锁改坏行为必须
     #    翻转）。自检全程在 tempfile 沙箱自建池，零真仓读写 ⇒ 只跑自检格，REGISTRY 登记理由照旧。
     case("run_fist_task_pool.py", "--selftest"),
+    # ── T-XPOOL-1（2026-11-24）：`crosspool_bridge.py` 跨机两池搬运 CLI。裸跑必须给介质根
+    #    且 `send`/`push` 会往 `pool/messages/` 真写盘 ⇒ 自动无参格不适用；只手写点名 `--selftest`
+    #    （13 机制格 + 3 变异对照，全程 tempfile 沙箱自建双端池，零真仓读写）。
+    case("crosspool_bridge.py", "--selftest"),
+    # ── T-XPOOL-2（2026-11-24）：`pool_contact.py` 联系层统一入口（池 vs 直连，配置驱动）。
+    #    裸跑 send/read 会真写 `.fist-mbt/pool/messages/outbox/` 或 `.commissar/events/`
+    #    ⇒ 自动无参格不适用；只手写点名 `--selftest`（14 格：双模式解析 + pool/direct 两臂
+    #    完整语义 + GCM 往返 + 坏信封点名 + 2 处变异对照，全程 tempfile 沙箱，零真仓读写）。
+    case("pool_contact.py", "--selftest"),
     # ── R118：`audit_branch_delete.py`（分支删除硬门）落仓时漏接线——`run_guards --list` 现读
     #    「缺面清单：audit_branch_delete.py」，它连带 check_battery_count_doc / selftest-inventory
     #    两格一起红。本脚本裸跑要分支参数且会写 <git-dir>/fist/delete-audit.jsonl，只有 --selftest
@@ -754,6 +801,17 @@ SPECIAL_CASES = [
     # 按本文件的律「被检内容修好 ⇒ 把期望改回门禁格」，从 known-red 转回 case。
     # **没动 `CONTRACT_GAP_CEILING`**（仍是 0）。
     case("check_exit_code_contract.py"),
+    # ── P21 工作项一（T0r137，2026-11-25）：唯一出口映射白名单守卫。
+    #    ⚠️ **裸跑格刻意不进电池**：它的 rc 反映「被判对象（现网隧道）干净与否」，
+    #    不是代码健康 —— 本机现读 rc=1（实测 7 条白名单外映射：6 条旧服务口隧道 +
+    #    1 条一次性探针残留 18699，属工作项三/五的修复面），而 CI（Linux 无 cloudflared、
+    #    无 tunnels.json）会走「两面皆空」自拒分支读 rc=2。两处都不是「代码坏了」⇒
+    #    期望值写任何一档都会在另一环境假红。故只登记环境无关的 `--selftest` 格
+    #    （纯函数 + 合成夹具 + 变异对照，本机与 CI 同读），裸跑留给人按需执行
+    #    （与 `_single_exit_gate.py` / `check_global_exit_down.py` 的现行处置同族）。
+    # T0r161（2026-11-26 用户裁决）：公网暴露面清除——`check_net_exit_allowlist.py`、
+    # `check_global_exit_down.py`、`_single_exit_gate.py`、`web_bridge.py` 及 `fist_auto_keys.py`
+    # 随公网层一并删除，上述电池格摘除；laya api-key 自动路由保留（红线）。
     # ── 兑现（R108）：主线 `866e2e65` 把 dist 快照刷到与 moon.mod 同版 ⇒ 这一格现读 got=0，"
     #    登记的红已不成立。按本文件自订的律「被检内容修好 ⇒ 把期望改回 0」转回门禁格，依据一起删。──
     # ── BUG-428（2026-10-26 立案 / 2026-10-27 收口）：
@@ -1014,7 +1072,6 @@ EXEMPT_RULES = (
     ("run_calibrate_goal_drift.py", "一次性难度标定"),
     ("run_mcp_bug_loop.py", "MCP 冒烟/演练（需宿主进程，非离线判据）"),
     ("run_fist_mbt_http.py", "HTTP/Web 宿主进程入口"),
-    ("run_fist_mbt_web.py", "HTTP/Web 宿主进程入口"),
     ("plan_gradient_verify.py", "一次性验收演示"),
     ("task_challenge_verify.py", "一次性验收演示"),
     ("lesson_chain_verify.py", "一次性验收演示"),
@@ -1054,6 +1111,9 @@ REGISTRY = {
     "blackbox/e2e_lock_xproc.py": "端到端探针：跨进程锁竞争，需运行前提，跑法见 scripts/README.md",
     "blackbox/e2e_mirror_install.py": "端到端探针：真下载镜像安装（网络 + 沙箱），跑法见 scripts/README.md",
     "blackbox/e2e_transport_stack_fallback.py": "端到端探针：TLS 换栈真装（网络 + 沙箱），跑法见 scripts/README.md",
+    # 2026-12-01（R 探索轮，BUG-651 缺面清单收口）：两件在库脚本此前零执行面登记。
+    "blackbox/e2e_web_agent_p1.py": "端到端探针：web agent P1 链路（需宿主进程与发布物），跑法见 scripts/README.md",
+    "pack_exe_to_md.py": "一次性打包辅助：把可执行产物摘要落 markdown（发布作业侧用，非门禁族）",
     # 2026-10-24（R44）：变异探针要 `git clone --depth 1` 出临时仓并在里面造违例——属
     # 「需平台前提的 e2e」族，进 REGISTRY 而不进自动电池（真跑一次数分钟）。
     # 实测 BITES 5 / BLUNT 0 / SKIP 0，跑法见 scripts/README.md。
@@ -1064,6 +1124,10 @@ REGISTRY = {
     # 它们此前**两个面都没落**（既不在 CASES 也不在 REGISTRY）⇒ `check_battery_count_doc`
     # FATAL「缺面清单」。活体跑法见 scripts/README.md。
     "blackbox/e2e_filebind_xproc.py": "端到端探针：两进程 file_bind 协调（需 js 产物 + 真库），跑法见 scripts/README.md",
+    # ── T-XPOOL-2（2026-11-24）：fist-web-agent 联系层实弹黑盒判据。要 `go build` 出的真二进制
+    #    （`services/fist-web-agent/fist-web-agent.exe`）+ 真 HTTP 起停；rc=3 表示缺二进制/缺
+    #    cryptography 而**拒绝出数**（不是断言失败），故不进自动无参电池——手跑面见 scripts/README.md。
+    "blackbox/e2e_web_agent_pool.py": "端到端探针：fist-web-agent 联系层实弹黑盒（需 go 构建的真二进制），跑法见 scripts/README.md",
     "blackbox/e2e_wt_dispatch.py": "端到端探针：worktree 派发/收口（真 git 沙箱 + 真 server），跑法见 scripts/README.md",
     "blackbox/patch_esm_main.py": "构建辅助：mcp_smoke/demo 启动前幂等注入 require shim（CI 在用，不单独当格跑）",
     # 2026-10-24（R46）：夹具 git 环境隔离的**单一真源**——纯辅助库（只定义 `isolated_git_env()`），
@@ -1077,7 +1141,6 @@ REGISTRY = {
     "fist_gate.py": "统一门链（merge_markers/fmt/build/ps_encoding/store_path）：CI/本地单独跑；"
                     "进自动电池会在 fmt 环境差异（本地钉版 vs nightly）上假红",
     "run_fist_mbt_http.py": "HTTP 服务入口（起服务长跑）",
-    "run_fist_mbt_web.py": "Web 面板入口（起服务长跑）",
     "fist.py": "FIST CLI 主入口（交互/长跑）",
     "fist_mbt_mcp_client.py": "MCP 客户端演示（需 server 活着）",
     "gen_apply_pdf.py": "按需生成器（产出报告 PDF，无门禁语义）",
