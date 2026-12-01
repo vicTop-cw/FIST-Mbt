@@ -15455,6 +15455,7 @@ BUG-538 心跳 wbtest i4 的「恰好 3 行」锁在 CI windows 臂抖动红：3
 - 已落两层：第一层 `scripts/check_bug_ledger_scope.py`（2026-11-03，勘误覆盖机制）；第二层 `scripts/check_foreign_ledger_entries.py`（本批，白名单棘轮）——同对象不同契约，非「同一规则两份实现」：scope 红「vq 形状前缀族 × 不在跟踪面 × 无人勘误收口」，本尺红「**基线外**的缺陷位置在本仓树外的条目」。信号取数面只扫条目自己的 summary/detail 行（evidence 是证据不是缺陷位置）；署名只认 summary 行首 `[Pentad/`、`[p5c`、`[vools]` 标签（BUG-406 报告人署名不误伤）。
 - 基线读数（本批实测）：39 条既有外来条目全在白名单（Pentad/p5c 13 + vools 10 + vq 勘误批 15 + 跨仓 BUG-531），基线外 0；`--selftest` 15/15（含 3 变异对照：summary 信号 / detail 信号 / 白名单键改名）。检测盲区（勘误批内无路径字面量的 549/557/559/560/561/562 等）如实写在 docstring，不放宽信号硬抓。
 - 仍挂 owner：① A 半设计边界三案（决策单 §4）；② 计数面裁决（§5.2）；③ **双层守卫是否长期并存**（保留双层 / 合一 / 撤其一）——本批不代翻。处置（搬走/改判/加白）基线外新条目时由 owner 定。
+- **追记（2026-12-01 统帅探索轮，5B 文档面落地）**：① 误落 21 条账的迁移确认**已于 2026-11-02 勘误块逐字搬移**到 `E:/IDEProjects/AI/vq/memory/bugs.md`（本仓 append-only 保留）——迁移面此前已闭环，本轮现读确认；② 落账口径写入 `docs/AGENTS-mcp-inventory.md` 的 `report_bug` 条目（`FIST_MBT_REPO` 指向规则 + 历史误落指针 + `--project_dir` 绝对路径防穿越拒绝说明）。工具设计面（5A）与宿主分类器（BUG-566）仍待 owner/宿主侧。
 - reported_by: lead
 
 ## BUG-566 [2026-11-03T02:11:00Z] [medium] OPEN
@@ -16322,6 +16323,7 @@ src/engine/omega_strong_test.mbt 本次改动：
 ## BUG-650 [2026-11-24T08:50:50Z] [medium] OPEN
 - summary: 主库同名分叉副本：.fist-mbt/data/fist-mbt.db 与根 fist-mbt.db 同 id 任务状态不一致（ns=fist-mbt 可寻址副本库）
 - detail: 实测（2026-11-24）：根 fist-mbt.db 2450 条 vs data/fist-mbt.db 2486 条；同 id 不同状态（如 T0r653 根库已归档、副本库曾为待领取）；ns="fist-mbt" 与主库文件名同名，MultiStore 按名字路由到副本库。今日清扫已把副本库 21 条带 [omega:required] 的待领取任务置为已暂停（Omega 门禁拦归档），10 条死副本归档。根因待查（疑为历史 data_dir 迁移期产物）；本条先报账留痕，数据合并/退役需 owner 决策，不做自动迁移。
+- **追记（2026-12-01 统帅探索轮，2A 只读归档落地）**：双库勘察——data/ 库 2486 任务（含执行中 1）为活库，根副本 2450 任务为旧分叉。归档动作：SQLite 在线 backup API 一致性快照 → `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验通过）。**遗留**：根 `fist-mbt.db` 被常驻进程占用（-wal/-shm 在场，命令行不可见——相对路径打开的他方 patrol/server）无法移动，待占用进程退出后删除；使用方一律以 `.fist-mbt/data/fist-mbt.db` 为单一真源。
 - reported_by: autoclaw
 
 ## BUG-651 [2026-11-24T12:40:00Z] [medium] OPEN
