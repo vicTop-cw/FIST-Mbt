@@ -273,6 +273,16 @@ jobs:
           python3 scripts/run_guards.py --list
           python3 scripts/check_plan_landing.py --selftest
 
+      # Known-red 执行面（BUG-651：known-red/diag 格远端零执行面缺口的部分闭合）。
+      # BUG-651 点名的两枚活样本在 CI 真跑：预存红修复后 rc 回 0（2026-12-01 实测双 0）；
+      # 未来再现预存红 ⇒ rc 偏离 ⇒ 本步红，销账链不再断在本地电池一环。
+      # 整轮电池裸跑实测 >300s（172 把尺含真扫/起进程）不宜进 push CI，完整执行面留 nightly（3B）。
+      - name: Known-red execution surface (BUG-651 两枚活样本真跑)
+        shell: bash
+        run: |
+          python3 scripts/check_usage_tool_count.py
+          python3 scripts/check_known_red_until.py
+
       # 判定面棘轮真门禁（BUG-367 建议②）：--gate 模式下「判定面条数 > 上限」才红。
       # 上限 25 = 2026-10-21 实测存量（28 减去搬家态 3）；此后任何新点名的落点没写出来 ⇒ 门红。
       # ⚠ 观测臂（continue-on-error）的由来：f259d797「清冲突标记·取 theirs」把本步**整块删除**

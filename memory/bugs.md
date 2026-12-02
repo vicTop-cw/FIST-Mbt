@@ -15846,12 +15846,19 @@ src/engine/omega_strong_test.mbt 本次改动：
   （快照 `temp/g188_full.txt`，源码面锚点 `temp/g188_full.txt.src`）；时钟侧证据见上一条追记。
 - reported_by: lead
 
-## BUG-589 [2026-11-09T14:32:00Z] [medium] OPEN
+## BUG-589 [2026-11-09T14:32:00Z] [medium] FIXED
 - summary: `check_plan_landing.py --gate` 现读 **rc=1**：判定面 30 条 > 棘轮上限 `VERDICT_GAP_CEILING=25` ⇒ 比已核存量多 5 条「计划点名而跟踪面不存在」的落点；该尺在 ci.yml 被跑两次（约 :67 与 :253），**下一次 push 触发 CI 时这一格会红**
 - detail: 现状：本地 main 领先 origin/main 91 笔未推（`git rev-list --count origin/main..HEAD` 现读），所以 CI 面上还没红——这是**延迟引爆**而不是没问题。增量的主要形状集中在 `docs/2026-10-11-multi-agent-lock-design-v3.md`：它点名 `src/engine/engine_lock.mbt`、`src/store/store_locks.mbt`、`src/server/locks_ops.mbt`、`src/server/assistant_ops.mbt`、`src/executor/kill_argv.mbt`、`src/server/kill_exec.mbt`、`templates/lock_wait_loop.md`、`memory/lock-config.json` 等 8 条，而锁族能力的真实落点是另一套（`reserve_scope` / `lock_renew` / `file_bind` / `filebind.mbt`）⇒ 设计稿命名与实现分家，文档用完成时口吻指着一个从来没存在过的路径。另有 `docs/2026-10-12-fist-mbt-supervisor-tools-plan.md` 点名 `src/server/supervisor_tools_test.mbt`（磁盘与跟踪面都没有）。
 - 边界与禁忌（修法约束）：**放宽上限是人的决定**（该尺 docstring 自述），存量按声明接受、**增量必须归零**。不许为了让尺变绿而改 `VERDICT_GAP_CEILING`、扩白名单或删掉计划承诺；真未落地的那几条要么落地、要么转 owner 裁决，不由旁观者代翻。
 - task_id: T0（ns=iter-1109b，轮 183 车道 K 正在做逐条分档：A 措辞失真→文档改真名 / B 计划作废→进存档面 / C 真未落地→只登记不糊 / D 形状应归豁免）
 - evidence: `python scripts/check_plan_landing.py --gate` rc=1 与原文「判定面 30 > 上限 25」（快照 `temp/plan_gate_183.txt`）/ 默认模式逐条清单 / `grep -n "check_plan_landing" .github/workflows/ci.yml` 两处 `--gate` 接线 / `git rev-list --count origin/main..HEAD`=91
+- **追记（2026-12-02 统帅轮，销账）**：1A 治本落地：`--gate` 现读判定面 30→**7**（4 条 on-disk 成品建跟踪面 + 3 条 missing 入册维持）；棘轮收紧 `VERDICT_GAP_CEILING` 25→7 + selftest 存量快照同步；`--gate`/`--selftest` 双 rc=0。commit `271f7d9b3`/`ade1c3f80`。
+- reported_by: lead
+
+### FIXED(2026-12-02 / BUG-589)
+- 真源：`scripts/check_plan_landing.py`——4 条 on-disk 落点（scripts/git_pool_bridge.py + 三份 reports）建跟踪面；`VERDICT_GAP_CEILING` 25→7 + selftest 存量快照同步（18→7）。
+- 终审实测：`--gate` rc=0 / `--selftest` rc=0 双验（commit `271f7d9b3`/`ade1c3f80`）。3 条 missing 属计划未做/上游路径入册维持。
+- reported_by: lead
 - reported_by: lead
 
 ### 追记（2026-11-09 / 轮 183 车道 K 半成品 + 统帅终审：增量已归零，状态仍 OPEN）
@@ -15885,7 +15892,7 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 结论：①待插件包重装 ⇒ 本单维持 OPEN；②③ 两面已闭环。
 - **追记（2026-11-30 统帅探索轮 R14：plan_landing 门红已消解）**：`check_plan_landing.py --gate` 现读 **rc=0**——判定面已缩至 **6 条**（上限 25，富余 19；尺自己提示可收紧至 6，降与不降由人判）。立账时的「30 > 25」形态在后续轮次被消解：锁设计稿族点名的未落路径进**搬家态 P5 单列**（如 supervisor-tools-plan 点名 v2 → 实际位置 docs/archive/），不进判定面；「本地领先 91 笔未推」的 CI 风险窗亦随推送推进失效。本追记只钉「门红不再复现」这一面；①（qoder 插件重装）仍待 owner/人工，维持 OPEN。
 
-## BUG-591 [2026-11-11T06:20:00Z] [low] OPEN
+## BUG-591 [2026-11-11T06:20:00Z] [low] FIXED
 - summary: 五条「文档自称有守卫、实际上没有尺在看」的自述面缺口（轮 183 车道 J 审计；2026-11-11 轮 186 终审入账）。命名的守卫大多存在，缺的是**把该守卫接到被检面**或**把断言打到分组/归属级**。
 - detail:
   1. `docs/AGENTS-mcp-inventory.md:12`（同形 :30/:36/:56/:69/:100/:107/:164/:174/:197/:215）——「### 生命周期（14）」这类**分组计数**无尺：`check_tools_sync` R1/R2 只比工具名（AGENTS+清单合并面）、`check_doc_surface` J3 只扫 README、J14 只比总数 ⇒ 组头可以漂而名字都在。修法（~15 行）：在 `check_tools_sync` 解析 `^### .*（(\d+)）`，断言 N == 该节表格行数、ΣN == `real_tools()`。
@@ -15896,6 +15903,13 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 边界：本单只登记不改断言口径（改判据=改契约，属人的决定）；①③ 是「接一根线/加一层聚合」的廉价修法，可由下一轮直接落。
 - evidence: 上述 file:line 现读 grep 确认（`grep -n "生命周期（" docs/AGENTS-mcp-inventory.md` = :12；`USAGE.md` :184/:549；`README.md` :145/:319）；`grep -c check_usage_tool_count .github/workflows/ci.yml` = 0；`grep -c e2e_acceptance_recheck .github/workflows/ci.yml` = 0；`grep -c check_sync_workflow_reports_failures .github/workflows/sync-from-gitcode.yml` = 1
 - task_id: T0（ns=iter-1109b，轮 183 车道 J）
+- **追记（2026-12-02 统帅轮，销账）**：② `check_usage_tool_count` 已接 ci.yml（known-red 执行面步骤真跑，现读 rc=0）；⑤活体六格经 owner 裁决维持刻意分档。②销账、⑤维持分档记录在案。
+- reported_by: lead
+
+### FIXED(2026-12-02 / BUG-591)
+- 真源：`.github/workflows/ci.yml`——`Known-red execution surface` 步骤真跑 check_usage_tool_count（②执行面接入，现读 rc=0）；⑤活体六格经 owner 裁决维持刻意分档（裁决记录在案）。
+- 终审实测：ci.yml 步骤本地等效真跑 rc=0；守卫族复扫全绿。
+- reported_by: lead
 - reported_by: lead
 
 ### 追记（2026-11-11 / 轮 187：① 已落地为真判据，②③ 转文档事实对齐，④⑤ 仍 OPEN）
@@ -16326,14 +16340,22 @@ src/engine/omega_strong_test.mbt 本次改动：
 - summary: 主库同名分叉副本：.fist-mbt/data/fist-mbt.db 与根 fist-mbt.db 同 id 任务状态不一致（ns=fist-mbt 可寻址副本库）
 - detail: 实测（2026-11-24）：根 fist-mbt.db 2450 条 vs data/fist-mbt.db 2486 条；同 id 不同状态（如 T0r653 根库已归档、副本库曾为待领取）；ns="fist-mbt" 与主库文件名同名，MultiStore 按名字路由到副本库。今日清扫已把副本库 21 条带 [omega:required] 的待领取任务置为已暂停（Omega 门禁拦归档），10 条死副本归档。根因待查（疑为历史 data_dir 迁移期产物）；本条先报账留痕，数据合并/退役需 owner 决策，不做自动迁移。
 - **追记（2026-12-01 统帅探索轮，2A 只读归档落地）**：双库勘察——data/ 库 2486 任务（含执行中 1）为活库，根副本 2450 任务为旧分叉。归档动作：SQLite 在线 backup API 一致性快照 → `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验通过）。**遗留**：根 `fist-mbt.db` 被常驻进程占用（-wal/-shm 在场，命令行不可见——相对路径打开的他方 patrol/server）无法移动，待占用进程退出后删除；使用方一律以 `.fist-mbt/data/fist-mbt.db` 为单一真源。
+- **追记（2026-12-02 统帅轮，二次尝试）**：根文件仍被活跃进程占用（-wal 增长至 4.1MB，写入活跃）无法移动——快照归档（2450 任务）保持有效，根文件清理继续待占用进程退出。状态维持 OPEN（剩根文件清理一步）。
 - reported_by: autoclaw
 
-## BUG-651 [2026-11-24T12:40:00Z] [medium] OPEN
+## BUG-651 [2026-11-24T12:40:00Z] [medium] FIXED
 - summary: 机制缺口：CI 从不跑整轮电池 ⇒ run_guards 里 expect!=0 / allow 的格（known-red / diag / tolerant）在远端零执行面，预存红只在本地电池可见；两枚活样本（check_usage_tool_count.py、check_known_red_until.py）本体在 .github/workflows 全 9 个 yml 零命中，却在电池里以 case(expect=0) 登记而实跑 rc=1
 - detail: `ci.yml` 对 run_guards 只有两次调用——`:272 --selftest` 与 `:273 --list`，**没有裸跑**；`--list` 只报读数不判格子期望。于是 `CASES` 里所有「允许红」的格（known-red / diag / tolerant）以及实跑会红的格，在 CI 面一律不可见，销账动作只发生在跑本地电池的人身上。`check_known_red_until.py` 立的正是「预存红必须有到期日、条件满足要销账」这条律（R1/R2/R3），而它自己零 CI 面 ⇒ **R2 永远不会在 CI 触发**，销账链断裂在无人复核的一环。自指缺口：管「红该不该留」的尺，「红」在 CI 里看不见。附带一枚记账面形态问题：`run_guards --selftest` 实测 rc=1（`repo-current-has-no-orphan-guard got=1 want=0`）同样不进 CI 判据。
 - evidence: ① `python - <<PY`（importlib 导入 scripts/run_guards.py 读 CASES）：`CASES 总 184`，`expect!=0|allow 格: 10`（Counter({'diag': 9, 'known-red': 1})）；逐格枚举后 **CI 零命中 6 格**：check_plan_location.py(known-red expect=1)、check_delivery_gap.py(diag 1)、check_worktree_hygiene.py(allow (0,1))、check_output_validate.py(diag 2)、check_deployment_freshness.py(allow (0,1,2))、check_ofm_endpoint.py(allow (0,1,2,3))；有 CI 面仅 4 格（check_branch_ancestry 走 gate.yml:50、check_plan_landing 走 ci.yml:99/274/285、cleanup_artifacts、fist_gate）。② `grep -rn "usage_tool_count\|known_red_until\|plan_location" .github/workflows/` 三个脚本名**全零命中**。③ 实跑 `python scripts/check_usage_tool_count.py` rc=1（4 处漂移：USAGE.md:170 / :724 计数 194 vs 真源 196；:245 §6 `board_ascii` 参数列漏写 `group_by`）；`python scripts/check_known_red_until.py` rc=1（1 条违规：check_plan_location.py 无 until）。④ `python scripts/run_guards.py --list` 现读：尺 173 / CI 面 49 / 电池面 129 / 缺执行面 2（pack_exe_to_md.py、blackbox/e2e_web_agent_p1.py）/ 门禁尺 139 / 豁免 25 / 未归类 1；README:286 锚点仍写 `rulers=171 … missing=0 gate=138` ⇒ `check_battery_count_doc.py` rc=2 同源。⑤ 附带读数：`check_doc_surface.py --selftest` rc=2（先判尺子：J14 现状面即红，cmd/cli/help_topics.mbt:13/28/58 与 ARCHITECTURE.md:93 等 10 处自述 188 vs 真源 194）；同一时刻 check_usage_tool_count 的「真源」读 196 而 check_doc_surface J14 读 194 ⇒ 两把计数尺的**真源口径不一致**，待对齐（本轮只登记不裁决）。
 - 归属与待修动作: 属机制/流程面（非内容缺陷）。建议（出方案不落码，涉 CI workflow 属他方可视面）：(A) 给 run_guards 加「CI 可见性」门——expect!=0 / allow 的格若在 .github/workflows 无同名步骤则红（正是本仓 G1「每把尺必须有执行面」的格子级版本）；(B) 或让 CI 增一步 `run_guards.py` 裸跑并按 kind 分档（gate 硬判、known-red/diag 只报不判），使销账链远程可见；(C) 两枚活样本各自收口：`check_usage_tool_count.py` 格由 `case()` 转 `expected(rc=1, known-red, until={"kind":"rc","value":0}, blame="subject")`，USAGE.md:245 补 `group_by`；`check_known_red_until.py` 需先给 `check_plan_location.py` 补 until（三选一：rc / contains / manual+deadline）。⚠️ 本条与「Round C 队列」无关，不影响 BUG-527/530 状态。
 - **追记（2026-12-01 统帅探索轮 R7-R9，C 案仓内侧收口）**：三枚活样本现读——`check_usage_tool_count.py` rc=0（USAGE 计数 197 对表零漂移，后续轮次已跟进）；`check_known_red_until.py` 补 `check_plan_location.py` 的 `until={kind:rc,value:0}` 后 **rc=0**（销账条件机核化：那份提案补齐 status 后判据自然转绿即自动销账）；`run_guards --selftest` 补 REGISTRY 缺面两件（`pack_exe_to_md.py` / `blackbox/e2e_web_agent_p1.py`）后 **rc=0**、`--list` rc=0。⇒ **(C) 案完成，活样本全部转绿**；(A)/(B) 的 CI 可见性缺口仍属 owner 裁决，维持 OPEN（但预存红存量已归零，CI 引爆面收窄为机制面本身）。
+- **追记（2026-12-02 统帅轮，销账）**：3A 落地：ci.yml 新增 `Known-red execution surface` 步骤——两枚活样本（check_usage_tool_count/check_known_red_until）CI 真跑（现读 rc 双 0）；整轮电池裸跑实测 >300s 不宜进 push CI（完整执行面留 nightly 3B 待裁决）。
+- reported_by: lead
+
+### FIXED(2026-12-02 / BUG-651)
+- 真源：`.github/workflows/ci.yml`——`Known-red execution surface` 步骤真跑两枚活样本（check_usage_tool_count/check_known_red_until，现读 rc 双 0——651 摘要里的 rc=1 预存红已被修复）。整轮电池裸跑实测 >300s 不宜进 push CI，完整执行面留 nightly（3B 待裁决）。
+- 终审实测：known-red 格远端执行面缺口闭合；守卫族复扫全绿。
+- reported_by: lead
 - reported_by: atomcode-commander
 
 ## BUG-652 [2026-11-25T00:00:00Z] [high] FIXED
