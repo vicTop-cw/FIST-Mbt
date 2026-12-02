@@ -82,6 +82,15 @@
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-16）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
 - **净结果**：组合模式（寻虫→修并→打磨→验证→清整）的 omega 强验证环节首次端到端运行；账本 OPEN 8 条维持「已裁决/待宿主/待上游」状态。
 
+## 十一段（同日 · 销账批次：589/591/651 翻 FIXED）
+- **BUG-589 → FIXED**：1A 治本（判定面 30→7、棘轮 25→7，`--gate`/`--selftest` 双 rc=0）——4 条 on-disk 落点建跟踪面。
+- **BUG-591 → FIXED**：② `check_usage_tool_count` 接 ci.yml Known-red execution surface 真跑（现读 rc=0）；⑤活体六格经 owner 裁决维持刻意分档。
+- **BUG-651 → FIXED**：3A 落地——两枚活样本接 Known-red execution surface 步骤 CI 真跑（现读 rc 双 0）；整轮电池裸跑实测 >300s 不宜进 push CI，完整执行面留 nightly（3B 待裁决）。
+- **BUG-650 追记**：根文件二次尝试仍 busy（-wal 增长至 4.1MB 写入活跃），快照归档保持有效，待占用进程退出后清理——维持 OPEN。
+- **电池执行面补齐**：`git_pool_bridge.py`（1A 建跟踪面带入）加 `--selftest` 合成自证四格（db_path/die rc/now_iso/KNOWN_FLAGS 完整性变异对照）+ run_guards case 登记 + BATTERY-REGISTRATION 锚点同批更新（rulers=174 ci=51 battery=130 gate=139）。期间事故自查自修：case 路径首提带 `scripts/` 前缀致 G2 自拒（根级脚本宇宙形态不带前缀），修正后 selftest 51 格全过。
+- **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-1）**；格式门 PASS；mcp_smoke/hermetic/doc_surface/battery_doc 全 rc=0。
+- **净结果**：账本 OPEN **6 条**（589/591/651 销账后），全部待外部（上游 moon / 宿主分类器 / 宿主 python / 宿主技能副本）；裁决面与可自主修复面双双清尽。
+
 ## 七段（同日 · 裁决推行批次，owner 批准「全部按建议推行 8 项」）
 - **批次 B（3A+8A）**：ci.yml 新增 `Known-red execution surface` 步骤——BUG-651 两枚活样本 CI 真跑（现读 rc 双 0，651 摘要里的 rc=1 预存红已被修复）；整轮电池裸跑 >300s 不宜进 push CI（完整执行面留 nightly）。
 - **批次 C（2A）**：SQLite 在线 backup API 一致性快照归档根库至 `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验）；根文件被常驻进程占用待退出后删除（遗留已追记）。
