@@ -184,6 +184,7 @@ SPECIAL_CASES = [
     case("gateway_guardian.py", "--selftest"),
     # agent 网关黑盒判据族：--selftest 均为合成夹具自证（不起真服务）。
     case("blackbox/e2e_agent_gateway.py", "--selftest"),
+    case("git_pool_bridge.py", "--selftest"),
     case("blackbox/e2e_issue_scan_index_parity.py", "--selftest"),
     case("blackbox/e2e_agent_service_http.py", "--selftest"),
     case("blackbox/e2e_agent_models_status.py", "--selftest"),

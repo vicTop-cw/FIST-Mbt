@@ -332,7 +332,42 @@ def cmd_watch(db, workdir, interval):
         time.sleep(interval)
 
 
+def selftest():
+    """合成自证：纯函数面（不碰网络/GitCode）。变异对照：KNOWN_FLAGS 完整性。"""
+    ok = True
+    # 1) db_path 默认构造：非空且指向 .db 库文件（FIST_DB_PATH 覆盖或 autoplan.db 默认）
+    dp = db_path()
+    if not (dp and dp.endswith(".db")):
+        print("SELFTEST FAIL: db_path 应返回非空 .db 路径，实得 %r" % dp)
+        ok = False
+    # 2) die 对合成违例返回 rc=2（SystemExit）
+    try:
+        die("合成违例", 2)
+        print("SELFTEST FAIL: die 未退出")
+        ok = False
+    except SystemExit as e:
+        if e.code != 2:
+            print("SELFTEST FAIL: die rc 应为 2，实得 %r" % (e.code,))
+            ok = False
+    # 3) now_iso 产出 ISO 形态（含 T 与 Z）
+    ts = now_iso()
+    if not ("T" in ts and ts.endswith("Z")):
+        print("SELFTEST FAIL: now_iso 格式异常 %r" % ts)
+        ok = False
+    # 4) 变异对照：KNOWN_FLAGS 五个合法旗标齐备（缺一则 main 过滤会拒合法调用）
+    for flag in ("--watch", "--once", "--db", "--interval", "--workdir"):
+        if flag not in KNOWN_FLAGS:
+            print("SELFTEST FAIL: KNOWN_FLAGS 缺 %s" % flag)
+            ok = False
+    print("SELFTEST OK" if ok else "SELFTEST FAIL")
+    return 0 if ok else 1
+
+
 def main(argv):
+    # 电池执行面入口（run_guards case(--selftest)）——必须在未知参数过滤前截获
+    # （--selftest 不在 KNOWN_FLAGS 里，走过滤会被 die 拒）
+    if "--selftest" in argv:
+        return selftest()
     for a in argv:
         if a.startswith("-") and a not in KNOWN_FLAGS and not a.startswith("--db=") \
                 and not a.startswith("--interval=") and not a.startswith("--workdir="):
