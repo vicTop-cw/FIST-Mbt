@@ -82,6 +82,15 @@
 - **验证终值**：全量 `moon test --target js` **2156/2156（rc=0，bg-16）**；格式门 PASS；mcp_smoke/hermetic/doc_surface 全 rc=0。
 - **净结果**：组合模式（寻虫→修并→打磨→验证→清整）的 omega 强验证环节首次端到端运行；账本 OPEN 8 条维持「已裁决/待宿主/待上游」状态。
 
+## 十一段（2026-12-02 · 销账批次 + omega 链路 + 上游 issue，owner 授权「能修的都修」）
+- **三销账**：BUG-589/591/651 翻 FIXED（589=1A 治本判定面 30→7 + 棘轮 7；591②=known-red 执行面接 ci.yml；651=3A 两枚活样本 CI 真跑，整轮留 nightly）。commit `50113e5cf`。
+- **BUG-542 销账**：两宿主副本同步（atomcode/codearts parity OK）+ 常驻守卫 `scripts/check_host_skill_parity.py`（三格 --selftest + 真跑双 parity）入库。
+- **BUG-590③ 销账**：官方 Python 3.13.17 已装 + laya 包 + 模型重下——**sidecar probe/predict 实测恢复**（probe rc=0；predict 35.7s 冷启动 available:true）。server 侧 `laya_python_cmd()`（LAYA_PYTHON env > 官方安装路径 > PATH 兜底）替换五处硬编码调用点——真调 laya_decide **available:true / exit_code=0**。
+- **BUG-527 上游 issue 已提交**：**moonbitlang/moon#2710**（state=open，GITHUB_TOKEN 提交）。销账条件：上游修复 + 本仓验证。
+- **电池执行面补齐**：git_pool_bridge.py --selftest 四格 + case 登记 + 锚点同批（rulers=174 ci=51 battery=130 gate=139）；期间事故自查自修（case 路径首提带 scripts/ 前缀致 G2 自拒，修正后 selftest 51 格全过）。
+- **验证终值**：全量 `moon test --target js` **2157/2157（rc=0，bg-7）**；格式门 PASS；守卫族全 rc=0。
+- **净结果**：账本 OPEN **6 条**（销账后），修复位全在外部（上游 moon issue #2710 / 宿主分类器 / 宿主技能副本机制裁决 / 工具设计 owner）；裁决面与可自主修复面双双清尽。
+
 ## 十一段（同日 · 销账批次：589/591/651 翻 FIXED）
 - **BUG-589 → FIXED**：1A 治本（判定面 30→7、棘轮 25→7，`--gate`/`--selftest` 双 rc=0）——4 条 on-disk 落点建跟踪面。
 - **BUG-591 → FIXED**：② `check_usage_tool_count` 接 ci.yml Known-red execution surface 真跑（现读 rc=0）；⑤活体六格经 owner 裁决维持刻意分档。
