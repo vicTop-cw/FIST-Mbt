@@ -14788,6 +14788,7 @@ FIST_ACCEPT_JS=temp/definitely-missing.js python scripts/blackbox/e2e_acceptance
 ## BUG-531 [2026-11-01T01:10:56Z] [high] FIXED
 - summary: [crash] probe() 并发线程池打 importlib.metadata + GC 触发 CPython 3.13 Windows 0x80000003 进程崩溃
 - detail: 复现：全量套件 chunk2（88+ files）中 test_probe.py 的 module 级 _shared_probe_report 真跑 probe()（66 包 × 8 线程 ThreadPoolExecutor）与 test_probe_parallel.py 的 test_report_contains_all_pre_parallel_sections 真跑 probe()（1 包）在邻近位置执行时，CPython 3.13.14 Windows x64 触发 fatal 0x80000003（断点异常）进程级崩溃，EXIT=-2147483645。崩溃栈：多个线程同时位于 importlib.metadata.version → metadata → read_text（email 解析）/ pathlib.open，主线程同时处于 GC（"Garbage-collecting" 帧内 email.feedparser）。probe() 的 executor.shutdown(wait=False, cancel_futures=True) 会把正在跑的探测线程留在后台（vools/actus/probe/python_pkgs.py:487），跨测试继续并发访问 importlib.metadata。测试侧已桩掉 _shared_probe_report 的 python_pkgs 维度规避（test_probe.py 手动 setattr/还原）；产品侧待裁决方案：A) _get_pkg_version_detail 内对 importlib.metadata 加模块级锁串行化；B) probe() 收尾改为等待线程池排空（牺牲预算语义）；C) CPython 层面 importlib.metadata 线程安全修复（上游）。
+- **追记（2026-12-02 统帅轮，4A 落地：上游 issue 已提交）**：issue 草稿已提交到 **moonbitlang/moon#2710**（https://github.com/moonbitlang/moon/issues/2710，state=open）——环境/复现/根因/期望行为/影响/临时对策全备。销账条件：上游修复发布 + 本仓验证（native build 恢复全项目构建）。期间 CI native 门（heap-gate + 观测臂）继续保护。
 - reported_by: lead
 ## 追记（2026-11-01T05:48Z，遗留① dispatch 实证：安装半闭环，构建半前移一格）
 
