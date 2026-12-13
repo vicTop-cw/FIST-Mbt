@@ -1,4 +1,4 @@
-/// FIST-Mbt MCP server: 暴露 197 tools + 3 resources + 2 prompts。
+/// FIST-Mbt MCP server: 暴露 198 tools + 3 resources + 2 prompts。
 /// 接入 colmugx/mcp@0.17.4（2026-07-28 协议，Stdio/HTTP 双传输）。
 
 ///|
@@ -247,6 +247,22 @@ fn bug420_routing_warning(ns : String) -> String {
     bug420_main_ns_tasks(ns),
     bug420_ns_db_tasks(ns),
   )
+}
+
+///|
+/// store_open 的 data_dir 统一说明：命名空间库与 default 主库是两套路径语义。
+/// default/空 ns 不经过 MultiStore 的命名空间目录，避免文案再把主库误写成
+/// `.fist-mbt/data` 下的普通 ns 库。
+let store_open_data_dir_help : String = "非 default 命名空间库的根目录，默认 .fist-mbt/data；" +
+  "default/空 ns 例外：使用主库路径（SqliteStore::default_db_path()，受 FIST_DB_PATH 影响），" +
+  "不是 .fist-mbt/data 下的命名空间库。" +
+  "非 default 的 data_dir 只接受相对 server 进程 cwd 的相对路径——含 .. / 前导分隔符 / 盘符一律拒。"
+
+///|
+/// default/空 ns 回执的 data_dir 文案（纯函数，可注入实际主库路径做白盒锁）。
+fn store_open_default_data_dir(db_path : String) -> String {
+  db_path +
+  "（default 主库；受 FIST_DB_PATH 影响；不是 .fist-mbt/data 下的命名空间库；BUG-649 default 统一路由）"
 }
 
 ///|
@@ -1669,7 +1685,7 @@ let laya_client_budget_ms : Int32 = 120000
 let laya_probe_budget_ms : Int32 = 5000
 
 ///|
-let laya_sidecar_budget_ms : Int32 = 20000
+let laya_sidecar_budget_ms : Int32 = 60000
 
 ///|
 /// probe 结果的进程内缓存（BUG-18）：`--probe` 会真的 `import laya`，是每次调用的固定
@@ -1854,6 +1870,43 @@ fn to_result(
     Ok(t) => Ok(@mcp.ToolResult::text(t.to_json().stringify()))
     Err(e) => Err(@mcp_types.ToolError(e))
   }
+}
+
+///|
+/// `fist_longrun_baton` 的参数面；抽成纯函数供白盒直接锁 required/properties。
+fn longrun_baton_schema() -> Json {
+  schema(
+    {
+      "task_id": string_prop("任务 id（必填）"),
+      "baton_json": string_prop(
+        "必填：完整的 fist-longrun-baton-v1 交接包 JSON 字符串；format/task_id/written_at/written_by/context/progress/next_step/idempotency_key 按契约齐全，缺失或 task_id 不符即拒绝",
+      ),
+      "namespace": string_prop(
+        "可选：目标命名空间（默认 default；传入已 open 的 ns 时路由到该独立库，实现库级物理隔离）",
+      ),
+      "agent": string_prop(
+        "可选：ACL 判定身份与审计 actor（缺省空 ⇒ manual；内存后端放行，sqlite 面需该身份在本 ns 有 can_write=1，否则拒绝）",
+      ),
+    },
+    ["task_id", "baton_json"],
+  )
+}
+
+///|
+/// `fist_longrun_baton` 回执：任务体放在 `task` 字段，顶层同时给出
+/// `duplicate` 与 `idempotent_replay`（同义），避免调用方只找其中一个名字。
+fn longrun_baton_receipt(
+  t : @core.Task,
+  duplicate : Bool,
+  key : String,
+) -> Json {
+  Json::object({
+    "task_id": Json::string(t.get_id()),
+    "idempotency_key": Json::string(key),
+    "duplicate": Json::boolean(duplicate),
+    "idempotent_replay": Json::boolean(duplicate),
+    "task": t.to_json(),
+  })
 }
 
 ///|
@@ -3737,6 +3790,41 @@ pub async fn run_server() -> Unit {
   )
   s1 = instrumented_tool(
     s1,
+    "fist_longrun_baton",
+    "长程接力·单独交接：校验并写入完整的 fist-longrun-baton-v1 JSON 字符串，同时登记包内 idempotency_key。只更新 last_baton 与幂等键，不写 checkpoint、不改 checkpoint_path/budget_used/任务状态。同键重放返回原任务且 duplicate=true、idempotent_replay=true，不覆盖新内容、不重复写审计。参数：task_id、baton_json（必填，完整 v1 JSON 字符串，包内 task_id 必须与参数一致）。",
+    longrun_baton_schema(),
+    fn(args : Json) -> Result[@mcp.ToolResult, @mcp.MCPError] {
+      let task_id = get_str(args, "task_id")
+      let baton_json = get_str(args, "baton_json")
+      let ns = get_str(args, "namespace", default="default")
+      let eng = match engine_for_ns(ns) {
+        Ok(e) => e
+        Err(m) => return Err(m)
+      }
+      let agent = get_str(args, "agent")
+      let who = acl_claim_identity(agent, agent)
+      match agent_write_gate(eng, who, ns) {
+        Err(e) => return Err(@mcp_types.ToolError(e))
+        Ok(_) => ()
+      }
+      let ts = now_default()
+      match eng.longrun_baton(task_id~, baton_json~, now=ts) {
+        Ok((t, duplicate, key)) => {
+          if !duplicate {
+            task_event_log(t.ns, task_id, "longrun_batoned", who.raw, "", ts)
+          }
+          Ok(
+            @mcp.ToolResult::text(
+              longrun_baton_receipt(t, duplicate, key).stringify(),
+            ),
+          )
+        }
+        Err(e) => Err(@mcp_types.ToolError(e))
+      }
+    },
+  )
+  s1 = instrumented_tool(
+    s1,
     "fist_longrun_resume",
     "长程接力·续接：从 checkpoint 快照恢复任务的执行上下文（合法前置态 已暂停/执行中/已领取 -> 已领取，幂等重入）。前置裁决失败会点名是「状态不可续接」还是「快照缺失/损坏」。参数：task_id。",
     schema(
@@ -4192,7 +4280,7 @@ pub async fn run_server() -> Unit {
         // BUG-18：探测走 TTL 缓存、预算与 .mcp.json 的 120s 客户端超时对齐
         let avail = match
           laya_probe_cached(
-            "python",
+            laya_python_cmd(),
             ["scripts/laya_decide.py", "--probe"],
             ".",
             laya_probe_budget_ms,
@@ -4211,7 +4299,7 @@ pub async fn run_server() -> Unit {
             Some(parent) =>
               match
                 laya_decide_external(
-                  "python",
+                  laya_python_cmd(),
                   ["scripts/laya_decide.py"],
                   ".",
                   Json::object({
@@ -5984,7 +6072,7 @@ pub async fn run_server() -> Unit {
       // 1) 探测（BUG-18：改走进程内 TTL 缓存 + 与客户端超时对齐的小预算；
       //    旧版每次无条件 15s 探测是 4 分钟阻塞的一半成因）
       let probe : Result[Bool, String] = laya_probe_cached(
-        "python",
+        laya_python_cmd(),
         ["scripts/laya_decide.py", "--probe"],
         ".",
         laya_probe_budget_ms,
@@ -6022,7 +6110,7 @@ pub async fn run_server() -> Unit {
       }).stringify()
       match
         laya_decide_external(
-          "python",
+          laya_python_cmd(),
           ["scripts/laya_decide.py"],
           ".",
           input_json,
@@ -10122,13 +10210,11 @@ pub async fn run_server() -> Unit {
   s1 = instrumented_tool(
     s1,
     "store_open",
-    "打开（或复用）一个命名空间。参数：namespace、data_dir(可选，**缺省落 `<target>/.fist-mbt/data/`**（server 以目标项目根为 cwd 启动，即目标项目私有目录，不落 server cwd 根）；只接受相对 server 进程 cwd 的相对路径——含 .. / 前导分隔符 / 盘符一律拒。BUG-78：过去 data_dir 原样拼接，指到哪就往哪建 .db，『命名空间物理隔离』形同虚设)、scratch(可选，true 时库落 temp/ 临时区，不污染仓库根)、migrate(可选，默认 false：显式要求把 cwd 根旧位置 `<ns>.db` 覆盖到新位置——仅在『两边都有数据』时才有意义，新库先留档 .replaced-bak)。**T0r744 / BUG-78 迁移缺口**：不传 data_dir 时会做真迁移而不是永远复用旧位置——旧位置有库、新位置没有／新位置是空壳（0 条）→ 自动迁移并回执 migrated_from / migrated_tasks；两边都有数据 → 不自动覆盖，回执 migration.reason=conflict 亮红灯给两条出路。返回 {namespace, opened, data_dir, migrated_from, migrated_tasks, migration{reason, applied, from, to, legacy_tasks, new_tasks, migrated_tasks, backup, note}, scratch, active_namespaces}；失败原因分列（非法 ns 与非法 data_dir 不合并成一句『打开失败』，否则调用方不知道该改哪个参数）。",
+    "打开（或复用）一个命名空间。参数：namespace、data_dir(可选：非 default 命名空间库的根目录，默认 `.fist-mbt/data`（server 以目标项目根为 cwd 启动，即目标项目私有目录）；default/空 ns 例外，使用主库路径（`SqliteStore::default_db_path()`，受 `FIST_DB_PATH` 影响），不是 `.fist-mbt/data` 下的命名空间库；非 default 的 data_dir 只接受相对 server 进程 cwd 的相对路径——含 .. / 前导分隔符 / 盘符一律拒。BUG-78：过去 data_dir 原样拼接，指到哪就往哪建 .db，『命名空间物理隔离』形同虚设)、scratch(可选，true 时库落 temp/ 临时区，不污染仓库根)、migrate(可选，默认 false：显式要求把 cwd 根旧位置 `<ns>.db` 覆盖到新位置——仅在『两边都有数据』时才有意义，新库先留档 .replaced-bak)。**T0r744 / BUG-78 迁移缺口**：非 default ns 不传 data_dir 时会做真迁移而不是永远复用旧位置——旧位置有库、新位置没有／新位置是空壳（0 条）→ 自动迁移并回执 migrated_from / migrated_tasks；两边都有数据 → 不自动覆盖，回执 migration.reason=conflict 亮红灯给两条出路。default/空 ns 不做迁移判定。返回 {namespace, opened, data_dir, migrated_from, migrated_tasks, migration{reason, applied, from, to, legacy_tasks, new_tasks, migrated_tasks, backup, note}, scratch, active_namespaces}；失败原因分列（非法 ns 与非法 data_dir 不合并成一句『打开失败』，否则调用方不知道该改哪个参数）。",
     schema(
       {
         "namespace": string_prop("命名空间（必填）"),
-        "data_dir": string_prop(
-          "库文件根目录(可选，默认当前目录)",
-        ),
+        "data_dir": string_prop(store_open_data_dir_help),
         "scratch": bool_prop(
           "临时命名空间开关(可选，默认 false)：true 时强制 data_dir=temp/（gitignore），避免根目录堆 .db",
         ),
@@ -10143,9 +10229,9 @@ pub async fn run_server() -> Unit {
       let mut dir = get_str(args, "data_dir", default="")
       let scratch = get_bool(args, "scratch", default=false)
       let force_migrate = get_bool(args, "migrate", default=false)
-      // BUG-649：default 即主库 fist-mbt.db，统一路由 —— 不做迁移判定、不产生
-      // data/default.db 幽灵库；回执如实标注主库落点。
-      if ns == "default" {
+      // BUG-649：default/空 ns 即主库，统一路由 —— 不做迁移判定、不产生
+      // data/default.db 幽灵库；回执按 FIST_DB_PATH 的实际解析值标注主库落点。
+      if ns == "" || ns == "default" {
         let opened_ok = main_store is Some(_)
         return Ok(
           @mcp.ToolResult::text(
@@ -10153,7 +10239,9 @@ pub async fn run_server() -> Unit {
               "namespace": Json::string("default"),
               "opened": Json::boolean(opened_ok),
               "data_dir": Json::string(
-                "./fist-mbt.db（主库；BUG-649 default 统一路由）",
+                store_open_default_data_dir(
+                  @store.SqliteStore::default_db_path(),
+                ),
               ),
               "scratch": Json::boolean(scratch),
               "migrated_from": Json::string(""),
@@ -10889,13 +10977,26 @@ pub async fn run_server() -> Unit {
     ),
     fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
       let project_dir = get_str(args, "project_dir")
-      let bug_ids = get_array(args, "bug_ids").map(fn(v) {
-        if v is Json::String(s) {
-          s
-        } else {
-          ""
-        }
-      })
+      // R(bug_ids schema): 宽容解析双形态——LLM 调用常把 bug_ids 传成逗号分隔
+      // 字符串（"9,BUG-10"），get_array 对非数组静默返回 []，触发误导性报错
+      // "bug_ids 不能为空"。此处数组/字符串双形态都收，与文档"9 与 BUG-9 都收"对齐。
+      let bug_ids : Array[String] = match args {
+        Object(map) =>
+          match map.get("bug_ids") {
+            Some(Array(a)) =>
+              a.map(fn(v) {
+                if v is Json::String(s) {
+                  s
+                } else {
+                  ""
+                }
+              })
+            Some(Json::String(s)) =>
+              s.split(",").map(fn(s) { s.trim().to_owned() }).collect()
+            _ => []
+          }
+        _ => []
+      }
       let evidence = get_str(args, "evidence")
       match bug_fix(project_dir, bug_ids, evidence~, ts=now_default()) {
         Ok(j) => Ok(@mcp.ToolResult::text(j.stringify()))
@@ -11047,7 +11148,7 @@ pub async fn run_server() -> Unit {
   s1 = instrumented_tool(
     s1,
     "project_standards",
-    "AI 项目开发规范（默认内置 5 条 + FIST 专项 5 条）。纯计算、零依赖，只**下发清单**、不扫描文件也不修改文档（要扫描请用 issue_scan / check_doc_surface.py）。规范性正文真源 = AI-DEVELOPMENT-STANDARD.md，本工具是它的机器投影。基线：文档即实现、一源四态、确定性优先、增量零回归、自我迭代；加上 FIST 强制：用自身能力迭代（call_log/report_bug/laya/Omega 四开关可量化）/四态必须对齐/证据梯至少 L4/重任务先拆 DAG/工具命名即文档。附四态验收 checklist 7 项（cl1-mcp-exists 到 cl7-plugin-forms-sync），可直接喂 output_validate 当验收门禁。参数：project_type（可选默认 moontbit_mcp，给针对性上下文）、include_checklist（可选默认 true，是否附带验收 checklist）。",
+    "AI 项目开发规范（默认内置 5 条 + FIST 专项 5 条）。纯计算、零依赖，只**下发清单**、不扫描文件也不修改文档（要扫描请用 issue_scan / check_doc_surface.py）。规范性正文真源 = AI-DEVELOPMENT-STANDARD.md，本工具是它的机器投影。基线：文档即实现、一源四态、确定性优先、增量零回归、自我迭代；加上 FIST 强制：用自身能力迭代（call_log/report_bug/laya/Omega 四开关可量化）/四态必须对齐/证据梯至少 L4/重任务先拆 DAG/工具命名即文档。附四态验收 checklist 7 项（cl1-mcp-exists 到 cl7-plugin-forms-sync），可直接喂 output_validate 当验收门禁。参数：project_type（可选默认 moontbit_mcp，给针对性上下文）、include_checklist（可选默认 true，是否附带验收 checklist）、extra_rules（可选项目自定义规则数组；省略/null/[] 保持旧返回，非空时追加 project_specific_rules、count_custom 与 custom_rules_note，count_total=10+N）。自定义规则只作投影，不自动执行、不修改规范真源。",
     schema(
       {
         "project_type": string_prop(
@@ -11056,6 +11157,9 @@ pub async fn run_server() -> Unit {
         "include_checklist": bool_prop(
           "是否附带四态验收 checklist 7 项（默认 true，cl1→cl7）。是新功能上线的硬门",
         ),
+        "extra_rules": array_prop(
+          "可选项目规则数组；省略、null 或 [] 时不增加任何返回字段。每项可为非空字符串（作为 body），或对象 {body 必填非空字符串, id?, title?, severity?, how_to_check?}；id 缺省 custom-<位置>，title 缺省「项目自定义规则」，severity 缺省 medium 且只允许 hard/medium/low，how_to_check 缺省「由项目所有者定义验收方式」。id 必须非空且只含小写字母/数字/连字符，不得重复或与内置规则/checklist id 冲突；未知字段、类型错误、空 body 均返回 ToolError，不静默忽略。",
+        ),
       },
       [],
     ),
@@ -11063,7 +11167,16 @@ pub async fn run_server() -> Unit {
       let ptype = get_str(args, "project_type")
       let icl = get_bool(args, "include_checklist", default=true)
       let ptype2 = if ptype.is_empty() { "moontbit_mcp" } else { ptype }
-      Ok(@mcp.ToolResult::text(project_standards(ptype2, icl).stringify()))
+      // 保留 null 与错误类型，交给纯函数严格区分「未传/null/空数组」和非法入参；
+      // 不能用 get_array（它会把非数组静默吞成 []）。
+      let extra_rules = match args {
+        Object(m) => m.get("extra_rules")
+        _ => None
+      }
+      match project_standards_result(ptype2, icl, extra_rules) {
+        Ok(j) => Ok(@mcp.ToolResult::text(j.stringify()))
+        Err(e) => Err(@mcp_types.ToolError(e))
+      }
     },
   )
 

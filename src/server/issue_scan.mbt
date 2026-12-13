@@ -2509,6 +2509,13 @@ pub fn issue_scan(
       "issue_scan: 非法目录（拒绝绝对路径/穿越/盘符）: " + dir,
     )
   }
+  // BUG-2 修复: caller cwd 基准——MCP server 进程 cwd ≠ 调用方项目 cwd，
+  // FIST_CALLER_CWD 有效时 dir 相对该解析（与 report_bug/bug_fix 同基准）。
+  // dir 仍必须是相对路径（scan_dir_ok 校验不变），仅解析基准切换。
+  let root = match bug_caller_cwd() {
+    "" => dir
+    caller => mem_join(caller, dir)
+  }
   // 严重度噪音闸：空串=不过滤；非法值显式报错，不静默回落。
   let min_sev = min_severity.trim().to_owned().to_lower()
   let min_rank = match scan_min_severity_rank(min_sev) {
@@ -2526,7 +2533,7 @@ pub fn issue_scan(
     scan_rules()
   }
   let files : Array[String] = []
-  let scan_source = match scan_files_from_index(dir, include_tests) {
+  let scan_source = match scan_files_from_index(root, include_tests) {
     Some(idx_files) => {
       for f in idx_files {
         files.push(f)
@@ -2534,7 +2541,7 @@ pub fn issue_scan(
       "index"
     }
     None =>
-      match scan_collect(dir, include_tests, files) {
+      match scan_collect(root, include_tests, files) {
         Ok(_) => "walk"
         Err(e) => return Err(e)
       }
