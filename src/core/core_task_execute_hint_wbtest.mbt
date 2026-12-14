@@ -11,6 +11,13 @@
 /// 穷尽性由编译器保证（`match` 无 `_` 分支、9 态全列），本文件钉的是**内容质量**。
 
 ///|
+/// **本文件的活口径 = 锁 4**（R145 原三格只钉「动词名存在 + 非空」，没人钉过
+/// 「提示里的**目标状态串**与实际落态是否一致」——2026-11-25 计划
+/// `fist-mbt/plan/active/2026-11-25-dispatch-and-stale-gaps.md` 工作项 2 补的正是这格；
+/// 该计划的背景第 3 条就是这个缺口的实测记录：`Completed` 行曾写「→待领取」，
+/// 而 `engine.reopen_task` 实际落「已领取」）。
+
+///|
 /// 造一个状态（用 `from_db` 走存储字面量，避免直接构造枚举变体——与真实反序列化同路）。
 fn st_of(s : String) -> TaskStatus {
   Task::from_db(
@@ -34,6 +41,33 @@ fn st_of(s : String) -> TaskStatus {
     [],
     false,
   ).get_status()
+}
+
+///|
+/// 造一个**任务实体**（同样走 `from_db`，与真实反序列化同路）。
+/// 锁 4 要用它调域迁移方法（`reopen` / `reject` / `retry` / `resume_task` 都挂在 `Task` 上）。
+fn task_of(s : String) -> Task {
+  Task::from_db(
+    "hint-" + s,
+    None,
+    ".",
+    "default",
+    "中",
+    "中",
+    1,
+    3,
+    6,
+    s,
+    Some("exec-1"),
+    "描述",
+    "",
+    "2026-01-01T00:00:00Z",
+    "2026-01-01T00:00:01Z",
+    None,
+    "deferred",
+    [],
+    false,
+  )
 }
 
 ///|
@@ -84,4 +118,130 @@ test "execute_exit_hint_executable_trio_is_uniform" {
   assert_eq(a, b)
   assert_eq(b, c)
   assert_true(a.contains("直接 execute"))
+}
+
+///|
+/// 锁 4（**文案自证 · 计划工作项 2**）：提示里的**目标状态串**必须等于实际落态。
+///
+/// 这一格与锁 2 的分工：锁 2 只验「动词名出现过」（`contains("retry")`），
+/// 写错目标态（"retry（→已领取）"）它照样绿 —— 动词在、方向错，用户照做仍然失败。
+/// 本格把每个提示里出现的 `（→X态）` 抽出来，与该动作在**域对象上的真实落态**
+/// （`Task::reopen` / `reject` / `retry` / `resume_task`）逐条对表。
+///
+/// ⚠️ **为什么不用 `engine.reopen_task` / `retry_task` / `resume_task` 当基准**：
+/// 它们是 `pub fn`，但签名都要 `FistEngine` + 已落库的 task_id + `store.get_task`，
+/// 而**状态迁移本身全部委托给域对象**（`engine.mbt:1350` `t.reopen()` /
+/// `:1386` `t.reject(...)` / `:1412` `t.retry()` / `:1462` `t.resume_task()`，四处各一处，
+/// 无第二份实现）。⇒ 域对象就是引擎层的唯一真源，拿它对表等价且不引依赖。
+/// （判例-29 同族：机制格要对准**机制所在的那一层**，不是对准最外层包装。）
+test "execute_exit_hint_target_status_matches_real_landing" {
+  // (当前态, 提示文案, 该文案承诺的目标态)
+  let cases : Array[(String, String, String)] = [
+    // 「待领取」行的文案不带 `（→…）`，只有动词 claim；而「已完成」行有**两个**目标态串
+    // （reopen_task→已领取、execute→执行中），只断言第一个会漏掉第二个漂移。
+    ("已打回", Task::execute_exit_hint(st_of("已打回")), "执行中"),
+    ("待验收", Task::execute_exit_hint(st_of("待验收")), "已打回"),
+    ("已暂停", Task::execute_exit_hint(st_of("已暂停")), "已领取"),
+    ("已完成", Task::execute_exit_hint(st_of("已完成")), "已领取"),
+    ("已完成", Task::execute_exit_hint(st_of("已完成")), "执行中"),
+  ]
+  for (from, hint, promised) in cases {
+    if !hint.contains("（→" + promised + "）") {
+      abort(
+        "[" +
+        from +
+        "] 的出路文案没有承诺目标态 [" +
+        promised +
+        "]，实得：" +
+        hint,
+      )
+    }
+  }
+
+  // —— 对表：承诺的目标态 == 域方法的真实落态 ——
+  // claim：待领取 -> 已领取
+  match task_of("待领取").claim(assignee="probe") {
+    Err(e) => abort("claim 前置被拒，对表无法自证：\{e}")
+    Ok(t) =>
+      if t.status_to_string() != "已领取" {
+        abort("claim 实际落态不是 已领取：\{t.status_to_string()}")
+      }
+  }
+  // reopen：已完成 -> 已领取（★计划背景第 3 条的病灶行；写成 待领取 本格必红）
+  match task_of("已完成").reopen() {
+    Err(e) => abort("reopen 前置被拒，对表无法自证：\{e}")
+    Ok(t) =>
+      if t.status_to_string() != "已领取" {
+        abort(
+          "reopen 实际落态漂移：\{t.status_to_string()}（文案承诺 已领取）",
+        )
+      }
+  }
+  // reject：待验收 -> 已打回
+  match task_of("待验收").reject(reason="probe") {
+    Err(e) => abort("reject 前置被拒，对表无法自证：\{e}")
+    Ok(t) =>
+      if t.status_to_string() != "已打回" {
+        abort("reject 实际落态漂移：\{t.status_to_string()}")
+      }
+  }
+  // retry：已打回 -> 执行中
+  match task_of("已打回").retry() {
+    Err(e) => abort("retry 前置被拒，对表无法自证：\{e}")
+    Ok(t) =>
+      if t.status_to_string() != "执行中" {
+        abort("retry 实际落态漂移：\{t.status_to_string()}")
+      }
+  }
+  // resume_task：已暂停 -> 已领取
+  match task_of("已暂停").resume_task() {
+    Err(e) => abort("resume_task 前置被拒，对表无法自证：\{e}")
+    Ok(t) =>
+      if t.status_to_string() != "已领取" {
+        abort("resume_task 实际落态漂移：\{t.status_to_string()}")
+      }
+  }
+}
+
+///|
+/// 锁 5（**变异对照**，判例-29/判例-30）：直接断言 `execute_exit_hint` 源码块里的
+/// 目标态串真的还在代码里，而不是只在注释里。
+///
+/// 手法要点（判例-30 踩过）：锚定**行首真实分支行**并 trim 后要求以
+/// `"已完成→…reopen_task（→已领取）"` 起头 —— 注释行 trim 后以 `///` 起头，天然排除；
+/// 于是「把 `Completed` 分支改回 →待领取」会让本格红，而不会被自家文档喂绿。
+test "mutation_control: exit hint target status strings present in code" {
+  let src = @fs.read_file_to_string("src/core/core_task.mbt", encoding="utf8") catch {
+    _ => abort("变异对照读不到被测源码：src/core/core_task.mbt")
+  }
+  let mut seen_completed = false
+  let mut seen_paused = false
+  let mut seen_rejected = false
+  for line in src.split("\n") {
+    let l = line.trim()
+    if l.has_prefix(
+        "\"已完成→原地更正交付物请 reopen_task（→已领取）",
+      ) {
+      seen_completed = true
+    }
+    if l == "Paused => \"已暂停→先 resume（→已领取）再 execute\"" {
+      seen_paused = true
+    }
+    if l.has_prefix(
+        "\"已打回→先 retry（→执行中）再 execute 覆盖交付物\"",
+      ) {
+      seen_rejected = true
+    }
+  }
+  if !seen_completed {
+    abort(
+      "变异对照失效：`Completed` 分支的目标态串不见了（若改成 →待领取，本格即红）",
+    )
+  }
+  if !seen_paused {
+    abort("变异对照失效：`Paused` 分支的目标态串不见了")
+  }
+  if !seen_rejected {
+    abort("变异对照失效：`Rejected` 分支的目标态串不见了")
+  }
 }

@@ -129,6 +129,106 @@ test "bug585_normal_cooldown_path_unchanged" {
 }
 
 ///|
+/// BUG-585 残余：`FIST_MODEL_COOLDOWN_SECS` 未设置才默认 300；设置成非数字必须显式 Err，
+/// 不许经 bug_parse_int 的“前缀数字/失败=0”语义静默回落。
+test "bug585_cooldown_setting_distinguishes_unset_from_invalid" {
+  match mr_cooldown_secs_setting(None) {
+    Ok(v) => assert_eq(v, 300)
+    Err(e) => abort("未设置必须沿用默认 300：\{e}")
+  }
+  for valid in ["300", " 60 ", "+7"] {
+    match mr_cooldown_secs_setting(Some(valid)) {
+      Ok(v) =>
+        assert_true(
+          v > 0,
+          msg="合法正整数应原样解析：\{valid} => \{v}",
+        )
+      Err(e) => abort("合法配置被拒 \{valid}：\{e}")
+    }
+  }
+  for invalid in ["abc", "12abc", "", "   ", "1.5", "300s"] {
+    match mr_cooldown_secs_setting(Some(invalid)) {
+      Err(e) => {
+        assert_true(
+          e.contains("FIST_MODEL_COOLDOWN_SECS"),
+          msg="错误必须点名环境变量，实际=\{e}",
+        )
+        assert_true(
+          e.contains("正整数"),
+          msg="错误必须说明合法正整数，实际=\{e}",
+        )
+      }
+      Ok(v) => abort("非法配置 '\{invalid}' 被静默解析成 \{v}")
+    }
+  }
+  // 0/负数/域内超界值由原 mr_cooldown_deadline 的既有守卫拒绝，不在解析层被改成 300。
+  for nonpositive in [0, -5] {
+    match mr_cooldown_secs_setting(Some(nonpositive.to_string())) {
+      Ok(v) => assert_eq(v, nonpositive)
+      Err(e) =>
+        abort(
+          "\{nonpositive} 应走到既有 deadline 守卫，而非解析层：\{e}",
+        )
+    }
+    match mr_cooldown_deadline(bug585_now, nonpositive) {
+      Err(e) => assert_true(e.contains("FIST_MODEL_COOLDOWN_SECS"))
+      Ok(s) => abort("secs=\{nonpositive} 被放行：'\{s}'")
+    }
+  }
+  match mr_cooldown_secs_setting(Some("400000000")) {
+    Ok(v) => assert_eq(v, 400000000)
+    Err(e) =>
+      abort("Int32 内的超域值应走到既有 deadline 域守卫：\{e}")
+  }
+}
+
+///|
+/// 实现路径格：真实 env 读取也必须遵守上述区分；非法值在查模型/写状态前返回 Err。
+/// 使用不存在的 project_dir + 不存在的模型：合法配置会在“模型不在池中”处 Ok，不产生文件。
+test "bug585_record_failure_env_contract" {
+  let key = "FIST_MODEL_COOLDOWN_SECS"
+  let saved = @env.get_env_var(key)
+  @env.set_env_var(key, "abc")
+  let bad = mr_record_failure(
+    "bug585-nonexistent-dir",
+    "no-such-model",
+    ns="bug585",
+  )
+  @env.unset_env_var(key)
+  let unset = mr_record_failure(
+    "bug585-nonexistent-dir",
+    "no-such-model",
+    ns="bug585",
+  )
+  @env.set_env_var(key, "60")
+  let valid = mr_record_failure(
+    "bug585-nonexistent-dir",
+    "no-such-model",
+    ns="bug585",
+  )
+  match saved {
+    Some(v) => @env.set_env_var(key, v)
+    None => @env.unset_env_var(key)
+  }
+  match bad {
+    Err(e) => {
+      assert_true(e.contains("FIST_MODEL_COOLDOWN_SECS"), msg="实际=\{e}")
+      assert_true(e.contains("正整数"), msg="实际=\{e}")
+    }
+    Ok(_) => abort("env=abc 被 mr_record_failure 静默当成默认冷却")
+  }
+  match unset {
+    Ok(_) => ()
+    Err(e) =>
+      abort("env 未设置时默认 300 的既有路径被破坏：\{e}")
+  }
+  match valid {
+    Ok(_) => ()
+    Err(e) => abort("env=60 的合法路径被拒：\{e}")
+  }
+}
+
+///|
 /// 边界格：域上界的**两侧各一格** + 「上界本身必须是 iso_to_secs 的域，不是 Int32 max」。
 test "bug585_cooldown_deadline_domain_edge_two_sides" {
   let now_secs = @router.iso_to_secs(bug585_now)

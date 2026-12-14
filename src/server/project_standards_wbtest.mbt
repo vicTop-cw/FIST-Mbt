@@ -116,3 +116,300 @@ test "R116：include_checklist=false 时不多发字段（零回归：既有调�
     "关 checklist 却仍下发 checklist 字段",
   )
 }
+
+///|
+fn ps_unwrap_ok(r : Result[Json, String]) -> Json {
+  match r {
+    Ok(j) => j
+    Err(e) => abort("project_standards_result 应成功，实际 Err：" + e)
+  }
+}
+
+///|
+fn ps_unwrap_err(r : Result[Json, String]) -> String {
+  match r {
+    Ok(j) =>
+      abort("project_standards_result 应拒绝，实际 Ok：" + j.stringify())
+    Err(e) => e
+  }
+}
+
+///|
+fn ps_key_count(j : Json) -> Int32 {
+  match j {
+    Object(m) => m.length()
+    _ => -1
+  }
+}
+
+///|
+fn ps_rule_at(j : Json, key : String, index : Int32) -> Json {
+  match jget(j, key) {
+    Some(Json::Array(arr)) =>
+      if index >= 0 && index < arr.length() {
+        arr[index]
+      } else {
+        abort("数组下标越界：" + key + "[" + index.to_string() + "]")
+      }
+    _ => abort("缺少数组字段 " + key)
+  }
+}
+
+///|
+test "T0r5：未传、null、空数组均与旧函数逐字段一致，不出现自定义字段" {
+  let old_true = project_standards("moonbit-mcp", true)
+  let old_false = project_standards("moonbit-mcp", false)
+  let none_true = ps_unwrap_ok(
+    project_standards_result("moonbit-mcp", true, None),
+  )
+  let null_true = ps_unwrap_ok(
+    project_standards_result("moonbit-mcp", true, Some(Json::null())),
+  )
+  let empty_true = ps_unwrap_ok(
+    project_standards_result("moonbit-mcp", true, Some(Json::array([]))),
+  )
+  ps_must(
+    none_true.stringify() == old_true.stringify(),
+    "未传 extra_rules 时 JSON 必须与旧函数完全一致",
+  )
+  ps_must(
+    null_true.stringify() == old_true.stringify(),
+    "extra_rules=null 时 JSON 必须与旧函数完全一致",
+  )
+  ps_must(
+    empty_true.stringify() == old_true.stringify(),
+    "extra_rules=[] 时 JSON 必须与旧函数完全一致",
+  )
+  ps_must(
+    ps_key_count(old_true) == 10,
+    "checklist=true 旧返回应恰 10 个字段",
+  )
+  ps_must(
+    ps_num(old_true, "count_general") == 5.0 &&
+    ps_num(old_true, "count_fist") == 5.0 &&
+    ps_num(old_true, "count_total") == 10.0,
+    "旧计数必须保持 5/5/10",
+  )
+  let none_false = ps_unwrap_ok(
+    project_standards_result("moonbit-mcp", false, None),
+  )
+  let empty_false = ps_unwrap_ok(
+    project_standards_result("moonbit-mcp", false, Some(Json::array([]))),
+  )
+  ps_must(
+    none_false.stringify() == old_false.stringify() &&
+    empty_false.stringify() == old_false.stringify(),
+    "include_checklist=false 的旧返回也必须逐字段不变",
+  )
+  ps_must(
+    ps_key_count(old_false) == 9,
+    "checklist=false 旧返回应恰 9 个字段",
+  )
+  ps_must(
+    ps_arr_len(old_true, "project_specific_rules") == -1 &&
+    ps_num(old_true, "count_custom") == -1.0 &&
+    jget(old_true, "custom_rules_note") is None,
+    "无自定义规则时不得新增 custom 字段",
+  )
+}
+
+///|
+test "T0r5：字符串与对象规则按缺省值投影，计数为 10+N 且带不执行声明" {
+  let extra = Json::array([
+    Json::string("提交前运行模块级测试"),
+    Json::object({ "body": Json::string("禁止绕过写入门") }),
+    Json::object({
+      "id": Json::string("owner-release-check"),
+      "title": Json::string("发布检查"),
+      "body": Json::string("核对发布包校验和"),
+      "severity": Json::string("hard"),
+      "how_to_check": Json::string("所有者签字 + 校验和一致"),
+    }),
+    Json::object({
+      "body": Json::string("低优先级提醒"),
+      "severity": Json::string("low"),
+    }),
+  ])
+  let j = ps_unwrap_ok(
+    project_standards_result("moonbit-mcp", true, Some(extra)),
+  )
+  ps_must(
+    ps_arr_len(j, "project_specific_rules") == 4,
+    "应返回 4 条自定义规则",
+  )
+  ps_must(ps_num(j, "count_custom") == 4.0, "count_custom 应为 4")
+  ps_must(ps_num(j, "count_total") == 14.0, "count_total 应为 10+4=14")
+  ps_must(
+    ps_num(j, "count_general") == 5.0 && ps_num(j, "count_fist") == 5.0,
+    "自定义规则不得改变内置 general/fist 计数",
+  )
+  let r1 = ps_rule_at(j, "project_specific_rules", 0)
+  ps_must(ps_str(r1, "id") == "custom-1", "字符串规则 id 应为 custom-1")
+  ps_must(
+    ps_str(r1, "title") == "项目自定义规则",
+    "字符串规则 title 缺省值不符",
+  )
+  ps_must(
+    ps_str(r1, "body") == "提交前运行模块级测试",
+    "字符串应投影到 body",
+  )
+  ps_must(ps_str(r1, "severity") == "medium", "severity 缺省应为 medium")
+  ps_must(
+    ps_str(r1, "how_to_check") == "由项目所有者定义验收方式",
+    "how_to_check 缺省值不符",
+  )
+  let r2 = ps_rule_at(j, "project_specific_rules", 1)
+  ps_must(
+    ps_str(r2, "id") == "custom-2",
+    "仅 body 的对象应使用位置缺省 id",
+  )
+  ps_must(
+    ps_str(r2, "title") == "项目自定义规则",
+    "对象 title 缺省值不符",
+  )
+  ps_must(
+    ps_str(r2, "body") == "禁止绕过写入门",
+    "对象 body 应原样保留",
+  )
+  let r3 = ps_rule_at(j, "project_specific_rules", 2)
+  ps_must(ps_str(r3, "id") == "owner-release-check", "显式 id 应保留")
+  ps_must(ps_str(r3, "title") == "发布检查", "显式 title 应保留")
+  ps_must(
+    ps_str(r3, "body") == "核对发布包校验和",
+    "显式 body 应保留",
+  )
+  ps_must(ps_str(r3, "severity") == "hard", "显式 severity 应保留")
+  ps_must(
+    ps_str(r3, "how_to_check") == "所有者签字 + 校验和一致",
+    "显式 how_to_check 应保留",
+  )
+  let r4 = ps_rule_at(j, "project_specific_rules", 3)
+  ps_must(
+    ps_str(r4, "id") == "custom-4",
+    "low 规则应使用位置 id custom-4",
+  )
+  ps_must(
+    ps_str(r4, "severity") == "low",
+    "severity=low 应合法并原样保留",
+  )
+  let note = ps_str(j, "custom_rules_note")
+  ps_must(
+    note.contains("不自动执行"),
+    "custom_rules_note 必须说明不自动执行",
+  )
+  ps_must(
+    note.contains("不修改 AI-DEVELOPMENT-STANDARD.md 真源"),
+    "custom_rules_note 必须说明不修改规范真源",
+  )
+}
+
+///|
+test "T0r5：非法 extra_rules 逐项显式 Err，不得静默忽略" {
+  let duplicate = Json::array([
+    Json::object({ "id": Json::string("same-id"), "body": Json::string("甲") }),
+    Json::object({ "id": Json::string("same-id"), "body": Json::string("乙") }),
+  ])
+  let generated_collision = Json::array([
+    Json::object({
+      "id": Json::string("custom-2"),
+      "body": Json::string("先占位置"),
+    }),
+    Json::string("再由位置生成 custom-2"),
+  ])
+  let cases : Array[(String, Json)] = [
+    ("空字符串元素", Json::array([Json::string("")])),
+    (
+      "空白 body",
+      Json::array([Json::object({ "body": Json::string("  \n") })]),
+    ),
+    (
+      "缺 body",
+      Json::array([Json::object({ "title": Json::string("无正文") })]),
+    ),
+    (
+      "body 非字符串",
+      Json::array([Json::object({ "body": Json::number(1.0) })]),
+    ),
+    (
+      "severity 非法",
+      Json::array([
+        Json::object({
+          "body": Json::string("x"),
+          "severity": Json::string("critical"),
+        }),
+      ]),
+    ),
+    (
+      "severity 非字符串",
+      Json::array([
+        Json::object({
+          "body": Json::string("x"),
+          "severity": Json::boolean(true),
+        }),
+      ]),
+    ),
+    ("重复显式 id", duplicate),
+    ("自动 id 与显式 id 冲突", generated_collision),
+    (
+      "与内置规则 id 冲突",
+      Json::array([
+        Json::object({
+          "id": Json::string("r1-doc-as-impl"),
+          "body": Json::string("冒充内置"),
+        }),
+      ]),
+    ),
+    (
+      "与内置 checklist id 冲突",
+      Json::array([
+        Json::object({
+          "id": Json::string("cl7-plugin-forms-sync"),
+          "body": Json::string("冒充 checklist"),
+        }),
+      ]),
+    ),
+    (
+      "非法 id 字符",
+      Json::array([
+        Json::object({ "id": Json::string("Bad_ID"), "body": Json::string("x") }),
+      ]),
+    ),
+    (
+      "空 id",
+      Json::array([
+        Json::object({ "id": Json::string(""), "body": Json::string("x") }),
+      ]),
+    ),
+    (
+      "title 类型错误",
+      Json::array([
+        Json::object({ "body": Json::string("x"), "title": Json::array([]) }),
+      ]),
+    ),
+    (
+      "how_to_check 类型错误",
+      Json::array([
+        Json::object({ "body": Json::string("x"), "how_to_check": Json::null() }),
+      ]),
+    ),
+    (
+      "未知对象字段",
+      Json::array([
+        Json::object({
+          "body": Json::string("x"),
+          "enforced": Json::boolean(true),
+        }),
+      ]),
+    ),
+    ("元素为数字", Json::array([Json::number(1.0)])),
+    ("元素为 null", Json::array([Json::null()])),
+    ("元素为数组", Json::array([Json::array([])])),
+    ("extra_rules 顶层非数组", Json::string("not-an-array")),
+  ]
+  for (name, raw) in cases {
+    let err = ps_unwrap_err(
+      project_standards_result("moonbit-mcp", true, Some(raw)),
+    )
+    ps_must(!err.is_empty(), name + "：Err 必须带原因")
+  }
+}

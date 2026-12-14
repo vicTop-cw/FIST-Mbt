@@ -298,10 +298,40 @@ fn mr_env(name : String) -> String {
 }
 
 ///|
+/// laya sidecar 的 python 命令发现（BUG-590③）：
+/// 优先级：`LAYA_PYTHON` env 显式指定 > 官方安装路径
+/// （`LOCALAPPDATA/Programs/Python/Python3xx/python.exe`）> PATH 上的 `python` 兜底。
+/// 官方优先的原因：WindowsApps stub 下 `import laya` 正常但 predict 层卡死（实测 20s 超时）；
+/// 官方 3.13.17 实测 predict 正常返回（available:true）。
+pub fn laya_python_cmd() -> String {
+  match @env.get_env_var("LAYA_PYTHON") {
+    Some(p) => if p != "" { return p }
+    None => ()
+  }
+  match @env.get_env_var("LOCALAPPDATA") {
+    Some(local) => {
+      let mut minor = 13
+      while minor >= 9 {
+        let cand = local +
+          "\\Programs\\Python\\Python3" +
+          minor.to_string() +
+          "\\python.exe"
+        if @fs.path_exists(cand) {
+          return cand
+        }
+        minor = minor - 1
+      }
+    }
+    None => ()
+  }
+  "python"
+}
+
+///|
 /// P2：laya 软性档位提示（probe → tier 选择 → 解析 answers.tier）。
 /// 任一环节失败/超时 → 返回 ""（静默回落，零回归）。返回 "Free" 或 "Paid"（与 laya sidecar 口径）。
 async fn mr_laya_tier_hint() -> String {
-  let cmd = "python"
+  let cmd = laya_python_cmd()
   let args = ["scripts/laya_decide.py"]
   let workdir = "."
   let avail = match laya_probe_cached(cmd, args, workdir, 1000) {
@@ -702,23 +732,71 @@ fn mr_cooldown_deadline(
 }
 
 ///|
+/// BUG-585 残余：区分「环境变量未设置」与「设置了非法值」。
+/// - `None`（未设置）⇒ 300 秒；
+/// - `Some(raw)` 必须是完整的十进制整数（允许前后空白与符号），空串/abc/12abc 均 Err；
+/// - 0、负数与超出 ISO 可表示域但仍落在 Int32 的值照样返回，由
+///   `mr_cooldown_deadline` 给出既有的显式错误（不在本层静默改写成 300）。
+fn mr_cooldown_secs_setting(raw : String?) -> Result[Int32, String] {
+  match raw {
+    None => Ok(300)
+    Some(value) => {
+      let s = value.trim().to_owned()
+      let mut i = 0
+      let mut neg = false
+      if s.has_prefix("-") {
+        neg = true
+        i = 1
+      } else if s.has_prefix("+") {
+        i = 1
+      }
+      if i >= s.length() {
+        return Err(
+          "FIST_MODEL_COOLDOWN_SECS='\{value}' 非法：未设置时默认 300 秒；一旦设置必须是合法正整数秒（不允许空值、非数字或单位后缀），0/负数/超界也会显式报错",
+        )
+      }
+      let limit : Int64 = if neg { 2147483648L } else { 2147483647L }
+      let mut acc : Int64 = 0L
+      while i < s.length() {
+        let c = s[i].to_int()
+        if c < '0'.to_int() || c > '9'.to_int() {
+          return Err(
+            "FIST_MODEL_COOLDOWN_SECS='\{value}' 不是合法整数：未设置时默认 300 秒；一旦设置必须是合法正整数秒（不允许 abc、12abc、小数或单位后缀），不许静默回落默认值",
+          )
+        }
+        acc = acc * 10L + (c - '0'.to_int()).to_int64()
+        if acc > limit {
+          return Err(
+            "FIST_MODEL_COOLDOWN_SECS='\{value}' 超出 Int32 可解析范围：请使用合法正整数秒；相对当前时刻的ISO域上限由 mr_cooldown_deadline 另行校验",
+          )
+        }
+        i = i + 1
+      }
+      if neg {
+        Ok((-acc).to_int())
+      } else {
+        Ok(acc.to_int())
+      }
+    }
+  }
+}
+
+///|
 /// P1.1：给某模型标记失败冷却（不消耗配额）。冷却时长从 env `FIST_MODEL_COOLDOWN_SECS`
 /// 取（默认 300 秒）。模型不在池中→无操作返回 Ok（防御性，正常路径不会触发）；
 /// 落盘失败返回 Err，调用方必须回执，不得静默吞错（BUG-229）。
 /// BUG-585：冷却截止算式改走 `mr_cooldown_deadline`——env 给到荒谬值时**显式 Err**
 /// （点名配置项与可用上限），不再产出 "" 把冷却静默清除。
+/// BUG-585 残余：`abc` 等非数字不再经 `bug_parse_int => 0` 后静默回落 300。
 fn mr_record_failure(
   project_dir : String,
   ns~ : String,
   model : String,
 ) -> Result[Unit, String] {
-  let env_secs = mr_env("FIST_MODEL_COOLDOWN_SECS")
-  let mut secs = 300
-  if env_secs != "" {
-    let parsed = bug_parse_int(env_secs)
-    if parsed > 0 {
-      secs = parsed
-    }
+  let secs = match
+    mr_cooldown_secs_setting(@env.get_env_var("FIST_MODEL_COOLDOWN_SECS")) {
+    Err(e) => return Err("mr_record_failure: " + e)
+    Ok(v) => v
   }
   let cool_until = match mr_cooldown_deadline(now_default(), secs) {
     Err(e) => return Err("mr_record_failure: " + e)

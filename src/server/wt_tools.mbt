@@ -818,7 +818,9 @@ pub async fn wt_dispatch_impl(
   }
   let wt_task = task + "-" + executor
   if !wt_task_ok(wt_task) {
-    return Err("派发账 id <task>-<executor> 拼后超长（≤64 字符），换更短的 task/executor")
+    return Err(
+      "派发账 id <task>-<executor> 拼后超长（≤64 字符），换更短的 task/executor",
+    )
   }
   let path = "wt/" + wt_task
   let branch = "wt/" + wt_task
@@ -837,7 +839,9 @@ pub async fn wt_dispatch_impl(
         m.set("reused", Json::boolean(true))
         m.set(
           "note",
-          Json::string("该执行器的沙箱已在派（账在、目录在），幂等返回不重建"),
+          Json::string(
+            "该执行器的沙箱已在派（账在、目录在），幂等返回不重建",
+          ),
         )
         return Ok(Json::object(m))
       }
@@ -845,14 +849,7 @@ pub async fn wt_dispatch_impl(
     None => ()
   }
   let created = wt_create_impl(
-    project_dir,
-    path,
-    branch,
-    false,
-    wt_task,
-    base,
-    ttl_min,
-    timeout_ms,
+    project_dir, path, branch, false, wt_task, base, ttl_min, timeout_ms,
   )
   match created {
     Ok(j) => {
@@ -886,13 +883,21 @@ pub async fn wt_collect_impl(
     Some(j) => j
     None =>
       return Err(
-        "无派发账（task=" + task + ", executor=" + executor + "）；先 wt_dispatch",
+        "无派发账（task=" +
+        task +
+        ", executor=" +
+        executor +
+        "）；先 wt_dispatch",
       )
   }
   let path = wt_s(manifest, "path")
   let branch = wt_s(manifest, "branch")
   if !@fs.path_exists(path) {
-    return Err("沙箱目录不存在（path=" + path + "）；账存但目录丢，走 wt_destroy 清账")
+    return Err(
+      "沙箱目录不存在（path=" +
+      path +
+      "）；账存但目录丢，走 wt_destroy 清账",
+    )
   }
   // 脏先看（与 wt_status 同族裁决序）：未提交改动 = 还没准备好收口
   let (dok, _, dout, _) = wt_git(["status", "--porcelain"], path, timeout_ms)
@@ -920,7 +925,9 @@ pub async fn wt_collect_impl(
       timeout_ms,
     )
     if !ok2 {
-      return Err("blocked：--no-ff 强并也失败（真正的合并冲突，管家 reject 协调后重来）")
+      return Err(
+        "blocked：--no-ff 强并也失败（真正的合并冲突，管家 reject 协调后重来）",
+      )
     }
     merged_mode = "no-ff"
   } else {
@@ -931,13 +938,7 @@ pub async fn wt_collect_impl(
     )
   }
   // merge 后分支尖已并入主线 ⇒ 回收沙箱 + 删分支（成果在主线，沙箱使命结束）
-  let destroyed = wt_destroy_impl(
-    project_dir,
-    path,
-    false,
-    true,
-    timeout_ms,
-  )
+  let destroyed = wt_destroy_impl(project_dir, path, false, true, timeout_ms)
   let m : Map[String, Json] = Map([])
   m.set("ok", Json::boolean(true))
   m.set("task", Json::string(task))
@@ -947,8 +948,7 @@ pub async fn wt_collect_impl(
   m.set("merged_mode", Json::string(merged_mode))
   m.set("collect_blocked", Json::boolean(false))
   match destroyed {
-    Ok(d) =>
-      m.set("destroy_note", Json::string(wt_s(d, "note")))
+    Ok(d) => m.set("destroy_note", Json::string(wt_s(d, "note")))
     Err(e) => m.set("destroy_note", Json::string(e))
   }
   Ok(Json::object(m))

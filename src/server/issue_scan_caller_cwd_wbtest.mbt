@@ -13,14 +13,17 @@ test "iscan_01_caller_cwd_basis" {
   let old = @env.get_env_var("FIST_CALLER_CWD")
   let caller = iscan_abs_temp("01")
   let proj = caller + "/proj/src"
-  @fs.create_dir(proj) catch { _ => () }
+  @fs.create_dir(proj) catch {
+    _ => ()
+  }
   let src_file = proj + "/victim.mbt"
-  @fs.remove_file(src_file) catch { _ => () }
+  @fs.remove_file(src_file) catch {
+    _ => ()
+  }
   // 高危规则命中样本（无保护整除）
-  @fs.write_file(
-    src_file,
-    b"pub fn f(a : Int, b : Int) -> Int {\n  a / b\n}\n",
-  ) catch { _ => () }
+  @fs.write_file(src_file, b"pub fn f(a : Int, b : Int) -> Int {\n  a / b\n}\n") catch {
+    _ => ()
+  }
 
   // 模拟 MCP 宿主注入 caller cwd
   @env.set_env_var("FIST_CALLER_CWD", caller)
@@ -40,10 +43,10 @@ test "iscan_01_caller_cwd_basis" {
         abort("BUG-2 caller cwd basis broken: " + s)
       }
     }
-    Err(e) => {
-      abort("issue_scan failed: " + e)
-    }
+    Err(e) => abort("issue_scan failed: " + e)
   }
   // 清理
-  @fs.remove_file(src_file) catch { _ => () }
+  @fs.remove_file(src_file) catch {
+    _ => ()
+  }
 }

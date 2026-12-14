@@ -1524,6 +1524,59 @@ pub fn FistEngine::longrun_checkpoint(
 }
 
 ///|
+/// **T0r4 · longrun P1**：只更新交接棒，并同批登记包内幂等键。
+///
+/// 返回 `(task, duplicate, idempotency_key)`：
+///   · `duplicate=false`：首次交接，`with_baton` 与 `idempotency_add` 的结果
+///     经**一次** `update_task` 落库；
+///   · `duplicate=true`：该键已在任务上，直接返回**读回的原任务**，不覆盖
+///     `last_baton`、不更新时间戳，也不产生第二次写。
+///
+/// 写入前复用 `@longrun.parse_baton` 做完整契约校验与 task_id 归属校验。
+/// `with_baton` / `idempotency_add` 都不触碰 `checkpoint_path`、`budget_used`
+/// 或任务状态；本函数也不写 checkpoint 快照。
+pub fn FistEngine::longrun_baton(
+  self : FistEngine,
+  task_id~ : String,
+  baton_json~ : String,
+  now~ : String,
+) -> Result[(@core.Task, Bool, String), String] {
+  match self.store.get_task(task_id) {
+    None => Err("task not found: \{task_id}")
+    Some(t) => {
+      let parsed = match @longrun.parse_baton(baton_json, task_id) {
+        Ok(j) => j
+        Err(e) => return Err(e)
+      }
+      // parse_baton 已保证该键是非空字符串；这里仍按 Json 形状安全取值，
+      // 不用字符串搜索/切片从原始 JSON 里猜键（转义与空白都不可靠）。
+      let key = match parsed {
+        Object(m) =>
+          match m.get("idempotency_key") {
+            Some(String(k)) => k
+            _ => return Err("接力棒缺必填字段：idempotency_key")
+          }
+        _ => return Err("接力棒顶层不是 JSON 对象")
+      }
+      if t.has_idempotency_key(key) {
+        return Ok((t, true, key))
+      }
+      let batoned = t.with_baton(baton_json, now)
+      let (c, added) = batoned.idempotency_add(key, now)
+      if !added {
+        // 与前置查重互为兜底：空键/并发导致未新增时都不得覆盖原接力棒。
+        return Ok((t, true, key))
+      }
+      match self.store.update_task(c) {
+        Ok(_) => ()
+        Err(e) => return Err("接力棒落库失败: \{e}")
+      }
+      Ok((c, false, key))
+    }
+  }
+}
+
+///|
 /// **T0r53 · longrun P0**：从 checkpoint 快照恢复任务（续接执行上下文）。
 ///
 /// 顺序即契约（两层分开才各自可测，判例-29）：

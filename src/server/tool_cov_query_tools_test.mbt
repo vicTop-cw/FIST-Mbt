@@ -64,19 +64,17 @@ fn tq_task(
     id~,
     project_dir="/proj/demo",
     description~,
-    priority=priority,
-    assignee=assignee,
-    created_at=created_at,
-    ns=ns,
+    priority~,
+    assignee~,
+    created_at~,
+    ns~,
   )
 }
 
 ///|
 /// handler 源码文本锁底座：读不到即 abort（判据无法自证，绝不报绿）。
 fn tq_src() -> String {
-  let s = @fs.read_file_to_string("src/server/server.mbt") catch {
-    _ => ""
-  }
+  let s = @fs.read_file_to_string("src/server/server.mbt") catch { _ => "" }
   if s.is_empty() {
     abort("TQ-SRC: 读不到 src/server/server.mbt —— 拒绝报绿")
   }
@@ -132,13 +130,15 @@ test "task_events: 倒序/limit/ns 隔离" {
     "TQ-E1: 应回 3 条，实得 " + evs.length().to_string(),
   )
   match tq_jget(evs[0], "event") {
-    Some(Json::String(s)) => tq_must(s == "verify", "TQ-E1: 最新在前，实得 " + s)
+    Some(Json::String(s)) =>
+      tq_must(s == "verify", "TQ-E1: 最新在前，实得 " + s)
     _ => abort("TQ-E1: 首条缺 event 字段")
   }
   let two = st.event_list("evcov", "T1", 2)
   tq_must(two.length() == 2, "TQ-E1: limit=2 应截断到 2 条")
   match tq_jget(two[0], "event") {
-    Some(Json::String(s)) => tq_must(s == "verify", "TQ-E1: 截断后仍最新在前")
+    Some(Json::String(s)) =>
+      tq_must(s == "verify", "TQ-E1: 截断后仍最新在前")
     _ => abort("TQ-E1: 截断首条缺 event")
   }
   let one = st.event_list("evcov", "T1", 1)

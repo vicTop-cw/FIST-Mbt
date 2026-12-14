@@ -120,3 +120,49 @@ test "fb_ns_isolation" {
     None => assert_true(false)
   }
 }
+
+///|
+/// BUG-652 回归锁：同 path 两条绑定 ⇒ 第 2 条 INSERT 撞 UNIQUE(ns, project_dir, path)
+/// ⇒ fb_txn 必须真正 ROLLBACK（修复前 ROLLBACK 只 prepare 不 execute，事务挂死、
+/// UNIQUE 错误锁存连接，同连接后续读全失败直到进程重启）。三断言缺一即失守：
+/// ① 失败路径返回 false；② 同连接随后能正常读（连接未被锁存错误毒化）；
+/// ③ 回滚语义——失败前的 DELETE 效果不残留，行集合回到调用前状态。
+/// 变异对照（判例-29/30）：删掉任一 ROLLBACK 的 execute()，本锁必须变红。
+test "fb_dup_insert_rollback_bug652" {
+  let path = bug462_unique_db("fb_dup652")
+  let ns = "fb-dup652"
+  let pd = "/proj/fbdup652"
+  match SqliteStore::open(path) {
+    Some(st) => {
+      // seed 一条（「调用前状态」）
+      let s = fb_test_bind(ns, pd, "src/a.mbt", "agent-A")
+      let ok_seed = st.fb_txn(ns, pd, fn(_l) {
+        match s {
+          Some(x) => [x]
+          None => []
+        }
+      })
+      assert_true(ok_seed)
+      assert_eq(st.fb_list_rows(ns, pd).length(), 1)
+      // 同一条新 path 的两个绑定 ⇒ 第 2 条 INSERT 必撞 UNIQUE
+      let d1 = fb_test_bind(ns, pd, "src/dup.mbt", "agent-A")
+      let d2 = fb_test_bind(ns, pd, "src/dup.mbt", "agent-B")
+      let ok_dup = st.fb_txn(ns, pd, fn(_l) {
+        match (d1, d2) {
+          (Some(x), Some(y)) => [x, y]
+          _ => []
+        }
+      })
+      // ① 失败路径必须返回 false
+      assert_true(!ok_dup)
+      // ② 同连接随后正常读（修复前此处抛 UNIQUE constraint failed）
+      let rows = st.fb_list_rows(ns, pd)
+      // ③ 回滚语义：失败前的 DELETE 不残留，行集合 == 调用前状态
+      assert_eq(rows.length(), 1)
+      assert_eq(rows[0].path, "src/a.mbt")
+      assert_eq(rows[0].holder, "agent-A")
+      st.close()
+    }
+    None => assert_true(false)
+  }
+}

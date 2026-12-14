@@ -37,9 +37,7 @@ test "ct_01_seven_handlers_wired" {
   }
   // (工具, 期望的门接线形状)
   let by_group : Array[String] = ["reject", "plan"]
-  let agent_group : Array[String] = [
-    "retry", "pause", "resume", "reopen_task",
-  ]
+  let agent_group : Array[String] = ["retry", "pause", "resume", "reopen_task"]
   for tool in by_group {
     let blk = ct_block(code, tool)
     let flat = ct_strip_ws(blk)

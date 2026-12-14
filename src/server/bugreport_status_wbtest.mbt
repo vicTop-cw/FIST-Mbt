@@ -579,6 +579,30 @@ test "bug434_heading_is_three_segment_only" {
 }
 
 ///|
+/// BUG-500 残余：状态段只回填首个合法状态词；行尾 `←` 注释不得进入 status，
+/// DUPLICATE 的主编号必须从 `→BUG-m` 单独拆出（箭头后再有注释也不能污染编号）。
+test "BUG-500 residual: header status ignores trailing comment and duplicate arrow stays clean" {
+  let fixed_line = "## BUG-206 [2026-10-15T10:54:32Z] [medium] FIXED   ← dag_mc p90 分位索引"
+  let (_, _, _, fixed_status) = bug_parse_header(fixed_line)
+  assert_eq(fixed_status, "FIXED")
+  let dup_line = "## BUG-2 [2026-09-26T00:00:01Z] [medium] DUPLICATE →BUG-1 ← 并入主单"
+  let (_, _, _, dup_status, dup_main) = bug_split_header(dup_line)
+  assert_eq(dup_status, "DUPLICATE")
+  assert_eq(dup_main, "BUG-1")
+
+  // 走完整 bug_parse ⇒ 调用方实际读到的 Json 也必须是闭集状态 + 干净 duplicate_of。
+  let text = "## BUG-901 [2026-10-15T10:54:32Z] [medium] FIXED   ← 行尾注释\n" +
+    "- summary: 已修条目\n\n" +
+    "## BUG-902 [2026-09-26T00:00:01Z] [medium] DUPLICATE →BUG-901 ← 重复条目\n" +
+    "- summary: 重复条目\n\n"
+  let entries = bug_parse(text)
+  assert_eq(entries.length(), 2)
+  assert_eq(b9_str(entries[0], "status"), "FIXED")
+  assert_eq(b9_str(entries[1], "status"), "DUPLICATE")
+  assert_eq(b9_str(entries[1], "duplicate_of"), "BUG-901")
+}
+
+///|
 /// **`bug_fix` 回执必须带 `next_step`**（R75）。
 ///
 /// 为什么锁这一格：账本四态计数是插件态投影的真源之一（`gen_plugins.py` 读

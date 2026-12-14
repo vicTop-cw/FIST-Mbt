@@ -212,6 +212,21 @@ pub struct Task {
   /// 不用 `"unknown"` / `"legacy"` 这类**看起来像身份**的占位符 ——
   /// 那会让审计查询把「占位符」当成「一个叫 unknown 的 agent」。
   created_by : String
+  // —— T0r53：longrun（长程任务）跨会话恢复面 ——
+  /// 最近一次 checkpoint 快照的绝对路径（无快照 = `""`）。
+  /// 只存路径、不存快照内容：中间产物靠 git/文件系统交换（提案 D1=A），
+  /// 库内只保留「恢复入口在哪」这个指针。
+  checkpoint_path : String
+  /// 接力棒（baton）：交给下一个执行者的**下一步指令**，UTF-8 JSON 文本
+  /// （无接力棒 = `""`）。由 `fist_longrun_checkpoint` 写入、
+  /// `fist_longrun_resume` 读回——它必须能自解释，因为接力的双方不同会话。
+  last_baton : String
+  /// 本任务已消耗的预算计数（token/步数口径由调用方定义；库内只做加法计数，
+  /// **不做单位解释**——单位漂移会让护栏阈值说谎）。
+  budget_used : Int64
+  /// 幂等键（任务内去重，提案 D3=A）：JSON 数组文本，append-only 语义由
+  /// `idempotency_add` 保证不重复。
+  idempotency_keys : Array[String]
 }
 
 ///|
@@ -261,6 +276,103 @@ pub fn Task::get_description(self : Task) -> String {
 /// BUG-389 方向②：Omega 门禁开关元数据（description 被覆盖后仍为真）
 pub fn Task::get_omega_required(self : Task) -> Bool {
   self.omega_required
+}
+
+///|
+/// **T0r53**：longrun 恢复面访问器。
+///
+/// 四个 getter 都是**只读投影**，不带头写副作用；写入一律走下面的 `with_*`
+/// 与 `idempotency_add` —— 这样「快照落库」这件事只有一个入口（判例「同一规则多份实现」）。
+pub fn Task::get_checkpoint_path(self : Task) -> String {
+  self.checkpoint_path
+}
+
+///|
+pub fn Task::get_last_baton(self : Task) -> String {
+  self.last_baton
+}
+
+///|
+pub fn Task::get_budget_used(self : Task) -> Int64 {
+  self.budget_used
+}
+
+///|
+pub fn Task::get_idempotency_keys(self : Task) -> Array[String] {
+  self.idempotency_keys
+}
+
+///|
+/// 一次 checkpoint 的完整写入：路径 + 接力棒 + 预算增量，并更新时间戳。
+///
+/// `budget_delta` 而非 `budget_used`：**增量语义**让两个执行者各自汇报
+/// 「我这一步花了多少」，而不会互相覆盖对方已记的账；写入方只给累加值，
+/// 与调用顺序无关（交换律），避免并发接力时的丢更新。
+pub fn Task::with_longrun_checkpoint(
+  self : Task,
+  checkpoint_path : String,
+  last_baton : String,
+  budget_delta : Int64,
+  now : String,
+) -> Task {
+  {
+    ..self,
+    checkpoint_path,
+    last_baton,
+    budget_used: self.budget_used + budget_delta,
+    updated_at: now,
+  }
+}
+
+///|
+/// 仅更新接力棒（预算不变），供 `fist_longrun_baton` 复用同一时间戳口径。
+pub fn Task::with_baton(self : Task, last_baton : String, now : String) -> Task {
+  { ..self, last_baton, updated_at: now, }
+}
+
+///|
+/// **T0r53**：置为「已领取」——longrun resume 的**唯一**合法目标态。
+///
+/// 为什么单独成件而不让调用方自己拼结构体：`Task` 的构造体在**包外只读**
+/// （实测 `Cannot create values of the read-only type`），所以「落状态」这件事
+/// 在 core 内必须有一个出口。
+///
+/// **裁决不在这里**：前置态合不合法由 `src/longrun/resume_target_status` 判定
+/// （判例-29：机制格 ≠ 实现路径格）。本方法只保证「目标态只会是已领取」，
+/// 其余迁移一律走各自的既有方法（`retry` / `reopen` / `reject` / `submit`…），
+/// 不从这里开后门。
+pub fn Task::mark_claimed(self : Task, now : String) -> Task {
+  { ..self, status: Claimed, updated_at: now, }
+}
+
+///|
+/// 幂等键去重追加（提案 D3=A：**任务内**作用域）。
+///
+/// 返回 `(Task, Bool)`：`Bool` = **是否真的新增**。已存在的键原样返回
+/// `false`，调用方据此判定「这一步已经做过」⇒ 同一逻辑步重复执行不会
+/// 产生第二份副作用。不排序、不去重既有历史：历史顺序本身就是证据。
+pub fn Task::idempotency_add(
+  self : Task,
+  key : String,
+  now : String,
+) -> (Task, Bool) {
+  if key == "" || self.idempotency_keys.contains(key) {
+    ({ ..self, }, false)
+  } else {
+    // Array 是可变容器：拷贝既有键再 push（同 depends_on 的既有写法，core_task.mbt:976）
+    let out : Array[String] = []
+    for k in self.idempotency_keys {
+      out.push(k)
+    }
+    out.push(key)
+    ({ ..self, idempotency_keys: out, updated_at: now, }, true)
+  }
+}
+
+///|
+/// 该幂等键是否已存在（只读判定，不写库）。
+pub fn Task::has_idempotency_key(self : Task, key : String) -> Bool {
+  self.idempotency_keys.contains(key)
 }
 
 ///|
@@ -322,6 +434,10 @@ pub fn Task::new(
   depends_on~ : Array[String] = [],
   omega_required~ : Bool = false,
   created_by~ : String = "",
+  checkpoint_path~ : String = "",
+  last_baton~ : String = "",
+  budget_used~ : Int64 = 0L,
+  idempotency_keys~ : Array[String] = [],
 ) -> Task {
   {
     id,
@@ -352,6 +468,10 @@ pub fn Task::new(
     depends_on,
     omega_required,
     created_by,
+    checkpoint_path,
+    last_baton,
+    budget_used,
+    idempotency_keys,
   }
 }
 
@@ -379,10 +499,31 @@ pub fn Task::from_db(
   omega_required : Bool,
 ) -> Task {
   // BUG-475：`from_db` 保持 19 参签名不变（4 个测试文件在用），委托到新构造器。
-  Task::from_db_with_created_by(
-    id, parent_id, project_dir, ns, priority, importance, depth, split_n, level,
-    status_s, assignee, description, deliverable, created_at, updated_at, completed_by,
-    cleanup_mode, depends_on, omega_required, "",
+  Task::from_db_longrun(
+    id,
+    parent_id,
+    project_dir,
+    ns,
+    priority,
+    importance,
+    depth,
+    split_n,
+    level,
+    status_s,
+    assignee,
+    description,
+    deliverable,
+    created_at,
+    updated_at,
+    completed_by,
+    cleanup_mode,
+    depends_on,
+    omega_required,
+    "",
+    "",
+    "",
+    0L,
+    [],
   )
 }
 
@@ -441,7 +582,51 @@ pub fn Task::from_db_with_created_by(
     depends_on,
     omega_required,
     created_by,
+    checkpoint_path: "",
+    last_baton: "",
+    budget_used: 0L,
+    idempotency_keys: [],
   }
+}
+
+///|
+/// **T0r53**：longrun 全字段行反序列化（24 参）。
+///
+/// 与 BUG-475 同一手法：`from_db_with_created_by` 的 **20 参签名不动**
+/// （既有 store 调用点零回归），本函数承接 4 个 longrun 字段。
+/// store 层改调本函数；两条链的分叉点只在「谁传这 4 个值」。
+pub fn Task::from_db_longrun(
+  id : String,
+  parent_id : String?,
+  project_dir : String,
+  ns : String,
+  priority : String,
+  importance : String,
+  depth : Int32,
+  split_n : Int32,
+  level : Int32,
+  status_s : String,
+  assignee : String?,
+  description : String,
+  deliverable : String,
+  created_at : String,
+  updated_at : String,
+  completed_by : String?,
+  cleanup_mode : String,
+  depends_on : Array[String],
+  omega_required : Bool,
+  created_by : String,
+  checkpoint_path : String,
+  last_baton : String,
+  budget_used : Int64,
+  idempotency_keys : Array[String],
+) -> Task {
+  let base = Task::from_db_with_created_by(
+    id, parent_id, project_dir, ns, priority, importance, depth, split_n, level,
+    status_s, assignee, description, deliverable, created_at, updated_at, completed_by,
+    cleanup_mode, depends_on, omega_required, created_by,
+  )
+  { ..base, checkpoint_path, last_baton, budget_used, idempotency_keys, }
 }
 
 /// —— 状态迁移 ——
@@ -912,6 +1097,14 @@ pub fn Task::to_json(self : Task, desc_limit~ : Int32 = -1) -> Json {
   )
   m.set("is_leaf", Json::boolean(self.is_leaf()))
   m.set("omega_required", Json::boolean(self.omega_required))
+  // T0r53 longrun 恢复面：四个字段一并向外可见（查询/看板才能看出「这任务有快照」）
+  m.set("checkpoint_path", Json::string(self.checkpoint_path))
+  m.set("last_baton", Json::string(self.last_baton))
+  m.set("budget_used", Json::number(self.budget_used.to_double()))
+  m.set(
+    "idempotency_keys",
+    Json::array(self.idempotency_keys.map(fn(k) { Json::string(k) })),
+  )
   Json::object(m)
 }
 

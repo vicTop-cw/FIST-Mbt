@@ -761,9 +761,15 @@ test "多管家看板：按归属分组 + 在途/完成计数" {
     Some(Json::String(s)) => s
     _ => abort("ascii 缺失")
   }
-  assert_true(ascii.contains("── 管家 butler-a（在途 1｜完成 0）──"))
-  assert_true(ascii.contains("── 管家 butler-b（在途 1｜完成 0）──"))
-  assert_true(ascii.contains("── 管家 未领取（在途 1｜完成 0）──"))
+  assert_true(
+    ascii.contains("── 管家 butler-a（在途 1｜完成 0）──"),
+  )
+  assert_true(
+    ascii.contains("── 管家 butler-b（在途 1｜完成 0）──"),
+  )
+  assert_true(
+    ascii.contains("── 管家 未领取（在途 1｜完成 0）──"),
+  )
   assert_true(ascii.contains("== 合计: 在途 3｜完成 0 =="))
   // counts JSON：每管家 {in_flight, done}
   match jget(j, "counts") {
@@ -776,7 +782,8 @@ test "多管家看板：按归属分组 + 在途/完成计数" {
   }
   // 桶名升序：butler-a 段先于 butler-b 段
   assert_true(
-    ascii.contains("管家 butler-a") && ascii.contains("管家 butler-b") &&
+    ascii.contains("管家 butler-a") &&
+    ascii.contains("管家 butler-b") &&
     ascii.find("管家 butler-a") < ascii.find("管家 butler-b"),
   )
 }

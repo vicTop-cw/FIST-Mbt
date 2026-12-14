@@ -136,13 +136,8 @@ fn bug_is_header(line : String) -> Bool {
   }
   // 状态段可能带后缀（`DUPLICATE →BUG-1` / `FALSE_POSITIVE (evidence)`）⇒ 只取**首个词**
   // 再进闭集比对（否则合法抬头会被误判成非条目）。
-  let ssp = bug_char_index(status_raw, ' ', 0)
-  let status_word = if ssp < 0 {
-    status_raw
-  } else {
-    status_raw[0:ssp].to_owned()
-  }
-  bug_severities().contains(sev) && bug_status_closed().contains(status_word)
+  let status_word = bug_first_status_word(status_raw)
+  bug_severities().contains(sev) && !status_word.is_empty()
 }
 
 ///|
@@ -174,8 +169,63 @@ fn bug_after_bracket(rest : String) -> String {
 }
 
 ///|
-/// 从头部行解析出 (id, ts, severity, status)。
-fn bug_parse_header(line : String) -> (String, String, String, String) {
+/// 状态段的空白分词（空格 / tab / CR；不按 Unicode 空白扩展，抬头文法只接受这些）。
+fn bug_status_space(c : Int32) -> Bool {
+  c == ' '.to_int() ||
+  c == '\t'.to_int() ||
+  c == '\r'.to_int() ||
+  c == '\n'.to_int()
+}
+
+///|
+/// BUG-500 残余：取 `]` 后**第一个空白分隔 token**，且它必须属于闭集。
+/// 旧实现把整段当 status，导致 `FIXED ← 注释` 污染聚合；这里不扫描后续注释，
+/// 因而注释里即使出现另一个状态词也不会被误选。没有合法词时回空串。
+fn bug_first_status_word(raw : String) -> String {
+  let mut i = 0
+  while i < raw.length() && bug_status_space(raw[i].to_int()) {
+    i = i + 1
+  }
+  let start = i
+  while i < raw.length() && !bug_status_space(raw[i].to_int()) {
+    i = i + 1
+  }
+  if start == i {
+    return ""
+  }
+  let word = raw[start:i].to_owned()
+  if bug_status_closed().contains(word) {
+    word
+  } else {
+    ""
+  }
+}
+
+///|
+/// 从状态段提取 DUPLICATE 的 `→BUG-m` 主编号。箭头后只取到下一个空白，
+/// 因而 `→BUG-1 ← 注释` 不会把注释一起吞进 duplicate_of。
+fn bug_duplicate_target(raw : String) -> String {
+  let arrow = raw.split("→").to_array()
+  if arrow.length() < 2 {
+    return ""
+  }
+  let tail = arrow[1].trim().to_owned()
+  let mut end = 0
+  while end < tail.length() && !bug_status_space(tail[end].to_int()) {
+    end = end + 1
+  }
+  if end == 0 {
+    ""
+  } else {
+    tail[0:end].to_owned()
+  }
+}
+
+///|
+/// 抬头解析的完整内部形态：(id, ts, severity, status, duplicate_of)。
+fn bug_parse_header_parts(
+  line : String,
+) -> (String, String, String, String, String) {
   let raw = line.trim().to_owned()
   // 去掉 "## " 前缀后再定位 id
   let body = if raw.has_prefix("## ") {
@@ -189,9 +239,26 @@ fn bug_parse_header(line : String) -> (String, String, String, String) {
   let ts = bug_next_bracket(tail)
   let after_ts = bug_after_bracket(tail)
   let sev = bug_next_bracket(after_ts)
-  let status = bug_after_bracket(after_ts).trim().to_owned()
-  let sure_status = if status.is_empty() { "OPEN" } else { status }
-  (id, ts, sev, sure_status)
+  let status_raw = bug_after_bracket(after_ts).trim().to_owned()
+  let status_word = bug_first_status_word(status_raw)
+  let status = if status_word.is_empty() && status_raw.is_empty() {
+    "OPEN"
+  } else {
+    status_word
+  }
+  let dup_of = if status == "DUPLICATE" {
+    bug_duplicate_target(status_raw)
+  } else {
+    ""
+  }
+  (id, ts, sev, status, dup_of)
+}
+
+///|
+/// 从头部行解析出 (id, ts, severity, status)。
+fn bug_parse_header(line : String) -> (String, String, String, String) {
+  let (id, ts, sev, status, _) = bug_parse_header_parts(line)
+  (id, ts, sev, status)
 }
 
 ///|
@@ -226,15 +293,7 @@ fn bug_parse(text : String) -> Array[Json] {
       if active {
         out.push(Json::object(cur))
       }
-      let (id, ts, sev, raw_status) = bug_parse_header(t)
-      // 记账规则（memory/bugs.md 顶部）允许 DUPLICATE 抬头带 `→BUG-m` 主编号；
-      // 在这里拆成独立字段回给读侧，status 保持单值，别让调用方自己切字符串。
-      let arrow = raw_status.split("→").to_array()
-      let (status, dup_of) = if arrow.length() == 2 {
-        (arrow[0].trim().to_owned(), arrow[1].trim().to_owned())
-      } else {
-        (raw_status, "")
-      }
+      let (id, ts, sev, status, dup_of) = bug_parse_header_parts(t)
       cur = Map([
         ("id", Json::string(id)),
         // BUG-11：与写侧 report_bug 的 `bug_id` 同名对齐，两个键都给 ⇒ 任一读法都对得上账
@@ -704,11 +763,7 @@ fn bug_entry_end(lines : Array[String], from : Int32) -> Int32 {
 ///|
 /// 抬头那一行的三段（编号 / 时间戳 / 严重度）+ 裸状态串（可能带 `→BUG-m`）。
 fn bug_split_header(line : String) -> (String, String, String, String, String) {
-  let (id, ts, sev, raw_status) = bug_parse_header(line.trim().to_owned())
-  let parts = raw_status.split("→").to_array()
-  let status = parts[0].trim().to_owned()
-  let main = if parts.length() == 2 { parts[1].trim().to_owned() } else { "" }
-  (id, ts, sev, status, main)
+  bug_parse_header_parts(line.trim().to_owned())
 }
 
 ///|

@@ -262,6 +262,39 @@ pub fn SqliteStore::fb_txn(
       }
       let rows = self.fb_list_rows(ns, project_dir)
       let after = mutate(rows)
+      // BUG-652（T0r123 根因）：`@daqing/sqlite` 的 js 桥**没有错误返回通道**——
+      // `Statement::execute` = `stmt.run(...) |> ignore; true`（sqlite_js.mbt），
+      // 约束冲突是**抛裸 JS 运行时异常**；而 `Database::errcode/errmsg/extended_errcode`
+      // 全是常量桩（恒 0 / 空串）。MoonBit 的 catch/try·catch **只包 raise 效果**，
+      // 拦不住它（实测：探针两格都把 `UNIQUE constraint failed` 抛穿测试驱动，见
+      // store_fb_test.mbt 的 fb_dup_insert_rollback_bug652）。
+      // ⇒ 唯一确定性手段：写前按 UNIQUE(ns, project_dir, path) **逐字精确**预检重复键，
+      //   命中即走与 BEGIN/COMMIT 同形的 ROLLBACK（execute + finalize）并返回 false。
+      //   用逐字（而非 fb_norm 归一）比对：与 SQL 约束列的语义严格一致，
+      //   既不漏判（DB 会拒的一定被这里拦下），也不误伤（归一相等但逐字不同的合法双行照旧通过）。
+      // 不需要 `mut`：`Map::set` / `contains` 是**原地改写**（同 ensure_task_columns
+      // 里 `cols.set(name, true)` 后直接 `cols.contains(name)` 的用法）。
+      let seen_keys : Map[String, Bool] = Map([])
+      let mut dup_key = false
+      for b in after {
+        let k = ns + "\u{0}" + project_dir + "\u{0}" + b.path
+        if seen_keys.contains(k) {
+          dup_key = true
+        } else {
+          seen_keys.set(k, true)
+        }
+      }
+      if dup_key {
+        let _rb_ok = match db.prepare("ROLLBACK") {
+          None => false
+          Some(stmt) => {
+            let r = stmt.execute()
+            stmt.finalize()
+            r
+          }
+        }
+        return false
+      }
       // DELETE 旧行
       let del_ok = match
         db.prepare("DELETE FROM file_binds WHERE ns = ? AND project_dir = ?") {
@@ -282,7 +315,16 @@ pub fn SqliteStore::fb_txn(
         }
       }
       if !del_ok {
-        ignore(db.prepare("ROLLBACK"))
+        // BUG-652：ROLLBACK 与 BEGIN/COMMIT 同形——prepare None 即失败，必须
+        // execute()+finalize()（旧形只 prepare 不执行：事务挂开、错误锁存连接）
+        let _rb_ok = match db.prepare("ROLLBACK") {
+          None => false
+          Some(stmt) => {
+            let r = stmt.execute()
+            stmt.finalize()
+            r
+          }
+        }
         return false
       }
       // INSERT 新行（UNIQUE(ns, project_dir, path) 兜底防重）
@@ -324,7 +366,16 @@ pub fn SqliteStore::fb_txn(
         }
       }
       if !all_ok {
-        ignore(db.prepare("ROLLBACK"))
+        // BUG-652：INSERT 撞 UNIQUE 后真回滚（与 BEGIN/COMMIT 同形）——
+        // 已做的 DELETE/前序 INSERT 全部撤销，连接不锁存错误
+        let _rb_ok = match db.prepare("ROLLBACK") {
+          None => false
+          Some(stmt) => {
+            let r = stmt.execute()
+            stmt.finalize()
+            r
+          }
+        }
         return false
       }
       let commit = db.prepare("COMMIT")

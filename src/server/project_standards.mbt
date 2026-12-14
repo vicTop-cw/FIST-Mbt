@@ -214,3 +214,214 @@ pub fn project_standards(
     })
   }
 }
+
+///|
+/// 自定义规则 id：非空，且只允许小写 ASCII 字母、数字与连字符。
+fn ps_valid_custom_id(id : String) -> Bool {
+  if id.is_empty() {
+    return false
+  }
+  for c in id {
+    let cp = c.to_int()
+    let lower = cp >= 'a'.to_int() && cp <= 'z'.to_int()
+    let digit = cp >= '0'.to_int() && cp <= '9'.to_int()
+    if !(lower || digit || cp == '-'.to_int()) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// 内置规则与 checklist 的 id 都保留，避免调用方自定义同名项造成歧义。
+fn ps_reserved_ids() -> Map[String, Bool] {
+  let used : Map[String, Bool] = Map([])
+  for rule in default_rules() {
+    match jget(rule, "id") {
+      Some(Json::String(id)) => used.set(id, true)
+      _ => ()
+    }
+  }
+  for rule in fist_rules() {
+    match jget(rule, "id") {
+      Some(Json::String(id)) => used.set(id, true)
+      _ => ()
+    }
+  }
+  for item in checklist() {
+    match jget(item, "id") {
+      Some(Json::String(id)) => used.set(id, true)
+      _ => ()
+    }
+  }
+  used
+}
+
+///|
+fn ps_optional_string(
+  obj : Map[String, Json],
+  key : String,
+  default : String,
+  position : String,
+) -> Result[String, String] {
+  match obj.get(key) {
+    None => Ok(default)
+    Some(Json::String(s)) => Ok(s)
+    Some(_) =>
+      Err("extra_rules[" + position + "]." + key + " 必须是字符串")
+  }
+}
+
+///|
+/// 严格解析调用方项目规则。None/Null/[] 均投影为空，由调用方保持旧返回形状。
+fn ps_parse_extra_rules(raw : Json?) -> Result[Array[Json], String] {
+  let arr = match raw {
+    None => return Ok([])
+    Some(Json::Null) => return Ok([])
+    Some(Json::Array(arr)) => arr
+    Some(_) => return Err("extra_rules 必须是数组、null 或省略")
+  }
+  let out : Array[Json] = []
+  let used = ps_reserved_ids()
+  for index, item in arr {
+    let position = (index + 1).to_string()
+    let generated_id = "custom-" + position
+    let (id, title, body, severity, how_to_check) = match item {
+      Json::String(body) =>
+        (
+          generated_id, "项目自定义规则", body, "medium", "由项目所有者定义验收方式",
+        )
+      Json::Object(obj) => {
+        for key, _ in obj {
+          if key != "id" &&
+            key != "title" &&
+            key != "body" &&
+            key != "severity" &&
+            key != "how_to_check" {
+            return Err(
+              "extra_rules[" +
+              position +
+              "] 含未知字段 " +
+              key +
+              "；仅允许 id/title/body/severity/how_to_check",
+            )
+          }
+        }
+        let body = match obj.get("body") {
+          None =>
+            return Err(
+              "extra_rules[" + position + "] 缺少非空字符串 body",
+            )
+          Some(Json::String(s)) => s
+          Some(_) =>
+            return Err(
+              "extra_rules[" + position + "].body 必须是非空字符串",
+            )
+        }
+        let id = match obj.get("id") {
+          None => generated_id
+          Some(Json::String(s)) => {
+            if !ps_valid_custom_id(s) {
+              return Err(
+                "extra_rules[" +
+                position +
+                "].id 必须非空且只含小写字母、数字、连字符",
+              )
+            }
+            s
+          }
+          Some(_) =>
+            return Err("extra_rules[" + position + "].id 必须是字符串")
+        }
+        let title = match
+          ps_optional_string(obj, "title", "项目自定义规则", position) {
+          Ok(s) => s
+          Err(e) => return Err(e)
+        }
+        let severity = match
+          ps_optional_string(obj, "severity", "medium", position) {
+          Ok(s) => s
+          Err(e) => return Err(e)
+        }
+        if severity != "hard" && severity != "medium" && severity != "low" {
+          return Err(
+            "extra_rules[" +
+            position +
+            "].severity 只允许 hard/medium/low，实际 " +
+            severity,
+          )
+        }
+        let how_to_check = match
+          ps_optional_string(
+            obj, "how_to_check", "由项目所有者定义验收方式", position,
+          ) {
+          Ok(s) => s
+          Err(e) => return Err(e)
+        }
+        (id, title, body, severity, how_to_check)
+      }
+      _ =>
+        return Err(
+          "extra_rules[" +
+          position +
+          "] 必须是非空字符串或带 body 的对象",
+        )
+    }
+    if body.trim().is_empty() {
+      return Err("extra_rules[" + position + "].body 不能是空字符串")
+    }
+    if used.contains(id) {
+      return Err(
+        "extra_rules[" + position + "].id 重复或与内置 id 冲突：" + id,
+      )
+    }
+    used.set(id, true)
+    out.push(
+      Json::object({
+        "id": Json::string(id),
+        "title": Json::string(title),
+        "body": Json::string(body),
+        "severity": Json::string(severity),
+        "how_to_check": Json::string(how_to_check),
+      }),
+    )
+  }
+  Ok(out)
+}
+
+///|
+/// 带项目自定义规则的 Result 入口。无有效自定义规则时直接复用旧函数，
+/// 因而不新增任何字段；非空时才追加 project_specific_rules/count_custom/note。
+fn project_standards_result(
+  project_type : String,
+  include_checklist : Bool,
+  extra_rules : Json?,
+) -> Result[Json, String] {
+  let custom = match ps_parse_extra_rules(extra_rules) {
+    Ok(arr) => arr
+    Err(e) => return Err(e)
+  }
+  if custom.is_empty() {
+    return Ok(project_standards(project_type, include_checklist))
+  }
+  let base = project_standards(project_type, include_checklist)
+  let obj = match base {
+    Json::Object(obj) => obj
+    _ => return Err("project_standards 内部返回不是对象")
+  }
+  let custom_count = custom.length().to_double()
+  let builtin_total = match obj.get("count_total") {
+    Some(Json::Number(n, ..)) => n
+    _ => return Err("project_standards 内部缺少 count_total")
+  }
+  obj.set("project_specific_rules", Json::array(custom))
+  obj.set("count_custom", Json::number(custom_count))
+  obj.set("count_total", Json::number(builtin_total + custom_count))
+  obj.set(
+    "custom_rules_note",
+    Json::string(
+      "调用方提供的项目规则投影，不自动执行，也不修改 AI-DEVELOPMENT-STANDARD.md 真源",
+    ),
+  )
+  Ok(Json::object(obj))
+}

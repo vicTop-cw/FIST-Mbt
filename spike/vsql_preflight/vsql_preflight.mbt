@@ -20,7 +20,7 @@ pub struct GateResult {
 
 ///|
 pub fn GateResult::GateResult(ok : Bool, text : String) -> GateResult {
-  { ok, text }
+  { ok, text, }
 }
 
 ///|
@@ -30,7 +30,8 @@ pub fn GateResult::GateResult(ok : Bool, text : String) -> GateResult {
 pub fn scan_task(payload : String) -> Result[Unit, String] {
   match @vsqlcore.scan(payload) {
     Ok(_) => Ok(())
-    Err(e) => Err("[" + e.code + "] line " + e.line.to_string() + ": " + e.message)
+    Err(e) =>
+      Err("[" + e.code + "] line " + e.line.to_string() + ": " + e.message)
   }
 }
 

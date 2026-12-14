@@ -6,27 +6,27 @@
 
 ///|
 test "spike: illegal annotation task is rejected by the preflight gate" {
-  let r = preflight_gate("--@var dt\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n")
+  let r = preflight_gate(
+    "--@var dt\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
+  )
   assert_false(r.ok)
   assert_true(r.text.has_prefix("E:1 E_VAR_MISSING"))
 }
 
 ///|
 test "spike: unclosed loop task is rejected by the preflight gate" {
-  let r =
-    preflight_gate(
-      "--@var dt 2026-11-28\n--@loop i in 1..3\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
-    )
+  let r = preflight_gate(
+    "--@var dt 2026-11-28\n--@loop i in 1..3\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
+  )
   assert_false(r.ok)
   assert_true(r.text.has_prefix("E:2 E_LOOP_UNCLOSED"))
 }
 
 ///|
 test "spike: clean task passes the preflight gate" {
-  let r =
-    preflight_gate(
-      "--@var dt 2026-11-28\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
-    )
+  let r = preflight_gate(
+    "--@var dt 2026-11-28\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
+  )
   assert_true(r.ok)
   assert_eq(r.text, "ok")
 }

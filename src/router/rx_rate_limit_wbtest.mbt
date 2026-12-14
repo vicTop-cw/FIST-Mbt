@@ -1,6 +1,6 @@
 /// rx_rate_limit_wbtest.mbt —— A1 可落地性锁（RX-MBT 限速语义 vs 本模块 5h 滚动窗口）
 ///
-/// 为什么有这个文件：计划 `docs/plans/2026-10-22-rx-mbt-lightweight-proposal.md` 的
+/// 为什么有这个文件：计划 `2026-10-22-rx-mbt-lightweight-proposal.md`（2026-11-27 迁至 rx-mbt 仓 `fist-mbt/plans/archived/`）的
 /// A1 要求「用 `@rx.rate_limit(ms)` / `@rx.throttle(ms)` 驱动 5h 滚动窗口计数」。
 /// 查完 RX-MBT 0.3.0 的 API 后判定 **A1 不可原样落地，降级为 A1'**（保留手搓计数、
 /// 抽成单一真源接口）。本文件把这个判定钉成可执行证据，而不是只写在报告里：

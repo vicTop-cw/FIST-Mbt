@@ -130,16 +130,14 @@ pub fn RouterConfig::from_json(json : Json) -> (RouterConfig, Array[String]) {
         Some(_) => ([], ["agent_services 非数组，按空处理"])
       }
       let free_models_full = free_models +
-        agent_services.map(
-          fn(ep) {
-            ModelQuota::new(
-              name="agent:" + ep,
-              tier=Free,
-              limit=1000000,
-              lane="agent_service",
-            )
-          },
-        )
+        agent_services.map(fn(ep) {
+          ModelQuota::new(
+            name="agent:" + ep,
+            tier=Free,
+            limit=1000000,
+            lane="agent_service",
+          )
+        })
       (
         {
           window_seconds: ws2,

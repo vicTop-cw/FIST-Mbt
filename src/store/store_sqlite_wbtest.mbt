@@ -19,8 +19,8 @@
 ///|
 /// 读 file_binds 各列出现次数（PRAGMA table_info，列索引 1 = name）。
 /// 用计数而非存在性，才能锁住 (c)「不重复加列」。
-fn fb_wb_cols_count(st : SqliteStore) -> Map[String, Int] {
-  let counts : Map[String, Int] = Map([])
+fn fb_wb_cols_count(st : SqliteStore) -> Map[String, Int32] {
+  let counts : Map[String, Int32] = Map([])
   match st.db {
     None => counts
     Some(db) =>
@@ -44,7 +44,7 @@ fn fb_wb_cols_count(st : SqliteStore) -> Map[String, Int] {
 
 ///|
 /// 取某列出现次数，缺列记 0。
-fn fb_wb_col_n(counts : Map[String, Int], col : String) -> Int {
+fn fb_wb_col_n(counts : Map[String, Int32], col : String) -> Int32 {
   match counts.get(col) {
     Some(v) => v
     None => 0
