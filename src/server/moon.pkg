@@ -11,6 +11,8 @@ import {
   "vicTop-cw/fist-mbt/src/hat",
   "vicTop-cw/fist-mbt/src/diff",
   "vicTop-cw/fist-mbt/src/display",
+  // T0r53：longrun checkpoint/resume（快照落盘 + resume 状态机裁决，P0）
+  "vicTop-cw/fist-mbt/src/longrun",
   "vicTop-cw/fist-mbt/atgc-old" @atgc_old,
   "colmugx/mcp",
   "colmugx/mcp/protocol/types" @mcp_types,
