@@ -7,6 +7,9 @@ import {
   "vicTop-cw/fist-mbt/src/executor",
   // T0r2：claim 路径接逻辑项互斥闸（claimguard），引擎侧唯一新增依赖
   "vicTop-cw/fist-mbt/src/claimguard",
+  // T0r53：longrun checkpoint/resume —— 快照落盘 + resume 状态机裁决
+  // （裁决真源在 longrun 包；引擎只负责取任务/落库/时间戳口径）
+  "vicTop-cw/fist-mbt/src/longrun",
   "moonbitlang/core/json",
   // BUG-478：auth_mode.mbt 用 @env.get_env_var ⇒ 显式导入（原先靠隐式解析，已弃用）
   "moonbitlang/core/env",
