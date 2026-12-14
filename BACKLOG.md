@@ -64,6 +64,7 @@
 http=200，2026-10-07 实测；读数原件 `temp/b135_release_evidence.txt`；v0.3.8 那行为 2026-10-13 迁移修复后首发实测）。
 J13 用它反查 CHANGELOG 各节标题里的状态短语有没有落后于事实——**发布时刻由读数来，新增一发 Release 就补一行标记**（这里刻意不写「共 N 行」——写死数字就是下一颗漂移雷），别让人去猜哪一节该改。
 
+<!-- release-fact: v0.3.17 github-published=2026-12-14T03:53:47Z asset=fist-mbt-js-v0.3.17.zip bytes=879895 (单枚 js；tag 树曾因 longrun WIP 源码漏提交三臂全红，补交后重锚 tag 重跑；mooncakes 0.3.17 同号同码) -->
 <!-- release-fact: v0.3.8 github-published=2026-10-13T06:19:06Z asset=fist-mbt-js-v0.3.8.zip bytes=429290 -->
 <!-- release-fact: v0.3.11 github-published=2026-10-31T06:17:41Z asset=fist-mbt-js-v0.3.11.zip bytes=794603+3835963 (两枚：js + native-linux-x64。native 那枚 2026-10-31 由流水线产出后 gh release upload 补上：linux 臂修于 BUG-526，windows 臂仍红 ⇒ BUG-513 保持 OPEN；读数由 gh api …/releases 现取) -->
 <!-- release-fact: v0.3.10 github-published=2026-10-30T04:41:04Z asset=fist-mbt-js-v0.3.10.zip bytes=787487+3793380 (两枚：js + native-linux-x64) -->

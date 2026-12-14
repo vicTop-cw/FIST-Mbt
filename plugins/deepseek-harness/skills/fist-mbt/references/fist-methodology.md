@@ -54,11 +54,11 @@ T0           (root)
 ## MCP Tools
 
 Not listed here any more — a hand-copied second inventory is exactly what rotted
-(it sat at "41 total" while the registry had grown to 197; BUG-67).
+(it sat at "41 total" while the registry had grown to 199; BUG-67).
 The only projections of the registry are:
 
-- `SKILL.md` §Tool count & categories — 197 tools, grouped as
-  生命周期 14、查询 5、运维·编排 14、自驱闭环 9、运维·验证·规范 28、模型路由·外部执行器 5、衍生 3、看板·DAG·规划 35、多管家文件绑定协调 3、自我记忆·自进化 11、Marketplace·能力路由 5、审计·多租户 9、GitHub/GitCode 同步·缺陷外发 12、开发模式与模板 2、Omega 强验证 6、六顶帽 · 辩论裁决 7、超级管家专属工具 8、项目助理 5、嵌入式 MCPCf 内部工具 7、Agent 服务 6、长程接力 3
+- `SKILL.md` §Tool count & categories — 199 tools, grouped as
+  生命周期 14、查询 5、运维·编排 14、自驱闭环 9、运维·验证·规范 28、模型路由·外部执行器 5、衍生 3、看板·DAG·规划 36、多管家文件绑定协调 3、自我记忆·自进化 11、Marketplace·能力路由 5、审计·多租户 9、GitHub/GitCode 同步·缺陷外发 12、开发模式与模板 2、Omega 强验证 6、六顶帽 · 辩论裁决 7、超级管家专属工具 8、项目助理 5、嵌入式 MCPCf 内部工具 7、Agent 服务 6、长程接力 4
 - README §功能全景 (repo) — the grouping source, pinned against `tools/list`
   by `scripts/check_doc_surface.py` J4 and re-checked at plugin-generation time
 

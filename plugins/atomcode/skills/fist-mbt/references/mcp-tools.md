@@ -14,7 +14,7 @@ Server entry: `node cmd/cli/cli.js` (run `python scripts/patch_esm_main.py` firs
 | Selfdrive | 9 | selfdrive_init/get/append/export_tasks/review_tick/review_ready/publish_next/parse_next_tasks/pick_next, selfdrive_dispatch |
 | Logs/bugs/cost | 15 | call_log, bug_list, report_bug, issue_scan, eval_feedback, run_check, output_validate, project_standards, schedule, pipeline_tick, cost_stats, cost_budget_check/split, progress_gate, laya_decide |
 | Omega | 6 | omega_spec_create, omega_spec_review, omega_result_verify, omega_status, omega_verify, omega_verify_fix |
-| DAG | 20 | dag_critical_path/parallelism/ascii/check/ready/sort/depend/publish/slack/schedule/cost_route/mc, plan_revise, goal_drift_check, board_ascii, status_summary, project_health, health_check, reserve_scope/check/release, task_triage |
+| DAG | 21 | dag_critical_path/parallelism/ascii/check/ready/sort/depend/publish/slack/schedule/cost_route/mc, plan_revise, goal_drift_check, board_ascii, status_summary, tool_search, project_health, health_check, reserve_scope/check/release, task_triage |
 | Marketplace | 5 | executor_register, executor_route, executor_auction, executor_clear |
 | Memory/evolve | 11 | memory_consolidate/gc/link, evolve_distill/lesson/critic/sample/snapshot/submit/asset_register, task_challenge |
 | ATGC-old | 3 | atgc_old_compile, atgc_old_run, atgc_old_talk |
