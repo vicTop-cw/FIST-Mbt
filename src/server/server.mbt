@@ -1,4 +1,4 @@
-/// FIST-Mbt MCP server: 暴露 198 tools + 3 resources + 2 prompts。
+/// FIST-Mbt MCP server: 暴露 199 tools + 3 resources + 2 prompts。
 /// 接入 colmugx/mcp@0.17.4（2026-07-28 协议，Stdio/HTTP 双传输）。
 
 ///|
@@ -1859,7 +1859,7 @@ fn executor_machine_merge(
 /// 漂移过程与活证据见 memory/bugs.md 的 BUG-16 条目）。现收敛到本常量；回归测试
 /// （src/server/fist-mbt_wbtest.mbt）逐字比对它与 moon.mod 里 version 的声明值，并断言本文件
 /// 不再残留任何硬编码版本字面量——所以这段说明本身也不写旧版本号，否则会被回归锁误伤。
-let project_version : String = "0.3.16"
+let project_version : String = "0.3.17"
 
 ///|
 /// —— 结果转换辅助 ——
@@ -2367,6 +2367,8 @@ pub fn instrumented_tool(
   input_schema : Json,
   handler : async (Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError],
 ) -> @mcp.MCPServer {
+  // tool_search 的运行时注册表：注册即收集，零第二份清单（见 tool_search.mbt）。
+  tool_registry.push({ name, description, schema: input_schema, })
   s.tool(
     name,
     description,
@@ -6733,6 +6735,23 @@ pub async fn run_server() -> Unit {
   )
   s1 = instrumented_tool(
     s1,
+    "tool_search",
+    "工具搜索：按关键词检索本 server 全部已注册 MCP 工具（运行时注册表，注册即收集，零第二份清单）+ CLI 子命令静态节。多关键词空格分隔 AND 语义、大小写不敏感；命中名得分高于命中描述，按分排序。空 keyword=列出全部（引导性浏览）。返回 { keyword, total_mcp, total_cli, tools:[{kind,name,score,params,description}], cli:[{kind,name,score,description}], hint }。参数：keyword(必填，空串=浏览全部)、limit(可选，单节返回数上限，默认 20、最大 100)。",
+    schema(
+      {
+        "keyword": string_prop("检索关键词；空串=浏览全部工具"),
+        "limit": int_prop("单节返回数上限（默认 20，最大 100）"),
+      },
+      ["keyword"],
+    ),
+    fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let keyword = get_str(args, "keyword")
+      let limit = get_int(args, "limit", default=20)
+      Ok(@mcp.ToolResult::text(tool_search_impl(keyword, limit).stringify()))
+    },
+  )
+  s1 = instrumented_tool(
+    s1,
     "project_health",
     "项目健康卡（单次调用看全项目健康）：返回 { version, grade:empty/attention/stalled/healthy, total_tasks, in_flight(执行中+已领取+拆分中), ready(待领取), done(已完成), done_no_artifact, done_no_artifact_baseline, residue_over_baseline, blocked(已暂停+已打回), reviewing(待验收), archived, blocked_tasks:[阻塞任务id] }。grade 判定：有阻塞**或残留高出基线**→attention；无任务→empty；无进行无就绪→stalled；否则→healthy。done_no_artifact=已完成但无交付物（BUG-29 探针/绕验收残留），基线=账本点名作废的条数（只许降不许升，新高即压等级）。参数：namespace(可选，只统计该 ns；空=全部)。",
     schema(
@@ -10984,13 +11003,7 @@ pub async fn run_server() -> Unit {
         Object(map) =>
           match map.get("bug_ids") {
             Some(Array(a)) =>
-              a.map(fn(v) {
-                if v is Json::String(s) {
-                  s
-                } else {
-                  ""
-                }
-              })
+              a.map(fn(v) { if v is Json::String(s) { s } else { "" } })
             Some(Json::String(s)) =>
               s.split(",").map(fn(s) { s.trim().to_owned() }).collect()
             _ => []

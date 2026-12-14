@@ -50,6 +50,14 @@ pub fn store_migration_note(String, String, String, Int32, Int32) -> String
 
 pub fn store_migration_reason(Bool, Int32, Bool, Int32, Bool) -> String
 
+pub fn watch_index_db_open(String) -> @sqlite.Database?
+
+pub fn watch_index_files_under(@sqlite.Database, String) -> Array[String]?
+
+pub fn watch_index_has_nodes(@sqlite.Database) -> Bool?
+
+pub fn watch_index_meta(@sqlite.Database) -> Array[(String, String)]?
+
 // Errors
 
 // Types and methods

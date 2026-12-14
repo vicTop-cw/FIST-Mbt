@@ -281,6 +281,9 @@ S3 九段全落地 + BUG-466 取票窗口 + 本段软强制后，**该条件技�
 > `scripts/patch_esm_main.py` 注入 require shim（幂等）；手动跑 server 请先 `python scripts/patch_esm_main.py`。
 
 > **JS 测试在本机跑不起来？先看这一条（BUG-380 根因，2026-10-22 实测）**：
+> ⚠️ **本文档中所有 `py` 命令均已失效**：当前用户环境无 `C:\Users\liangl\AppData\Local\Programs\Python\Launcher\py.exe`。
+> 临时替代：用 `python` 或 `python3` 替换文档中所有 `py` 调用。
+> 永久修复：设置环境变量 `PYTHON_EXE=python` 或更新本文档中的路径。
 > `moon test --target js` 会把测试选择面作为**一整段 JSON 参数**交给测试产物；若 PATH 上的 `node`
 > 落在 **`node.cmd` / `node.bat` 垫片**（例如 DSH 桌面端的 `%APPDATA%\dsh-desktop\harness\.desktop-bin\node.cmd`），
 > 参数经 `cmd.exe` 转发会**吞掉引号**，产物收到残缺 JSON →
@@ -411,7 +414,7 @@ Prompts: `fist:check_in`, `fist:verify`
 
 ## MCP 工具清单（已搬出，本文件只留指针）
 
-> 本仓 MCP Server 共 **197 个 MCP 工具**（+3 resources +2 prompts）。完整清单
+> 本仓 MCP Server 共 **199 个 MCP 工具**（+3 resources +2 prompts）。完整清单
 > （生命周期 / 查询 / 运维 / 自驱 / 记忆与进化 / Marketplace / 审计权限 /
 > 多租户 / Omega 强验证 / 开发模式与模板 / GitHub·GitCode 同步 / 模型路由·外部执行器 /
 > 六顶帽 / 项目助理 / 超级管家 / MCPCf 内部工具 / Agent 服务）**共约 274 行**，已搬到
@@ -428,3 +431,13 @@ Prompts: `fist:check_in`, `fist:verify`
   - GitHub push：`git push https://x-access-token:${GITHUB_TOKEN}@github.com/<owner>/<repo>.git <branch>`
   - GitCode push：`git push https://oauth2:${GITCODE_TOKEN}@gitcode.com/<owner>/<repo>.git <branch>`
   - mooncakes 发布：`moon publish`，凭据同样取自环境，不向用户要 token。
+
+## 本机文件搜索（先查索引，别全盘遍历）
+
+本机常驻 `mcp-watcher` 文件索引守护（登录自启、实时增量同步），`E:\IDEProjects\AI` 与 `D:\work\clip` 已建库。找文件不要用 `Get-ChildItem -Recurse` / `find` / `grep -r`，先跑：
+
+```powershell
+& 'E:\IDEProjects\AI\_build\native\debug\build\cmd\main\main.exe' search 'E:\IDEProjects\AI' --keyword '<关键词>'
+```
+
+可追加 `--ext mbt`、`--type file|dir`、`--limit n`、`--format jsonl`；参数详解与守护管理见 `E:\IDEProjects\AI\mcp-watcher\AGENTS.md`。

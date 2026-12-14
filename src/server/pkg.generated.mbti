@@ -100,6 +100,8 @@ pub fn github_queue_status(String) -> Result[@json.Json, String]
 
 pub fn github_webhook_parse(String) -> Result[@json.Json, String]
 
+pub fn index_boot_note() -> String
+
 pub fn instrumented_tool(@colmugx/mcp/server.MCPServer, String, String, @json.Json, async (@json.Json) -> Result[@types.ToolResult, @types.MCPError]) -> @colmugx/mcp/server.MCPServer
 
 pub fn is_ocr_subcmd(String) -> Bool
@@ -109,6 +111,8 @@ pub fn issue_scan(String, String, Int32, include_tests? : Bool, min_severity? : 
 pub async fn laya_decide_external(String, Array[String], String, String, Int32) -> Result[@json.Json, String]
 
 pub async fn laya_probe_available(String, Array[String], String, Int32) -> Result[Bool, String]
+
+pub fn laya_python_cmd() -> String
 
 pub fn legacy_store_exists(String) -> Bool
 
@@ -278,6 +282,8 @@ pub fn wt_unregistered(Array[@json.Json], Array[String]) -> Array[@json.Json]
 
 // Types and methods
 type ScanCtx
+
+type ToolMeta
 
 pub enum WriteVerdict {
   Allow

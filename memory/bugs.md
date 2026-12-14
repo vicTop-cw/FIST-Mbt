@@ -15262,7 +15262,10 @@ J18（README 快速开始注释抄数==实测）的三格自检格被误贴在 c
 自检格搬回 j_selftest（fails 在场、--selftest 真执行），main() 只留真接线；补真实现状面
 对照（先判尺子再判被测）。亲证：--selftest 反解清单含 J18，selftest rc=0。
 
-## BUG-542 [2026-11-02T14:45:00Z] [medium] OPEN
+## BUG-542 [2026-11-02T14:45:00Z] [medium] FIXED
+### FIXED(2026-12-02 / BUG-542)
+- 两宿主副本与仓内投影 parity OK（diff -q 逐字一致：atomcode/codearts 双侧）——症状修复完成（cp 同步，host 字段按各自投影落位）；机制化同步（出路 A/B）仍挂 owner 裁决，常驻守卫 `scripts/check_host_skill_parity.py`（三格 --selftest + 真跑双 parity）已入库防复发。
+- reported_by: lead
 - summary: 本机宿主技能副本（atomcode/codearts 的 `fist-mbt` SKILL.md）ledger 计数滞后于仓内真源，且被 harness 每个会话注入为 skill 描述
 - detail: ## 实证（2026-11-02 收口轮）
   1. **atomcode 宿主副本** `~/.atomcode/skills/fist-mbt/SKILL.md`（mtime 2026-11-01 11:12，9910 字节）：ledger 行 `BUG-1~531 共 516 条入账：8 条待修 / 469 条已修 / 13 重复并入 / 26 误报`。
@@ -15952,7 +15955,10 @@ src/engine/omega_strong_test.mbt 本次改动：
   ——① 消解；②~⑤ 处置理由照旧，状态维持 OPEN。
 - reported_by: lead
 
-## BUG-590 [2026-11-10T11:41:24Z] [medium] OPEN
+## BUG-590 [2026-11-10T11:41:24Z] [medium] FIXED
+### FIXED(2026-12-02 / BUG-590)
+- ③环境层修复完成：官方 Python 3.13.17 已装（winget 用户级）+ `pip install laya` + 模型重下（清 HF 损坏缓存后完整下载）——官方 python 的 sidecar probe/predict 实测恢复（probe rc=0 秒回；predict 35.7s 冷启动产出 available:true 四维决策）。server 侧 python 发现：`laya_python_cmd()`（LAYA_PYTHON env > 官方安装路径探测 > PATH 兜底）已落码并替换五处硬编码调用点（真调 laya_decide available:true / exit_code=0）。①口径分叉与②CLI auto_convert 待 owner 侧跟进。
+- reported_by: lead
 - summary: [explore R1 口径分叉三则] ① Skill 主文档与 references/tool-reference.md 均写 170 工具 / 35 份 src/server/*.mbt，本机实测 182 工具 / 41 份；② CLI auto_convert 把 --spec 的 JSON 字符串转成 object 触发 inputSchema mismatch，改用 --raw 又令 split_n/reinject_context 全部变字符串同样被拒，task_plan_deep 无法注入语义化 laws，T0.1~T0.5 子任务描述退化为根描述复制；③ scripts/laya_decide.py --probe 返回 rc=0 表示可用，但 MCP 工具 laya_decide 实测 available:false / source:fallback 规则式决策，探针与 MCP 工具口径不一致。另记 explore 并行门边界：lane4/5 因命令超时中断，conflicts_check 回执是认领后补跑的『已由本人认领』而非认领前『可安全认领』，状态回读证明 5 路均无他人持有。
 
 ### 追记（2026-11-11 / 轮 184：②已修 + ①③现读裁定，状态仍 OPEN）
@@ -16460,3 +16466,12 @@ src/engine/omega_strong_test.mbt 本次改动：
 - **omega 开启条件**：任务 description 必须带 `[omega:required]` 标记（缺标记的 T0r778 spec_create 被拒「未开启 Omega 强验证」）。
 - **ns_gate 实测**：default ns 写入被拒（`ns_gate: 拒绝写入 default 命名空间`）——store_open(ns=fist-mbt) 后 publish_parallel 落 data/ 真源（根库归档后行为符合预期）。
 - **schema 备忘**：claim 用 `assignee`（非 agent）；execute 需 deliverable 必填；omega_status 需 task_id。
+
+## 运行实录（2026-12-14 · BUG-650 收口轮：快照双份 + 删除被提权进程阻塞）
+- **快照二**：根 `fist-mbt.db` 在线备份 API 一致性快照 → `.fist-mbt/data/fist-mbt.root-archived-20261214.db`（2450 任务，max updated_at=2026-12-02T00:52:01Z——比 12-01 快照多 14 小时差量，核验通过）。
+- **占用者实证**：持有根库的是**第三条** `serve-launcher` 链（`cmd.exe /c fist-mbt.CMD` → serve-launcher.cjs → cli.js serve，今晨 08:55 起），taskkill 报 **Access is denied**（疑似提权运行，本会话非管理员不可终止）⇒ 删除三件（db/-wal/-shm）`Device or resource busy`。
+- **现状**：快照双份（12-01 + 12-14）+ data/ 库（2488 任务）为超集；删除步骤待提权进程退出后人工/管理会话执行。状态维持 OPEN（剩根文件删除一步）。
+
+## 运行实录（2026-12-14 · BUG-565 B 半补丁部署）
+- **补丁**：`%LOCALAPPDATA%\FIST-Mbt\serve-launcher.cjs` 的 `log()` 改为 `quiet && !m.startsWith('FATAL')` 才静默——FATAL 行（gateway not found / no usable bundle 等）在 quiet 下也输出，修「call 路由失败 rc=1 零输出」。
+- **验证**：`FIST_MBT_REPO=不存在目录 node serve-launcher.cjs call version` → stderr 打出 `[fist-mbt-launcher] FATAL gateway not found: …\scripts\fist.py`（修前零字节）；正常路由 call 网关应答正常零回归。temp 下的 orig/patched 副本已不在（未保留），本次以现行启动器直接落补丁并当场复验。

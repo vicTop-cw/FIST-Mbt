@@ -9,7 +9,7 @@
 [![Tests](https://img.shields.io/badge/tests-2067%2F2067-brightgreen)](./src)
 [![CI](https://github.com/vicTop-cw/FIST-Mbt/actions/workflows/ci.yml/badge.svg)](https://github.com/vicTop-cw/FIST-Mbt/actions) (js ×2 + native)
 
-**FIST-Mbt** is an **AI commander task-orchestration foundation** rewritten in **pure MoonBit** and exposed as an **MCP Server** — not another agent framework, but an autonomous system that keeps itself moving: the full lifecycle `publish → claim → plan → execute → submit → verify → archive`, plus self-driving review loops, DGM evolution sampling, Omega strong verification, and cross-process watchdog — all surfaced as **130 MCP tools** to any MCP client (Claude Desktop / Cursor / a custom JSON-RPC client).
+**FIST-Mbt** is an **AI commander task-orchestration foundation** rewritten in **pure MoonBit** and exposed as an **MCP Server** — not another agent framework, but an autonomous system that keeps itself moving: the full lifecycle `publish → claim → plan → execute → submit → verify → archive`, plus self-driving review loops, DGM evolution sampling, Omega strong verification, and cross-process watchdog — all surfaced as **198 MCP tools** to any MCP client (Claude Desktop / Cursor / a custom JSON-RPC client).
 
 **Why MoonBit**: task orchestration is inherently correctness-sensitive (state machine, permission matrix, append-only audit, recursive decomposition). MoonBit's strong typing, zero runtime dependencies, and JS+Native cross-compilation let this logic pass **2067/2067 tests on the JS target** (Windows + Linux CI, measured 2026-11-11) — reproducible on any machine. `moon update && moon test --target js -j 1` and you are up; no Python environment hell.
 
@@ -40,7 +40,7 @@ node _build/js/debug/build/cmd/cli/cli.js serve   # start the MCP server (STDIO)
 **One-command self-check (for reviewers):**
 
 ```bash
-python scripts/mcp_smoke.py    # → PASS tools/list → 177 tools … MCP-SMOKE PASS
+python scripts/mcp_smoke.py    # → PASS tools/list → 198 tools … MCP-SMOKE PASS
 python scripts/award_demo.py   # → MCP-AWARD-DEMO PASS (capability chain, ends with cleanup → CLEAN)
 ```
 
@@ -65,8 +65,11 @@ Corpus-driven verification: `spec_author` creates the corpus → `verifier` revi
 ### Reliability
 `phi_accrual` (probabilistic failure detection) → `saga_register / saga_rollback / saga_repair` (durable compensation, local scope control) → `plan_revise` (feedback-driven replanning, keep/rework/ready) → `goal_drift_check` (drift + redundancy detection) → `health_check` (SRE four golden signals) → `circuit_fail / circuit_succeed / circuit_status` (circuit breaker: Closed/Open/Half-Open fail-fast).
 
+### Long-running handoff
+`fist_longrun_checkpoint / fist_longrun_baton / fist_longrun_resume / fist_longrun_guard` — full-task snapshots, standalone `fist-longrun-baton-v1` handoff with idempotent replay, state-gated resume, and budget/failure-ratio circuit breaking. `baton` updates only the handoff and idempotency keys; it does not write a checkpoint or change budget/task state.
+
 ### Governance & scale
-`audit_permission / audit_log`, multi-tenant namespaces (`store_open / store_list / store_close`, scratch isolation), `call_log` invocation tracing, bug report/fix loop, cost stats & budget checks.
+`audit_permission / audit_log`, multi-tenant namespaces (`store_open / store_list / store_close`, scratch isolation; `default`/empty namespace is the main DB, not a namespace file under `.fist-mbt/data`), `call_log` invocation tracing, bug report/fix loop, cost stats & budget checks.
 
 ### Self-evolution
 `memory_consolidate / gc / link` + `evolve_distill / lesson / critic / sample / snapshot / submit / asset_register` — verified deliverables are distilled into principles, failures become lessons, and both are injected at plan/claim time (`inject` parameter). A project that learns from itself.
@@ -100,7 +103,7 @@ FIST-Mbt/
 ├── src/engine/       # FistEngine business logic + DAG ext + decomposition
 ├── src/ops/          # operations: audit, heartbeat, heal, watchdog, cleanup
 ├── src/omega/        # explainable spec/gate/check
-└── src/server/       # MCP assembly: 197 tools + 3 resources + 2 prompts
+└── src/server/       # MCP assembly: 199 tools + 3 resources + 2 prompts
 ```
 
 Pure MoonBit; no Rust/C wrappers. Protocol layer: [`colmugx/mcp`](https://mooncakes.io/colmugx/mcp) (Apache-2.0, protocol 2026-07-28). Domain core (`core/store/engine`) is separated from the protocol layer for clean unit testing.

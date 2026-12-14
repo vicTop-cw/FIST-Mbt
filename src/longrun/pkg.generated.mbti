@@ -15,6 +15,10 @@ pub const GUARD_MIN_SAMPLES : Int32 = 3
 
 pub fn baton_body(String, @core.Task, String, String, String, String, String, String) -> Result[@json.Json, String]
 
+pub fn clamp_min_samples(Int32) -> Int32
+
+pub fn clamp_ratio_pct(Int32) -> Int32
+
 pub fn failure_ratio_pct(Int32, Int32) -> Int32
 
 pub fn guard_decision(Int64, Int64, Int32, Int32, Int32, Int32) -> (Bool, Array[String])

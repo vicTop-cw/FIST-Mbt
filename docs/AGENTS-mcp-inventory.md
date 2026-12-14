@@ -7,7 +7,7 @@
 
 ## MCP Server
 
-本项目通过 `.mcp.json` 暴露 `fist-mbt` MCP Server（**140+ 个 MCP 工具** + 3 resources + 2 prompts）：
+本项目通过 `.mcp.json` 暴露 `fist-mbt` MCP Server（**199 个 MCP 工具** + 3 resources + 2 prompts）：
 
 ### 生命周期（14）
 | 工具 | 说明 |
@@ -89,7 +89,7 @@
 | `cost_budget_check` | 预算/成本上限检查 |
 | `cost_budget_split` | 预算按依赖图阶段切分（R81，ZEBRA 背包水填充蒸馏简化版）：给定总预算按任务 DAG 阶段(slack earliest 层级)切分——每阶段份额=阶段难度权重(难3/中2/易1)占总量比例×总预算(余数补最大权重阶段)，返回 { stages:[{level,tasks,difficulty_sum,share}], total_budget, makespan, note }——瓶颈阶段占额可见，超支先预警 |
 | `progress_gate` | 进度预算路由门控（R88，PROGROUTER arXiv 2608.25992 蒸馏）：对任务子树按已消耗预算(难度权重 易/中/难→1/2/3，自动估算或手动注入 spent)与完成进度(已完成+已归档/子树任务数)做双路径剩余成本预测——线性=燃尽率×剩余工作量、保守=1.2×线性，元门控给决策 OK(预算充足继续)/CAUTION(线性可行但缓冲不足，建议降档缩范围)/ESCALATE(线性已超支，建议追加预算或暂停)——预算×进度在线体检，先预警后决策 |
-| `project_standards` | AI 项目开发规范（R116，机器投影；规范性正文真源 = `AI-DEVELOPMENT-STANDARD.md`）：通用 5 条（文档即实现/**一源四态**/确定性优先/增量零回归/自我迭代）+ FIST 专项 5 条（用自身能力迭代/**四态必须对齐**/证据梯至少 L4/重任务先拆 DAG/工具命名即文档）；附 7 项四态 checklist（cl1-mcp-exists → cl6-doc-sync → **cl7-plugin-forms-sync**），可直接喂 output_validate 当验收门禁。纯计算零依赖。白盒锁：`src/server/project_standards_wbtest.mbt`（此前该工具零覆盖）。 |
+| `project_standards` | AI 项目开发规范（R116，机器投影；规范性正文真源 = `AI-DEVELOPMENT-STANDARD.md`）：通用 5 条（文档即实现/**一源四态**/确定性优先/增量零回归/自我迭代）+ FIST 专项 5 条（用自身能力迭代/**四态必须对齐**/证据梯至少 L4/重任务先拆 DAG/工具命名即文档）；附 7 项四态 checklist（cl1-mcp-exists → cl6-doc-sync → **cl7-plugin-forms-sync**），可直接喂 output_validate 当验收门禁。纯计算零依赖。`extra_rules` 可选（字符串数组或 `{body 必填, id/title/severity/how_to_check 可选}` 对象数组），仅投影、不自动执行；省略/null/[] 保持旧返回，非空时追加 `project_specific_rules`/`count_custom`/`custom_rules_note` 且 `count_total=10+N`。白盒锁：`src/server/project_standards_wbtest.mbt`。 |
 | `text_diff` | 文本 diff（LCS 最长公共子序列）：按行对比 old/new 两段文本，返回操作序列（equal/insert/delete）。用于报告对比、测试输出 diff、AI 交付物变更审查等场景。纯计算零副作用。参数：old(必填，旧文本)、new(必填，新文本)、format(可选，unified|json|stats，默认 unified)。unified=类 git diff 格式（ +/- 前缀）；json=结构化数组 [{kind,text}]；stats={equal,insert,delete} 计数。真源 `src/diff/diff.mbt`，18 条白盒测试在 `src/diff/diff_test.mbt`。 |
 | `laya_decide` | Laya 决策（冷启动选档/功能路由 + 确定性回退）：有 Laya→sidecar 决定难度/拆分数/机制选择；无 Laya→降级到内建规则式决策分支（laya_route 纯计算：按任务描述关键词对机制族打分选 feature_route + 复杂度启发式给 split_n）。研发方向「功能太多难决策 / 复杂多任务不知用哪些功能」的落点 |
 | `rank_of` | 军衔体系展示层（§8.1 完整 *长 总表）：由任务层级 L 得展示军衔——L=0 司令 / L=1 军长 / L=2 师长 / L=3 旅长 / L=4 团长 / L=5 营长 / L=6 连长 / L=7 排长；越界回退士兵；叶子恒为士兵。**协议层不感知军衔**：除统帅/士兵/政委外，所有 *长 在协议层一律映射为 Leader 角色，军衔只是展示层标签，协议与存储零改动。**默认连长级**：任务 `level` 默认 6（连长），上游可显式声明 `x级`（0..7）；子任务 `level = 父级 + 1` 封顶 7（连长→排长→士兵）。`level` 与 `depth` 严格分离（depth 仍是树深/缩进/`is_leaf` 判据，不是军衔来源）；`rank_of(L)` 映射表不变。**旧库迁移**：全仓首次引入幂等 `ensure_level_column`（`PRAGMA table_info` 探测 + `ALTER TABLE ADD COLUMN level INTEGER NOT NULL DEFAULT 6`），旧库自动回填 6。参数：level(必填，任务层级 L，0..7)、role(可选，协议角色 HumanSteward/Reminder/Executor/Leader，缺省按 level 定级)、leaf(可选，true 时强制士兵)。返回 {level, role, rank, rank_index, is_officer, officer_levels, table}。真源 `src/display/rank.mbt`，9 条测试在 `src/display/rank_test.mbt` |
@@ -108,7 +108,7 @@
 | `atgc_old_run` | ATGC-old 运行（DNA 程序执行） |
 | `atgc_old_talk` | ATGC-old 会话（叙事/模式切换） |
 
-### 项目看板 / 脉冲 / 预订 / 推荐 + DAG（38）
+### 项目看板 / 脉冲 / 预订 / 推荐 + DAG（39）
 
 > worktree 三件工具的真源是 `src/server/wt_tools.mbt`：**存在性 ≠ 生命周期**。它们补的是**账**，状态由「目录 / git / 时间」三方读数裁决；七档与 `scripts/run_light_wt.py` 的 `classify` 同名同义（一源四态）。判定顺序承重：**脏先看**（已并入 + 有未提交改动 ⇒ `blocked`，先判 merged 会把没落盘的活一起销毁）、`idle` 只认账上的创建锚点（ff 合并后主线尖 == 分支尖，靠 git/年龄都会误判）、**git 读不到 ⇒ `unknown`**（绝不顺着年龄写成 fresh/stale）。
 | 工具 | 说明 |
@@ -130,6 +130,7 @@
 | `board_ascii` | 实时任务看板：按状态分组 + 深度缩进渲染，每行标注难度档（复用难度单一抽取来源），一眼看项目全貌与难度（namespace 可选） |
 | `state_flow_ascii` | 状态流转 ASCII：把 Task 生命周期画成一行合法迁移图（待领取→已领取→执行中→待验收→已完成→已归档，含已暂停重派/已打回重试分支）+ 当前各状态计数 + 在流任务数；与 board_ascii/dag_ascii/status_summary 互补（namespace 可选） |
 | `status_summary` | 项目脉冲：{version, total_tasks, by_status, by_difficulty(待领取难度结构 易/中/难/无), active_namespaces}，可接 namespace 过滤；by_difficulty 复用难度单一抽取来源（支柱②） |
+| `tool_search` | 工具搜索：按关键词检索本 server 全部已注册 MCP 工具 + CLI 子命令静态节。运行时注册表（instrumented_tool 注册即收集，零第二份清单，防漂移）；多关键词空格分隔 AND 语义、大小写不敏感、命中名得分高于命中描述、按分排序；空 keyword=浏览全部。返回 {keyword, total_mcp, total_cli, tools:[{kind,name,score,params,description}], cli:[…], hint}。真源 `src/server/tool_search.mbt`，7 条白盒测试 |
 | `project_health` | 项目健康卡（R68）：单次调用看全项目健康——聚合 in_flight(执行中+已领取+拆分中)/ready(待领取)/done(已完成)/blocked(已暂停+已打回)/reviewing(待验收)/archived 计数 + 健康等级(empty/attention/stalled/healthy) + blocked_tasks;可接 namespace 过滤（支柱①"一眼看全项目"） |
 | `health_check` | 四金信号健康巡检（R102，Google SRE Book 2016「Monitoring Distributed Systems」蒸馏）：project_health 从"一个等级"升级为"四个信号"——latency（最近已完成任务完成周期 created_at→updated_at 秒，p50/p90 百分位，<3 条 insufficient，SRE 用百分位不用均值）/ traffic（活跃需求 in_flight+ready）/ errors（失败率 已打回+已暂停/总数 >0.3 attention）/ saturation（积压率 待领取/总数——SRE 先行指标：系统先积压后坏，>0.5 attention 预警）；grade=最差信号（healthy/attention/idle）；纯计算只读不写库 |
 | `reserve_scope` / `reserve_check` / `reserve_release` | 作用域预订（拿来主义：Interlinked 文件预订 → 多 agent 并发编辑冲突预防） |
@@ -181,7 +182,7 @@
 ### 多租户命名空间（3）
 | 工具 | 说明 |
 |---|---|
-| `store_open` | 打开命名空间（`data_dir` 缺省落 `<target>/.fist-mbt/data/`，不落 server cwd 根；`scratch=true` 落 temp/ 临时区，不污染仓库根）。真源 `src/server/write_gate.mbt` + `src/server/memory.mbt` |
+| `store_open` | 打开命名空间：非 default ns 的 `data_dir` 缺省落 `<target>/.fist-mbt/data/`，不落 server cwd 根；default/空 ns 例外，始终是主库（`FIST_DB_PATH` 或默认主库路径），不是 `.fist-mbt/data` 下的命名空间库；`scratch=true` 落 temp/ 临时区，不污染仓库根。真源 `src/server/write_gate.mbt` + `src/server/memory.mbt` |
 | `store_list` | 列出已打开 ns |
 | `store_close` | 关闭命名空间 |
 
@@ -297,15 +298,16 @@
 | `agent_service_list` | 服务矩阵清单 |
 | `agent_service_revoke` | 撤销注册（须先 stop） |
 
-### 长程接力 · checkpoint / resume / guard（3，T0r53 P0 + T0r56 P1，提案方案 C · D1=A / D2=C / D3=A）
+### 长程接力 · checkpoint / baton / resume / guard（4，T0r53 P0 + T0r54/T0r56 P1，提案方案 C · D1=A / D2=C / D3=A）
 
-> 病根：headless 服务认领后没有跨会话执行上下文，接力棒传不出去。这两件是长程接力的最小闭环——
-> `checkpoint` 落一份任务整包快照、`resume` 按状态机迁移续接；裁决真源在 `src/longrun/longrun.mbt`，
+> 病根：headless 服务认领后没有跨会话执行上下文，接力棒传不出去。这些工具覆盖存档、单独交接、续接与护栏——
+> `checkpoint` 落一份任务整包快照、`baton` 只更新完整交接包、`resume` 按状态机迁移续接；裁决真源在 `src/longrun/longrun.mbt`，
 > server 只做 ACL + 参数面 + 回执。**与既有 `pause`/`resume` 零重叠**（那对只认 `已暂停 -> 已领取`）。
 
 | 工具 | 说明 |
 |---|---|
 | `fist_longrun_checkpoint` | 存档：写整包快照到 `<project_dir>/.fist-mbt/longrun/<task_id>.json`（写后回读校验），并把 `checkpoint_path` / `last_baton` / `budget_delta`（增量累加）写回任务行。参数：task_id, baton(可选), budget_delta(可选) |
+| `fist_longrun_baton` | 单独交接：校验并写入完整 `fist-longrun-baton-v1` JSON 字符串，登记包内 `idempotency_key`；只更新 `last_baton` 与幂等键，不写 checkpoint、不改 `checkpoint_path`/`budget_used`/任务状态。同键重放返回原任务且 `duplicate=true`、`idempotent_replay=true`，不覆盖新内容、不重复写审计。参数：task_id, baton_json(必填，包内 task_id 必须一致), namespace(可选), agent(可选) |
 | `fist_longrun_resume` | 续接：合法前置态 已暂停/执行中/已领取 -> 已领取（幂等重入）；拒绝待领取/拆分中/待验收/已完成/已归档/已打回并给出各态出路。两层前置裁决（状态在前、快照存在可读在后）分开报错，参数：task_id |
 | `fist_longrun_guard` | 护栏：双阈值熔断裁决（T0r56 P1，提案 D2=C）——token 预算超限或失败比例超阈（默认 30%，样本 <min_samples 不启用），任一超限即 allowed=false 并点名原因；幂等键任务内去重（提案 D3=A，duplicate 只读判定、register=true 且未重复才经 `idempotency_add` 落库）。只裁决不迁移状态，参数：task_id, budget_limit(可选), ratio_pct(可选), min_samples(可选), idempotency_key(可选), register(可选) |
 

@@ -92,6 +92,10 @@ pub fn heal_stale_tasks_by_phi(@engine.FistEngine, String, phi_threshold? : Int3
 
 pub fn heal_stale_tasks_from_store(@engine.FistEngine, String, timeout_sec? : Int32, ns? : String, skipped_ids? : Array[String], delete_failed_ids? : Array[String]) -> Result[Array[String], String]
 
+pub fn index_covers(String, String) -> Bool
+
+pub fn index_mode() -> String
+
 pub fn is_meta_prompt_name(String) -> Bool
 
 pub fn iso_to_secs(String) -> Int32
@@ -120,6 +124,8 @@ pub fn mode_short(PipelineMode) -> String
 
 pub fn mode_template_path(String) -> String
 
+pub fn norm_dir(String) -> String
+
 pub fn parse_hat(String) -> Result[Hat, String]
 
 pub fn parse_hats(Array[String]) -> Result[Array[Hat], String]
@@ -133,6 +139,8 @@ pub fn pipeline_tick(@engine.FistEngine, String, String, ns? : String, timeout_s
 pub fn preset_loop(String) -> Result[(Array[String], String), String]
 
 pub fn read_meta_prompt(String) -> String?
+
+pub fn reuse_or_create(String, Array[String]) -> (Bool, String, String)
 
 pub fn[T : @rhop.RhopCipher] rhop_poll_once(String, T, @ref.Ref[@hashset.HashSet[String]]) -> Array[@rhop.RhopPacket]
 

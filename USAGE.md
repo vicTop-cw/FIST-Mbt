@@ -1,6 +1,6 @@
 # FIST-Mbt 使用文档（USAGE）
 
-> 版本：`vicTop-cw/fist-mbt@0.3.15`（MoonBit，MCP Server）
+> 版本：`vicTop-cw/fist-mbt@0.3.16`（MoonBit，MCP Server）
 > 日期：2026-09-12 ｜ 定位：**实操调用手册**。README.md 是项目概览，本文件是「如何真正用它」的手把手文档，
 > 全部示例均来自本机实机运行（JSON-RPC over STDIO）的真实输出，非凭空构造。
 >
@@ -145,7 +145,7 @@ def rpc(method, **payload):
 ```json
 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
 ```
-→ 返回 `{"tools":[{"name":"publish",...}, ...]}`（2026-11-20 本机实测：**197 个工具**；
+→ 返回 `{"tools":[{"name":"publish",...}, ...]}`（当前注册表实测：**199 个工具**；
    这个数**不写死在文档里当契约** —— 唯一真源是 server 注册表，`scripts/mcp_smoke.py` 逐次与之对表，
    本手册内一切计数自述由 `scripts/check_usage_tool_count.py` 同步对表（BUG-525 守卫面））
 
@@ -166,8 +166,8 @@ def rpc(method, **payload):
 
 三步跑通即 MCP server 端到端可用、环境就绪。
 
-> 本机实测（2026-10-31，rc=0）：`python scripts/mcp_smoke.py` 输出**四行 `PASS` + 末行 `MCP-SMOKE PASS`** ——
-> `PASS tools/list → 197 个工具（含 publish/selfdrive_publish_next 等）` /
+> 成功输出示例（rc=0；任务 id 与扫描数随运行变化，当前工具计数由守卫对表）：`python scripts/mcp_smoke.py` 输出**四行 `PASS` + 末行 `MCP-SMOKE PASS`** ——
+> `PASS tools/list → 199 个工具（含 publish/selfdrive_publish_next 等）` /
 > `PASS issue_scan → 扫描 1 文件，命中 2 条` / `PASS publish → T0r16` / `PASS get → T0r16 [待领取]`。
 > ⚠️ 本节标题曾写「三步 = 该脚本的内部逻辑，二者完全一致」——**不成立**：脚本在 `tools/list` 与 `publish`
 > 之间还有一步 `issue_scan`（源码 Step 1b），所以是四行不是三行。文档给的三步是**评委手工复现的最小面**，
@@ -244,6 +244,7 @@ def rpc(method, **payload):
 | `dag_sort` | 对任务列表按依赖深度拓扑排序 | task_ids(JSON 数组，必填) namespace(选) |
 | `board_ascii` | 实时任务看板：按状态分组 + 深度缩进渲染，一眼看项目全貌 | namespace(可选，空=全部), group_by(可选 status\|butler) |
 | `status_summary` | 项目脉冲：{version,total_tasks,by_status,active_namespaces}，一次调用读项目健康 | namespace(可选，只统计该 ns) |
+| `tool_search` | 工具搜索：按关键词检索全部已注册 MCP 工具 + CLI 子命令（多关键词 AND、大小写不敏感，命中名优先排序；空 keyword=浏览全部） | keyword(必) limit(选,默认20) |
 | `reserve_scope` | 预订工作作用域防并发编辑冲突（空/超时/同 agent 可占；他人占用返回持有者） | scope(必) agent(必) ttl_until(必) challenge(选) challenge_sig(选) namespace(选) |
 | `reserve_check` | 查询作用域是否可编辑（空闲可用） | scope(必) namespace(选) |
 | `reserve_release` | 释放自己的作用域（仅持有者有效） | scope(必) agent(必) namespace(选) |
@@ -274,7 +275,7 @@ def rpc(method, **payload):
 
 | 工具 | 说明 | 参数 |
 |---|---|---|
-| `store_open` | 打开（或复用）一个命名空间 | namespace(必) data_dir(选,默认当前目录) scratch(选) migrate(选) |
+| `store_open` | 打开（或复用）命名空间。非 default ns 的 data_dir 默认 `.fist-mbt/data`；default/空 ns 始终是主库（`FIST_DB_PATH` 或默认主库路径），不是该目录下的命名空间库 | namespace(必) data_dir(选,非default库根目录,默认.fist-mbt/data) scratch(选) migrate(选) |
 | `store_list` | 列出当前已打开的命名空间及任务数 | 无 |
 | `store_close` | 关闭指定命名空间（不删除物理库文件） | namespace(必) |
 
@@ -529,6 +530,32 @@ Invoke-RestMethod -Uri "http://127.0.0.1:18326/v1/models" -Headers @{ Authorizat
 > 成功正文**——上面第 2 步此时用于**枚举模型**，成功路径解析器为防御性编码、未对真实 200 验证
 > （待 DSH 重启后复验）。
 
+### 6.16 长程接力与项目规范
+
+| 工具 | 说明 | 参数 |
+|---|---|---|
+| `fist_longrun_checkpoint` | 写任务整包快照，并记录 checkpoint_path、last_baton 与预算增量 | task_id(必) namespace(选) agent(选) baton(选) budget_delta(选) |
+| `fist_longrun_baton` | 只写入完整 fist-longrun-baton-v1 交接包并登记幂等键；不写 checkpoint、不改预算或任务状态。同 idempotency_key 重放不覆盖新内容，duplicate 与 idempotent_replay 均为 true | task_id(必) baton_json(必) namespace(选) agent(选) |
+| `fist_longrun_resume` | 校验状态与快照后恢复执行上下文，合法前置态为已暂停、执行中或已领取 | task_id(必) namespace(选) agent(选) |
+| `fist_longrun_guard` | 预算与失败比例双阈值裁决；只判定，不迁移任务状态 | task_id(必) namespace(选) agent(选) budget_limit(选) ratio_pct(选) min_samples(选) idempotency_key(选) register(选) |
+| `project_standards` | 返回内置通用与 FIST 规范、可选 checklist；extra_rules 只追加调用方项目规则投影，不自动执行，也不修改规范正文真源 | project_type(选) include_checklist(选) extra_rules(选) |
+
+`extra_rules` 可传字符串数组，或对象数组；对象的 `body` 必填且非空，`id` / `title` / `severity` / `how_to_check` 可选。省略、`null` 或 `[]` 时返回保持旧形状；非空时追加 `project_specific_rules`、`count_custom`、`custom_rules_note`，且 `count_total=10+N`。
+
+### 6.17 `scripts/fist.py` 参数转换与 `--raw`
+
+`call` 出网前先读取 `tools/list` 的 inputSchema 并保型转换：`string` 原样保留，`integer` / `number` / `boolean` / `array` / `object` 转成对应 JSON 类型；拿不到 schema 的参数沿用旧启发式转换。默认还会按参数类型展开 `@file`。
+
+`--raw` **只跳过启发式转换与 string 参数的 `@file` 文本展开**。schema 已明确为数字、布尔、数组或对象的参数仍按声明类型转换，因此 `--split_n 3`、`--reinject_context true` 不会再以字符串出网。string 型 JSON 文本即使以 `{` 开头也保持字符串，不会被提前转成对象。
+
+```bash
+python scripts/fist.py call project_standards --include-checklist true \
+  --extra-rules '["项目特定规则：交付前运行本模块契约测试"]'
+python scripts/fist.py call task_plan_deep --task-id T0 --split_n 3 --gradient true --raw
+```
+
+---
+
 ## 7. 端到端真实闭环（本机实录）
 
 干净目录下启动 server（新库），完整跑一遍「发布→认领→拆分→3 子任务闭环→父验收→归档→查询」：
@@ -747,14 +774,14 @@ native 目标臂如实报「未实现」而不是静默回 OK。
 | 中文乱码 / `gbk codec can't decode` | Python 侧务必 `encoding="utf-8", errors="replace"` 解码 stdout |
 | 父任务 `claim` 报「非法迁移: 当前是[待验收]」 | 子任务全绿后父已自动上卷，直接 `verify → archive`，勿再 claim |
 | `fist-mbt.db` 出现在 git 状态 | `*.db` 已被 `.gitignore` 忽略，无需手动处理 |
-| `store_open` 报"打开命名空间失败" | 检查 `data_dir` 是否存在且可写；测试时需提前创建目录 |
+| `store_open` 报"打开命名空间失败" | 非 default ns 检查 `data_dir` 是否合法、可写；default/空 ns 应检查主库路径（`FIST_DB_PATH` 或默认主库路径），不要去找 `.fist-mbt/data/default.db` |
 | `audit_permission` 报"未知角色" | 合法值：`human_steward` / `leader` / `agent`（小写） |
 
 ---
 
 ## 13. 一句话总结
 
-FIST-Mbt = 用纯 MoonBit 实现的 FIST 指挥官任务编排 + MCP STDIO Server（本机 `tools/list` 实测 **197 个 MCP 工具**；
+FIST-Mbt = 用纯 MoonBit 实现的 FIST 指挥官任务编排 + MCP STDIO Server（本机 `tools/list` 实测 **199 个 MCP 工具**；
 此数由 `scripts/check_usage_tool_count.py` 与 server 注册真源逐次对表，漂移即红）。
 对 AI 客户端而言：**pub/claim/plan + spec 深拆 → 子任务闭环 → verify 上卷 → archive**，
 一路 `tools/call` 即可完成多智能体任务的发布、认领、拆分、执行、验收、归档全生命周期管理。
