@@ -15,7 +15,7 @@
 | **主仓 URL** | `https://github.com/VictorTop/FIST-Mbt.git` | `git remote -v` |
 | **HEAD commit** | `cd6a3630582703e2b2e55a9009b5044d2e14d051` | `git rev-parse HEAD` |
 | **moon.mod version** | `0.3.9` | `moon.mod` |
-| **moon 工具链** | **0.1.20261016** 精确 | `moon --version`（**必须精确匹配，不要 nightly、不要更旧**） |
+| **moon 工具链** | **0.1.20261207** 精确 | `moon --version`（**必须精确匹配，不要 nightly、不要更旧**） |
 | **Node.js** | **≥ 24** | `node --version`（缺 `node:sqlite` 的 `returnArrays` 会退化成对象行） |
 
 ### 0.2 环境安装（副机首次 setup）
@@ -31,10 +31,10 @@ git checkout cd6a3630582703e2b2e55a9009b5044d2e14d051   # 精确钉到基线 com
 git remote rename origin upstream
 git remote add origin git@github.com:<你的GitHub用户名>/FIST-Mbt.git   # 你的 fork
 
-# 3. 装 moon 0.1.20261016（精确）
-# Windows: powershell -ExecutionPolicy Bypass -c "irm https://cdn.moonbitlang.com/moon/0.1.20261016/install.ps1 | iex"
-# Linux/Mac: curl -fsSL https://cdn.moonbitlang.com/moon/0.1.20261016/install.sh | bash
-moon --version   # 必须输出 moon 0.1.20261016
+# 3. 装 moon 0.1.20261207（精确）
+# Windows: powershell -ExecutionPolicy Bypass -c "irm https://cdn.moonbitlang.com/moon/0.1.20261207/install.ps1 | iex"
+# Linux/Mac: curl -fsSL https://cdn.moonbitlang.com/moon/0.1.20261207/install.sh | bash
+moon --version   # 必须输出 moon 0.1.20261207
 
 # 4. 装 Node.js ≥ 24（用你系统的包管理器）
 # Windows: winget install OpenJS.NodeJS.LTS
@@ -273,7 +273,7 @@ git show upstream/main:docs/2026-10-20-slave-tasks.md | less
 
 | 症状 | 原因 | 解决 |
 |---|---|---|
-| `Lexing error: unrecognized character "@" (U+0040)` | moon 版本不对。`@(expr)` 是 moon 0.1.20261016 新语法，0.1.20260920 及更早无法解析 | 确认 `moon --version` = 0.1.20261016，精确匹配 |
+| `Lexing error: unrecognized character "@" (U+0040)` | moon 版本不对。`@(expr)` 是 moon 0.1.20261207 新语法，0.1.20260920 及更早无法解析 | 确认 `moon --version` = 0.1.20261207，精确匹配 |
 | `moon test` exit 0 但 `Total tests: N, passed: N, failed: 0.` 不是汇总行 | 不看 exit 码，只看汇总行（BUG-142：测试可执行 SIGABRT 时 `moon test` 仍回 exit 0） | 判绿只看汇总行，exit 0 只是必要条件 |
 | `node:sqlite` 报 `returnArrays undefined` | Node 版本太低（<24） | 升级 Node ≥ 24 |
 | `check_plugin_sync.py` 红（实测工具数 ≠ 插件 SKILL.md 里 tools= 数） | 你新增了 MCP 工具但没跑 `scripts/gen_plugins.py` | 跑完再 commit，逐字节 diff PASS 才能提 |
@@ -281,7 +281,7 @@ git show upstream/main:docs/2026-10-20-slave-tasks.md | less
 | CI `moon fmt --check` 红（说第 N 行格式不对） | 你跳过了本地 fmt | `moon fmt && moon fmt --check` 再 commit |
 | PR 被主机打回说"基线不一致" | 你从 HEAD 之后的并发 WIP 起了分支 | `git fetch upstream && git reset --hard upstream/main` 然后 `git checkout -b feature/<slug>` |
 | 改了 src/engine/xxx.mbt 又改了 src/server/server.mbt | 你在跨包改，scope 太大 | 拆成两个分支：fix/engine-xxx + fix/server-yyy，各提各的 PR |
-| moon 版本 0.1.20261016 下载不了 | moon 官方 nightly 有临时不可用的时候 | 等一会儿再试；或用 CDN mirror（国内可选腾讯云 COS） |
+| moon 版本 0.1.20261207 下载不了 | moon 官方 nightly 有临时不可用的时候 | 等一会儿再试；或用 CDN mirror（国内可选腾讯云 COS） |
 
 ---
 

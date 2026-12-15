@@ -78,12 +78,12 @@ You can browse and install extra skills here:
   必须与账本/计数改动进同一笔提交——插件态投影消费账本与工具计数，漏跑就是
   cl7（check_plugin_sync）在 CI 红（2026-11-02 一日两实证：计数面 2020→2028 与
   BUG-538 账本推进各漏一次，全靠 CI 兜底抓到）。
-- 版本差异说明：本地钉版 moon（**0.1.20261016**——`is` 模式匹配表达式为
+- 版本差异说明：本地钉版 moon（**0.1.20261207**——`is` 模式匹配表达式为
   d799f56 适配此版引入，替代已移除的 is_ok/is_err）与 CI nightly（`latest`，
   观测到 0.1.20261012）分属不同 moon fmt 世代，输出可能不一致。以本地
   `moon fmt` 落盘 + `moon fmt --check` 通过为准；并发 WIP 收口后跑一次
   nightly 全仓重排，统一风格后即可撤销 `continue-on-error`、恢复 fmt 门强度。
-- **本机 `moon fmt --check` 不可用（**BUG-388**，2026-10-22 实测）**：moon 0.1.20261016 的 `--check` 管线报 `_build/wasm-gc/release/format/…: No such file` + `fatal: cannot hash` 且 rc=-1，**与本仓无关的 3 文件最小工程同样复现** ⇒ 工具链缺陷。判它请用 `python scripts/check_fmt_gate.py`：`0` 干净 / `2` 不可测（拒绝判红也拒绝判绿）/ `1` 真格式差异；格式门权威面以 CI（Linux nightly）为准。
+- **本机 `moon fmt --check` 不可用（**BUG-388**，2026-10-22 实测）**：moon 0.1.20261207 的 `--check` 管线报 `_build/wasm-gc/release/format/…: No such file` + `fatal: cannot hash` 且 rc=-1，**与本仓无关的 3 文件最小工程同样复现** ⇒ 工具链缺陷。判它请用 `python scripts/check_fmt_gate.py`：`0` 干净 / `2` 不可测（拒绝判红也拒绝判绿）/ `1` 真格式差异；格式门权威面以 CI（Linux nightly）为准。
 - 标准提交流程：`moon fmt` → `moon info && moon fmt`（同步 `.mbti`）→
   `moon test --target js` 全绿 → `git commit`。
 
@@ -269,7 +269,7 @@ S3 九段全落地 + BUG-466 取票窗口 + 本段软强制后，**该条件技�
   changes affect outputs, run `moon test --update` to refresh snapshots.
 
 > 环境要求：新环境首次先 `moon update` 刷新 registry（依赖全公开，无私有包）；
-> **moon 工具链 ≥ 0.1.20261016**（`is` 模式匹配表达式为 d799f56 适配此版引入，替代已移除的 is_ok/is_err——R29 升级）；
+> **moon 工具链 ≥ 0.1.20261207**（`is` 模式匹配表达式为 d799f56 适配此版引入，替代已移除的 is_ok/is_err——R29 升级）；
 > **JS 目标需 Node.js ≥ 24**（项目默认 target，SQLite 后端依赖 `node:sqlite` 的 `returnArrays`，
 > node <24 会退化为对象行导致列读取为空）。
 > **常驻入口 spawn `moon` 统一带 `MOONC_OVERRIDE`**：`scripts/moon_env_probe.py`（R125）在本机自动发现
@@ -307,7 +307,7 @@ S3 九段全落地 + BUG-466 取票窗口 + 本段软强制后，**该条件技�
 > A/B 实证：带 link 的 8da9f920b 两条 native 臂绿（runs 41284830056/60），摘 link 的 d43a06a28
 > 测试 exe 链接即死 `undefined reference to sqlite3_*`（runs 41305804775/54，04775 的 JS 臂另因
 > battery 登记漂移红，与本单无关）。代价：**本地 Windows 全项目 native build/test 必崩，与版本无关**——
-> ≥钉版 0.1.20261016 两代实测均崩（WSL 0.1.20261021 + Windows 钉版 0.1.20261016，rc=127，
+> ≥钉版 0.1.20261207 两代实测均崩（WSL 0.1.20261021 + Windows 钉版 0.1.20261207，rc=127，
 > 同根：带 link 库包被当可执行目标去链 LNK2019/LNK1120，MSVC 另静默丢弃 GCC 风格 `-lsqlite3`）；
 > CI nightly（Linux）两条 native 臂是唯一在绿的 native 面。出路②（上游 issue，文本已备）维持唯一主行动，
 > 账本 BUG-527 持续跟踪。

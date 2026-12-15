@@ -1,6 +1,6 @@
 # FIST-Mbt 使用文档（USAGE）
 
-> 版本：`vicTop-cw/fist-mbt@0.3.16`（MoonBit，MCP Server）
+> 版本：`vicTop-cw/fist-mbt@0.3.17`（MoonBit，MCP Server）
 > 日期：2026-09-12 ｜ 定位：**实操调用手册**。README.md 是项目概览，本文件是「如何真正用它」的手把手文档，
 > 全部示例均来自本机实机运行（JSON-RPC over STDIO）的真实输出，非凭空构造。
 >
@@ -32,7 +32,7 @@ FIST 指挥官任务分配体系（原 Python 版 FIST）的 **纯 MoonBit 原�
 
 ## 2. 前置与构建
 
-依赖：MoonBit 工具链 ≥ `0.1.20261016`（本仓使用 `is` 模式匹配表达式，更早的工具链在 `moon check` 阶段即红）。
+依赖：MoonBit 工具链 ≥ `0.1.20261207`（本仓使用 `is` 模式匹配表达式，更早的工具链在 `moon check` 阶段即红）。
 
 ```bash
 moon check                  # 类型检查

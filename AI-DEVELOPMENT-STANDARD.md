@@ -40,6 +40,10 @@
 | `memory/YYYY-MM-DD.md` + `reports/YYYY-MM-DD-<任务>-report.md` | 结论/证据/分析/缺口与风险/建议入档位置 | 每轮终审通过后 | 金条五：缺汇报=轮次未收口 |
 | `templates/pipeline_mode_*.md` | 每模式：角色/核心动作/禁止事项/交付物/FIST 调用顺序（真实参数）/红线/汇报格式 | 模式或工具契约变化时 | J8 + `mode_templates` 存在性 |
 
+### 计划文件规范（autoplan 对接）
+
+目标项目的计划文件统一放 `<repo>/fist-mbt/plan/` 下的三个区目录：`draft/`（初稿）、`active/`（定案执行中）、`done/`（归档/终止）。文件名一律 `YYYY-MM-DD-<slug>.md`（slug 为短横线小写英文）。与 autoplan 命令面对接：`drop` 把计划文件收进 `draft/`（只建记录不入池），`finalize` 移入 `active/` 并把任务 publish 进池，`sweep`/`abort` 移入 `done/`；区目录外不放计划文件。
+
 > **历史豁免边界**：`CHANGELOG.md`、`memory/`、`reports/` 按日期记录当时事实，**不做追改**；对齐只作用于"当前承诺"型表面（README/AGENTS/skill/工具描述/模板）。批量替换历史日志＝把证据改成假话，属违例。
 
 ## 3. FIST 专项 5 条 + 自我迭代操作化判据
@@ -244,7 +248,7 @@ report_bug({ "project_dir": ".", "summary": "[verify] file:line: reason", "sever
 - 四宿主插件目录是生成投影，**未在真实宿主内逐一装载验证**；cl7 只保证"等于投影"，不保证"宿主可用"。
 - **native 后端的稳定门槛不是本仓能自己给的**：权威门槛 = JS 后端（Node ≥ 24）。native 全量测试在 `git archive HEAD` 干净树上被依赖 `mizchi/sqlite@0.3.1` 的 FFI 打死（账本 BUG-133），2026-10-01 owner 裁决③把 CI 两条 native 臂改成「常驻判据当门 + 门后才跑全量」：门 = `scripts/blackbox/e2e_native_heap_probe.py`（`--selftest` + `--runs 12`，零本仓业务码），只有 `crashes=0/12` 才放行 `Test (native)`。这条边界**不是把红划成已知边界**——门与全量两格的红话都逐字点名 BUG-133 与它的前置（2026-10-02 实发读数是「门绿 #7/#8、`Test (native…` 红 #8/#9」，全量那一格补了 `::error::` 而退出码照原样传），且依赖侧修好后该臂自己恢复全量覆盖（步骤未删）。另注：该判据是**抽检**（同一支尺、同一次会话连跑两发给出过 `3/12` 与 `0/12` 两端），`0/N` 不等于已修；它的退出码是契约（`0/1/3/4`，`4` 专指尺子自己坏了，绝不冒用 `1`）。
 - **`moon test` 自身的退出码不可靠（BUG-142）**：moon 0.1.20260920 实测，测试可执行文件被 SIGABRT 打死（日志 `signal: 6 (SIGABRT)`、`core dumped`、`PanicError`）时 `moon test` 仍回 exit 0。**以 `moon test` 收口的判据必须解析 `Total tests: N, passed: N, failed: 0` 汇总行，并检查输出无 `SIGABRT` / `core dumped` / `signal:`，不得只信 exit 0**——exit 0 只是必要条件，只查退出码的脚本会把崩溃判成通过（假的绿）。
-- **`moon fmt --check` 在本机不可用（BUG-388，外部工具链边界）**：moon 0.1.20261016 + Windows 上 `moon fmt --check` 报 `_build/wasm-gc/release/format/<file>: No such file` + `fatal: cannot hash` 且 **rc=-1**；**与本仓无关的 3 文件最小工程同样复现** ⇒ 工具链缺陷，不是本仓问题。同版本 `moon fmt`（写模式）rc=0 正常。**替代判据 = `python scripts/check_fmt_gate.py`**（rc 契约 `0` 干净 / `2` 不可测（拒绝判红也拒绝判绿）/ `1` 真差异）；本机恒 `DEGRADED(2)`。**格式门的权威面是 CI（Linux nightly）**，本地不据此判红也不据此判绿。
+- **`moon fmt --check` 在本机不可用（BUG-388，外部工具链边界）**：moon 0.1.20261207 + Windows 上 `moon fmt --check` 报 `_build/wasm-gc/release/format/<file>: No such file` + `fatal: cannot hash` 且 **rc=-1**；**与本仓无关的 3 文件最小工程同样复现** ⇒ 工具链缺陷，不是本仓问题。同版本 `moon fmt`（写模式）rc=0 正常。**替代判据 = `python scripts/check_fmt_gate.py`**（rc 契约 `0` 干净 / `2` 不可测（拒绝判红也拒绝判绿）/ `1` 真差异）；本机恒 `DEGRADED(2)`。**格式门的权威面是 CI（Linux nightly）**，本地不据此判红也不据此判绿。
 - **身份自报 = 已知边界（BUG-430 的定性，非「已修复」）**：本仓 MCP 工具面**没有认证层**——`agent` / `assignee` / `executor` 都是**调用方可自报的字符串**；`agents.pubkey_fp` 全仓恒空（BUG-403/404 的死承诺）；`current_pid_token()` 是 `@env.now()/1000 % 2e9` 的**伪 pid**（同秒启动两进程会撞值）。**ACL / reserve_scope / RANK_GATE 因此是「协作式约定」，不是安全边界**。
   **已收口的是「一致性」不是「认证强度」**：BUG-418/421/422（名字不再能提权）、BUG-423/424（注册面毒化 + 锁权限门）、BUG-432（`claim` 的 RANK_GATE 改 `role → rank`，名字不参与授权裁决）、BUG-436（ACL 判定身份收敛为单一真源）——这些让「同一个人在不同工具里是同一个身份」，**但没有**让「这个名字不能被冒用」。
   **要真收口需要架构变更**（会话令牌 或 `pubkey_fp` 签名 + 4 个客户端全改），成本远超收益（挡的是自家 agent）⇒ 当前选择：**承认它是协作式约定，并把它写在这里**。**下一个人不得把它当安全边界用**。

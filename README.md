@@ -3,7 +3,7 @@
 > **fist-mbt —— AI 自驱式开发的项目管理者**：一等的打磨对象只有两件——**自驱**与**递归拆解**，
 > 而它迭代自己所用的，正是这两件能力（实证见下文引言）。
 
-[![Made with MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261016-blue)](https://www.moonbitlang.com)
+[![Made with MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261207-blue)](https://www.moonbitlang.com)
 [![License](https://img.shields.io/badge/License-Apache--2.0-green)](./LICENSE)
 [![Tests](https://img.shields.io/badge/tests-2095%2F2095-brightgreen)](./src)
 [![CI](https://github.com/vicTop-cw/FIST-Mbt/actions/workflows/ci.yml/badge.svg)](https://github.com/vicTop-cw/FIST-Mbt/actions) (js ×2 + native)
@@ -19,7 +19,7 @@
 
 ## ⚠️ 环境要求（先看这一节：装错工具链会直接编不过）
 
-- **MoonBit ≥ 0.1.20261016**——本仓使用 `is` 模式匹配表达式（`d799f56` 起替代已移除的 `is_ok` / `is_err`），更早的工具链在 `moon check` 阶段就会红。新环境先 `moon update` 刷新 registry（依赖全公开，无私有包）。
+- **MoonBit ≥ 0.1.20261207**——本仓使用 `is` 模式匹配表达式（`d799f56` 起替代已移除的 `is_ok` / `is_err`），更早的工具链在 `moon check` 阶段就会红。新环境先 `moon update` 刷新 registry（依赖全公开，无私有包）。
 - **Node.js ≥ 24**（JS 目标必需）——SQLite JS 后端依赖 `node:sqlite` 的 `returnArrays`；node < 24 会退化为对象行，列读取为空。
 - **Native 目标**：系统 SQLite 开发库（`sqlite3.h` + `sqlite3.lib`）。一键装载：`pwsh ./scripts/native-env.ps1`；Windows 需 VS Build Tools，细节见 AGENTS.md「native 目标构建环境要求」。
 - **Windows 上跑 `moon test --target js`**：若 PATH 上的 `node` 是 `node.cmd` / `.bat` 垫片，测试参数经 `cmd.exe` 转发会吞掉引号（BUG-380）⇒ 用 `python scripts/moon_test_env.py --target js`（自动剔除垫片并注入 `MOONC_OVERRIDE`，同时绕开 moonc 的 `\\?\` 路径 ICE）。
