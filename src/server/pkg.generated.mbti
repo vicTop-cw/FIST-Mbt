@@ -283,8 +283,6 @@ pub fn wt_unregistered(Array[@json.Json], Array[String]) -> Array[@json.Json]
 // Types and methods
 type ScanCtx
 
-type ToolMeta
-
 pub enum WriteVerdict {
   Allow
   Reject(String)
