@@ -8,7 +8,7 @@
 
 ///|
 /// 注册表条目：一个已注册 MCP 工具的元数据快照。
-struct ToolMeta {
+priv struct ToolMeta {
   name : String
   description : String
   schema : Json
@@ -68,10 +68,10 @@ fn meta_score(name_l : String, desc_l : String, kws : Array[String]) -> Int32 {
   let mut in_name = true
   let mut in_desc = true
   for k in kws {
-    if not(name_l.contains(k)) {
+    if !name_l.contains(k) {
       in_name = false
     }
-    if not(desc_l.contains(k)) {
+    if !desc_l.contains(k) {
       in_desc = false
     }
   }

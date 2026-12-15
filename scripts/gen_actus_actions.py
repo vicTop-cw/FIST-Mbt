@@ -54,7 +54,12 @@ def main(params: dict):
     args = params.get("args") if isinstance(params.get("args"), dict) else dict(params)
     if not isinstance(args, dict):
         args = {{}}
-    args.pop("project_dir", None)
+    # project_dir 双重身份：act us 元参数（定位 db）+ 部分工具的必填参数（bug 族）。
+    # 按工具 schema 烘焙 KEEP_PROJECT_DIR：工具自己声明了 project_dir 就保留并补缺省 "."。
+    if not {keep_project_dir}:
+        args.pop("project_dir", None)
+    elif not args.get("project_dir"):
+        args["project_dir"] = "."
     project = params.get("project_dir") or os.environ.get("ACTUS_PROJECT_DIR") or os.getcwd()
     if not os.path.isdir(project):
         return {{"status": "failed", "data": None,
@@ -72,6 +77,8 @@ def main(params: dict):
     env = dict(os.environ)
     env["FIST_DB_PATH"] = db
     env["FIST_MBT_VERBOSE"] = "0"
+    # 相对路径基准：bug 族工具的 project_dir 相对 caller cwd 解析（BUG-2 口径）
+    env["FIST_CALLER_CWD"] = project
     node = os.environ.get("FIST_NODE") or "node"
     p = subprocess.Popen([node, bundle, "serve"], cwd=project, stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
@@ -86,7 +93,7 @@ def main(params: dict):
     except Exception as e:
         p.terminate()
         return {{"status": "failed", "data": None, "error": {{"code": -1, "message": str(e)}}}}
-    deadline = time.time() + 60
+    deadline = time.time() + 300
     resp = None
     while time.time() < deadline:
         try:
@@ -109,7 +116,7 @@ def main(params: dict):
     p.terminate()
     if resp is None:
         return {{"status": "failed", "data": None,
-                 "error": {{"code": -1, "message": "fist-mbt server 60s 未回包"}}}}
+                 "error": {{"code": -1, "message": "fist-mbt server 300s 未回包"}}}}
     if "error" in resp:
         return {{"status": "failed", "data": None, "error": resp["error"]}}
     return {{"status": "ok", "data": resp.get("result"), "error": None}}
@@ -141,8 +148,12 @@ def resolve_bundle(explicit: str | None) -> str:
     raise SystemExit("[FATAL] 找不到 bundle：--bundle 显式指定，或先 moon build --target js")
 
 
-def fetch_tools(bundle: str) -> list:
-    """起真 server 取活体 tools/list（零漂移真源；initialize 缺席直接 tools/call 同款协议）。"""
+def fetch_tools(bundle: str, retry_patched: bool = True) -> list:
+    """起真 server 取活体 tools/list（零漂移真源；initialize 缺席直接 tools/call 同款协议）。
+
+    自愈（2026-12-14）：moon build 会抹掉 ESM require shim（bundle 启动即崩、tools/list
+    无回包）——首试无回包时自动跑 patch_esm_main.py 重打 shim 并重试一次。
+    """
     env = dict(os.environ)
     env["FIST_MBT_VERBOSE"] = "0"
     env.pop("FIST_DB_PATH", None)
@@ -178,7 +189,12 @@ def fetch_tools(bundle: str) -> list:
     except Exception:
         pass
     p.terminate()
-    if not resp or "result" not in resp:
+    if resp is None:
+        if retry_patched:
+            patch = REPO_ROOT / "scripts" / "patch_esm_main.py"
+            if patch.is_file():
+                subprocess.run([sys.executable, str(patch)], capture_output=True, text=True)
+                return fetch_tools(bundle, retry_patched=False)
         raise SystemExit("[FATAL] tools/list 未取到回包（bundle 坏或 shim 缺失）")
     tools = resp["result"].get("tools") or []
     if len(tools) < MIN_ACTIONS:
@@ -241,7 +257,8 @@ def render_action(tool: dict, ver: str) -> str:
         # docs/47 §4：audit 必须带测试绑定——指向动作包共用回归测试（程序化校验，非 199 份 id 抄写）
         "tests": ["tests/test_fist_mbt_pack.py"],
     }
-    runner = RUNNER_TEMPLATE.format(tool=name)
+    keep_project_dir = "project_dir" in (schema.get("properties") or {})
+    runner = RUNNER_TEMPLATE.format(tool=name, keep_project_dir=keep_project_dir)
     body = (
         "#!config\n"
         "#!entry  main\n\n"

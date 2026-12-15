@@ -8,8 +8,23 @@
 
 ///|
 /// 只读打开 watcher 索引库（`.mcp-watch-index.db`）。打不开 ⇒ None。
+/// busy_timeout=2000（R3 寻虫实证 2026-12-15）：常驻 watcher 持写锁时，无超时的
+/// 打开会无限阻塞——issue_scan 间歇挂死（180s+ 无回包）的实证根因之一；
+/// 2s 内拿不到锁就返回失败，由调用方走现行遍历兜底（降级链口径）。
 pub fn watch_index_db_open(path : String) -> @sqlite.Database? {
-  @sqlite.Database::open(path)
+  match @sqlite.Database::open(path) {
+    None => None
+    Some(db) => {
+      match db.prepare("PRAGMA busy_timeout=2000") {
+        Some(stmt) => {
+          ignore(stmt.step())
+          stmt.finalize()
+        }
+        None => ()
+      }
+      Some(db)
+    }
+  }
 }
 
 ///|
@@ -54,6 +69,10 @@ pub fn watch_index_files_under(
   dir : String,
 ) -> Array[String]? {
   // LIKE 通配符防御：目录路径里的 %/_ 先转义，避免用户目录名劫持查询
+  // ext='mbt'（2026-12-14 R1 实测）：fs_nodes 在本机索引库有 2.7M 行、path 列无索引，
+  // 纯 NOCASE LIKE 是全表扫（43 文件目录实测 328s）；
+  // 推入 idx_type_ext(type, ext) 索引段后同查询 0.2s。
+  // 下游（issue_scan）本就只收 .mbt 文件，语义不变。
   let escaped = dir
     .replace_all(old="%", new="\\%")
     .replace_all(old="_", new="\\_")
@@ -62,7 +81,7 @@ pub fn watch_index_files_under(
   // 而索引库写入的真实盘符大小写可能与调用方 cwd 不同 ⇒ 二进制 LIKE 会漏配
   match
     db.prepare(
-      "SELECT path FROM fs_nodes WHERE type = 'file' AND (path = ? COLLATE NOCASE OR path LIKE ? COLLATE NOCASE ESCAPE '\\')",
+      "SELECT path FROM fs_nodes WHERE type = 'file' AND ext = 'mbt' AND (path = ? COLLATE NOCASE OR path LIKE ? COLLATE NOCASE ESCAPE '\\')",
     ) {
     None => None
     Some(stmt) => {
