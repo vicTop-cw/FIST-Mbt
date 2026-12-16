@@ -1,0 +1,8 @@
+task_id: T0r774
+title: 【Lane L4 · 目录治理 Phase2/4 P2-B】作用域独占：.fist-mbt/**、仓库根 *.db、新建 scripts/fist-init.py + scripts/check_fist_layout.py。禁止碰 src
+status: done
+owner: lane-l4
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:52:19Z
+source: sqlite-export

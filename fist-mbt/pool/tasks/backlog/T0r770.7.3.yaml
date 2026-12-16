@@ -1,0 +1,8 @@
+task_id: T0r770.7.3
+title: TEST-探针：验证 upsert 是否原地更新描述与依赖 [难度梯度  [父计划: | [父计划: [omega:required]
+status: backlog
+owner: null
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:39:26Z
+source: sqlite-export

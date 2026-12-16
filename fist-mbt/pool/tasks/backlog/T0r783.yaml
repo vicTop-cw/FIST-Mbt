@@ -1,0 +1,8 @@
+task_id: T0r783
+title: mcpcf 工具面加可注入时钟/数据目录，让 mcpcf 库路径与主库路径解耦；验收：注入态测试全绿
+status: backlog
+owner: null
+priority: 中
+ns: fist-mbt
+created_at: 2026-12-16T01:34:55Z
+source: sqlite-export

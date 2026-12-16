@@ -1,0 +1,8 @@
+task_id: T0r778
+title: [omega-parity] secs-overflow 规则降噪强验证：to_int64 显式转换排除判定 + 测试面字面量下标抑制（已落地 commit 6e5e0f7a9/85eb4b725），走 omega spec→review→
+status: backlog
+owner: null
+priority: 中
+ns: fist-mbt
+created_at: 2026-12-01T11:28:11Z
+source: sqlite-export

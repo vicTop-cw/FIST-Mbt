@@ -1,0 +1,8 @@
+task_id: T0r782
+title: epoch 秒从 Int32 承载解放为 Int64（引擎 circuit_* 的 now_secs/opened_at/last_fail_ts 贯穿 store 双后端与 JSON），一并关闭 BUG-583/584 的窗口冻结残余；验
+status: backlog
+owner: null
+priority: 中
+ns: fist-mbt
+created_at: 2026-12-16T01:34:45Z
+source: sqlite-export

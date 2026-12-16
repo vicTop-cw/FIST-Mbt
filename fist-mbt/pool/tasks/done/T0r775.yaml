@@ -1,0 +1,8 @@
+task_id: T0r775
+title: 【Lane L5 · 清整 tidy P3】作用域独占：docs/*.md（扣掉 known-boundaries.md / plans/ / features/ 三个子域）、docs/archive/**、docs/decisions/*
+status: done
+owner: lane-l5
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:52:20Z
+source: sqlite-export

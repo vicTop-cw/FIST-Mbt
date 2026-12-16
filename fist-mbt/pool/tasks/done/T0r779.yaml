@@ -1,0 +1,8 @@
+task_id: T0r779
+title: [omega:required] secs-overflow 规则降噪强验证：to_int64 显式转换排除判定 + 测试面字面量下标抑制（已落地 commit 6e5e0f7a9/85eb4b725），走 omega spec→revie
+status: done
+owner: human_steward
+priority: 中
+ns: fist-mbt
+created_at: 2026-12-01T11:28:48Z
+source: sqlite-export

@@ -1,0 +1,8 @@
+task_id: T0r770.3.2
+title: L3 落地 P2-A：F094 多管家文件级并行协调层（file_binds 表 + file_bind/release/status 三工具） - 子任务单元 2 [难度梯度 2/3:中] 更简单变体：先把「L3 落地 P2-A：F094
+status: backlog
+owner: null
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:39:26Z
+source: sqlite-export

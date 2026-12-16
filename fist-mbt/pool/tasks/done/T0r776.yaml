@@ -1,0 +1,8 @@
+task_id: T0r776
+title: 【Lane L2 · FIST 引擎缺陷修复 P1】作用域独占：src/engine/omega_strong.mbt、src/engine/engine_supervisor.mbt、其白盒测试文件、src/decompose/**。禁止
+status: done
+owner: lane-l2
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:54:53Z
+source: sqlite-export

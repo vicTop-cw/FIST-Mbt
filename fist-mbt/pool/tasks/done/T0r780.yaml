@@ -1,0 +1,8 @@
+task_id: T0r780
+title: 任务池支持跨机器共享与远程认领：① 设计多机共享的存储层（远端 db 或同步复制）；② 认领/提交/验收链路在跨机器时延下的锁与超时语义；③ 与 file_binds 文件级协调的联动；④ 验收：两台机器各自认领对方发布的任务并闭环
+status: done
+owner: human_steward
+priority: 中
+ns: fist-mbt
+created_at: 2026-12-16T01:34:15Z
+source: sqlite-export

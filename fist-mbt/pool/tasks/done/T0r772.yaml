@@ -1,0 +1,8 @@
+task_id: T0r772
+title: 【Lane V · 判据补强 P0】作用域独占：scripts/check_test_sync.py 与实现 bug 校验的 src 文件（禁止碰 AGENTS.md、memory/bugs.md、plugins/**、src/server
+status: done
+owner: manual
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:43:22Z
+source: sqlite-export

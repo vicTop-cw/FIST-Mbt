@@ -1,0 +1,8 @@
+task_id: T0r770.1.2
+title: L1 门禁取证与账本收口：跑门禁电池取当前红项清单、moon test --target js 记录基线 x/y、扫 memory/bugs.md 未修项（实测 0 OPEN），产出本轮证据基线 - 子任务单元 2 [难度梯度 2/3:中]
+status: backlog
+owner: null
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:39:26Z
+source: sqlite-export

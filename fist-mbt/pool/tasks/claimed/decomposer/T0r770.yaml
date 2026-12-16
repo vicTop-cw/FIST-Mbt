@@ -1,0 +1,8 @@
+task_id: T0r770
+title: 【探索模式·统帅令 2026-10-30】对 FIST-Mbt 自身迭代开发：P1 修复已知 bug（账本 OPEN/门禁红项/主动寻虫 bugfind）→ P2 落地未实现计划（BACKLOG pending、docs/plans 提案、
+status: claimed
+owner: decomposer
+priority: 中
+ns: fist-mbt
+created_at: 2026-10-30T15:28:06Z
+source: sqlite-export
