@@ -637,19 +637,22 @@
 
 ### 2026-10-22 补登记（v0.3.10 升版对齐时 `check_scripts_index` 现读三把漏网尺 + 一把假登记）
 
-- `run_fist_task_pool.py` — **任务池 yaml 管理器（`.git/fist/tasks/`，风语者 Tier2 执行面）**：
+- `run_fist_task_pool.py` — **任务池 yaml 管理器（公开层 `fist-mbt/pool/tasks/`，风语者 Tier2 执行面）**：
   子命令 `init | publish <yaml> | claim <tid> <machine> | release <tid> | archive <tid> | fail <tid> |
-  list [--status X] [--machine Y]`，把 backlog/claimed/done/failed 四态目录与 machines.yaml 注册表管成
-  文件协议（多机认领防抢）。自带极简 yaml 解析（同 `check_ci_step_position.py` 的纪律：判据/工具不把自己的
+  list [--status X] [--machine Y] | export-db --db <sqlite>`，把 backlog/claimed/done/failed 四态目录与 machines.yaml 注册表管成
+  文件协议（多机认领防抢）。**缺省池根 = `<repo>/fist-mbt/pool`（随主仓提交的公开层）**；`--root DIR`
+  或 `FIST_TASK_POOL_ROOT` 可指回机器独有旧池（如 `.git/fist`）。`export-db` 把 SQLite `tasks` 表
+  投影成一任务一 YAML（可按 `--namespace` 过滤、`--force` 覆盖），供其它机器 `git pull` 后直接认领。
+  自带极简 yaml 解析（同 `check_ci_step_position.py` 的纪律：判据/工具不把自己的
   可用性交给 PyYAML 是否在环境里）。出错 `ERROR <msg>` 走 stderr、exit 1。**登记补注**：本件由
   `38bb7358`（PR #5 线）合入 master 时漏了索引登记——`check_scripts_index` 现读第三条红，随本单补齐；
   与同文件 `slave-branch-merge.ps1`/`whisperer.py` 的登记方式一致（按 ` - \`<name>\`` 抬头形状点名）。
   **T0r5 升级注（2026-11-02，iterate-1102 / Tier2 PR2）**：参数面由手写 argv 分派改为 **argparse
   子解析器**（未知旗标/缺参数天生 rc=2，R207 判例族），新增 `--root DIR`（把池指到别处，沙箱/自检用）
-  与 `--selftest`（16 格：init/publish/claim/release/archive/fail/list 全生命周期 + owner_guard、
-  dup_guard 两处**变异对照**（把锁改坏行为必须翻转，判例-29/30）+ 未知旗标/缺子命令/非法 yaml 三道
+  与 `--selftest`（19 格：init/publish/claim/release/archive/fail/list 全生命周期 + export-db 三格 +
+  owner_guard、dup_guard 两处**变异对照**（把锁改坏行为必须翻转，判例-29/30）+ 未知旗标/缺子命令/非法 yaml 三道
   拒绝格；全程 tempfile 沙箱自建池，零真仓读写）。自检格已手写进 `run_guards.py` 电池（`battery` 109）；
-  本体仍在 `REGISTRY`（裸跑会写 `.git/fist` 池，不进自动电池的口径不变）。
+  裸跑 `publish/claim` 会写公开层池，不进自动电池的口径不变。
 
 ### 2026-11-24 登记：`crosspool_bridge.py`
 
