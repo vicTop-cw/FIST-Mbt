@@ -293,6 +293,58 @@ fn supervisor_reminder_fold(parts : Array[(String, Json)]) -> Json {
 }
 
 ///|
+/// supervisor_inspect 调用的巡检脚本（单一真源：白盒测试也读这里，不抄第二份）。
+fn supervisor_inspect_script() -> String {
+  "scripts/run_butler_inspect.py"
+}
+
+///|
+/// supervisor_inspect 的 project_dir 防御：拒绝空串 / 绝对路径 / 盘符 / 穿越。
+/// 与 issue_scan / ocr_scan 同款——巡检会 spawn 进程，路径不能由调用方指向仓外。
+fn supervisor_dir_denied(dir : String) -> String {
+  if dir.is_empty() {
+    return "supervisor_inspect：project_dir 不能为空"
+  }
+  if dir.contains("..") {
+    return "supervisor_inspect：project_dir 不接受路径穿越（..）"
+  }
+  let c0 = dir[0]
+  if c0 == '/' || c0 == '\\' {
+    return "supervisor_inspect：project_dir 只接受相对路径（收到绝对路径）"
+  }
+  if dir.length() >= 2 && dir[1] == ':' {
+    return "supervisor_inspect：project_dir 不接受盘符（收到 \{dir}）"
+  }
+  ""
+}
+
+///|
+/// scope 白名单：只放字母与逗号（fmt,battery,guards,tests/all）。
+/// 巡检脚本内部还有一层 argparse 校验，这里先挡掉引号/分号这类会进 argv 的字符。
+fn supervisor_scope_denied(scope : String) -> String {
+  if scope.is_empty() {
+    return "supervisor_inspect：scope 不能为空（fmt,battery,guards,tests 或 all）"
+  }
+  for ch in scope {
+    let ok = (ch >= 'a' && ch <= 'z') || ch == ','
+    if !ok {
+      return "supervisor_inspect：scope 只接受小写字母与逗号（收到 \{scope}）"
+    }
+  }
+  ""
+}
+
+///|
+/// 证据尾截断（供错误文案带一行可行动线索，不把整段 stderr 灌进 MCP 回执）。
+fn supervisor_tail(s : String, limit : Int32) -> String {
+  if s.length() <= limit {
+    s
+  } else {
+    s[s.length() - limit:].to_owned()
+  }
+}
+
+///|
 /// 注册超级管家专属工具（在 server.mbt 里调用一次）。
 pub fn register_supervisor_tools(s1 : @mcp.MCPServer) -> @mcp.MCPServer {
   // —— 1. supervisor_status：查看项目状态 ——
@@ -718,6 +770,94 @@ pub fn register_supervisor_tools(s1 : @mcp.MCPServer) -> @mcp.MCPServer {
         Json::number((base_count + unconsumed.length()).to_double()),
       )
       Ok(@mcp.ToolResult::text(Json::object(out).stringify()))
+    },
+  )
+  // —— 9. supervisor_inspect：质量门巡检 + 可执行修复清单 ——
+  let s1 = instrumented_tool(
+    s1,
+    "supervisor_inspect",
+    "超级管家·质量门巡检（butler 族扩展）：真实跑 fmt 门 / 电池 / 守卫族全量（可选 tests），产出**可执行修复清单**——每条红项带复现命令、证据尾、风险分级（high/medium/low，由爆炸半径决定）与回滚预案（命令可直接复制）。参数：project_dir(可选默认 .，拒绝绝对路径/穿越)、scope(可选默认 fmt,battery,guards；可加 tests；all=全部)、budget_secs(可选默认600，全局预算，超预算的门记 skipped **不算绿**)、gate_timeout(可选默认180，单门超时秒)、dry_run(可选默认false；true 只回将执行的 argv，不起进程)。返回巡检 JSON：ok/counts/findings（按 order=high→medium→low 排）/results(逐门 rc 与耗时)/note；skipped 单独计数，绝不静默当通过。需要 js/node 运行时（native 构建明确拒绝）。",
+    schema(
+      {
+        "project_dir": string_prop(
+          "项目目录(可选默认 .；拒绝绝对路径/穿越)",
+        ),
+        "scope": string_prop(
+          "门范围(可选默认 fmt,battery,guards；all=全部)",
+        ),
+        "budget_secs": number_prop("全局预算秒(可选默认 600)"),
+        "gate_timeout": number_prop("单门超时秒(可选默认 180)"),
+        "dry_run": bool_prop("只回 argv 不起进程(可选默认 false)"),
+      },
+      [],
+    ),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp.MCPError] {
+      let project_dir = get_str(args, "project_dir", default=".")
+      let scope = get_str(args, "scope", default="fmt,battery,guards")
+      let budget = get_int(args, "budget_secs", default=600)
+      let gate_timeout = get_int(args, "gate_timeout", default=180)
+      let dry_run = get_bool(args, "dry_run")
+      let dir_err = supervisor_dir_denied(project_dir)
+      if dir_err != "" {
+        return Err(@mcp_types.ToolError(dir_err))
+      }
+      let scope_err = supervisor_scope_denied(scope)
+      if scope_err != "" {
+        return Err(@mcp_types.ToolError(scope_err))
+      }
+      if budget <= 0 || gate_timeout <= 0 {
+        return Err(
+          @mcp_types.ToolError(
+            "supervisor_inspect：budget_secs/gate_timeout 必须为正（收到 \{budget}/\{gate_timeout}）",
+          ),
+        )
+      }
+      let argv : Array[String] = [
+        supervisor_inspect_script(),
+        "--json",
+        "--scope",
+        scope,
+        "--budget-secs",
+        budget.to_string(),
+        "--gate-timeout",
+        gate_timeout.to_string(),
+      ]
+      if dry_run {
+        return Ok(
+          @mcp.ToolResult::text(
+            Json::object({
+              "ok": Json::boolean(true),
+              "dry_run": Json::boolean(true),
+              "argv": Json::array(argv.map(fn(a) { Json::string(a) })),
+              "note": Json::string(
+                "门清单由 scripts/run_butler_inspect.py 反解（run_guards.py --list 的电池面），本工具不抄第二份注册表",
+              ),
+            }).stringify(),
+          ),
+        )
+      }
+      // 预算 + 30s 余量给进程启动/JSON 序列化；客户端超时仍应由调用方按 budget 配置
+      let timeout_ms = (budget + 30) * 1000
+      match run_check_external("python", argv, project_dir, timeout_ms) {
+        Err(e) => Err(@mcp_types.ToolError("supervisor_inspect: \{e}"))
+        Ok(res) => {
+          let code = get_int(res, "code", default=-1)
+          let stdout = get_str(res, "stdout")
+          let stderr = get_str(res, "stderr")
+          let parsed = @json.parse(stdout) catch { _ => Json::null() }
+          match parsed {
+            Json::Object(_) => Ok(@mcp.ToolResult::text(stdout))
+            _ => {
+              let err_tail = supervisor_tail(stderr, 800)
+              Err(
+                @mcp_types.ToolError(
+                  "supervisor_inspect：巡检脚本未返回 JSON（rc=\{code}）——stderr 尾：\{err_tail}",
+                ),
+              )
+            }
+          }
+        }
+      }
     },
   )
   s1

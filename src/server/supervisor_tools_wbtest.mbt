@@ -743,3 +743,32 @@ test "supervisor_ambiguous_msg 点名命中的每个库" {
     "空候选范围要显式报「无」，空串会被读成「没搜」而不是「没搜到」",
   )
 }
+
+///|
+/// T0r781：supervisor_inspect 的入参防御与脚本单一真源。
+/// 工具名在这里出现是 check_tool_coverage 的 A 外壳面（工具 → 测试文本）。
+test "supervisor_inspect：目录/scope 防御与脚本路径单一真源" {
+  ps_must(
+    supervisor_inspect_script() == "scripts/run_butler_inspect.py",
+    "巡检脚本路径单一真源",
+  )
+  ps_must(supervisor_dir_denied("") != "", "空 project_dir 必须拒")
+  ps_must(supervisor_dir_denied("..") != "", "路径穿越必须拒")
+  ps_must(supervisor_dir_denied("/abs") != "", "绝对路径必须拒")
+  ps_must(supervisor_dir_denied("C:\\abs") != "", "盘符必须拒")
+  ps_must(supervisor_dir_denied(".") == "", "仓根相对路径应放行")
+  ps_must(supervisor_dir_denied("temp/work") == "", "temp 子目录应放行")
+  ps_must(supervisor_scope_denied("") != "", "空 scope 必须拒")
+  ps_must(
+    supervisor_scope_denied("fmt;rm -rf") != "",
+    "非字母/逗号必须拒（argv 注入面）",
+  )
+  ps_must(supervisor_scope_denied("FMT") != "", "大写不在白名单")
+  ps_must(
+    supervisor_scope_denied("fmt,battery,guards,tests") == "",
+    "合法 scope 放行",
+  )
+  ps_must(supervisor_scope_denied("all") == "", "all 放行")
+  ps_must(supervisor_tail("abcdef", 3) == "def", "证据尾取末 N 字符")
+  ps_must(supervisor_tail("ab", 3) == "ab", "短文本不截断")
+}

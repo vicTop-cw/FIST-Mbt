@@ -307,6 +307,10 @@ def selftest() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="butler_patrol 三拍巡检工具")
     ap.add_argument("--selftest", action="store_true", help="判据自证（零网络）")
+    ap.add_argument("--with-gates", action="store_true",
+                    help="追加质量门巡检（fmt/电池/守卫族），红项并入退出码")
+    ap.add_argument("--budget-secs", type=int, default=600,
+                    help="门巡检全局预算秒（配合 --with-gates，默认 600）")
     ap.add_argument("extra", nargs="*",
                     help="追加清单外服务（端口:id，如 18645:svc-webai）")
     a = ap.parse_args()
@@ -339,6 +343,21 @@ def main() -> None:
             reset_candidates(con)
         finally:
             con.close()
+        # T0r781：把巡检覆盖面扩到质量门（fmt/电池/守卫族）。默认关闭 ⇒ 零回归；
+        # 红项并入退出码（"巡检"不该只报服务活不活，门红了同样是不可交付）。
+        if a.with_gates:
+            print("== 4) 质量门巡检：fmt / 电池 / 守卫族 ==")
+            import run_butler_inspect as butler_inspect
+            gates = butler_inspect.inspect(
+                ["fmt", "battery", "guards"], a.budget_secs, 180)
+            c = gates["counts"]
+            print(f"  门 {c['gates']}｜passed {c['passed']}｜failed {c['failed']}"
+                  f"｜cannot_verify {c['cannot_verify']}｜timeout {c['timeout']}"
+                  f"｜skipped {c['skipped']}（skipped 不算绿）")
+            for f in gates["findings"]:
+                print(f"  [{f['risk']['level']}] {f['gate']} rc={f['rc']}"
+                      f" → 复现：{f['reproduce']}")
+            ok = ok and gates["ok"]
     finally:
         release_lock(LOCK)
     sys.exit(0 if ok else 1)

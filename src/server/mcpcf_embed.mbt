@@ -27,6 +27,9 @@ fn get_engine() -> @engine.FistEngine? {
 
 ///|
 /// 解析运行时数据目录：优先 MCPCONFTEST_DATA_DIR，其次 LOCALAPPDATA，最后 cwd。
+///
+/// T0r783：这条入口本身不可注入（MoonBit 侧无 env 写接口），可注入面在 `mcpcf.ops_init(data_dir=…)`；
+/// 本函数只负责「未注入时的默认落点」，且**不读 `FIST_DB_PATH`** —— mcpcf 库与主库解耦的第一半。
 fn ops_data_dir() -> String {
   match @env.get_env_var("MCPCONFTEST_DATA_DIR") {
     Some(d) => d
@@ -39,20 +42,85 @@ fn ops_data_dir() -> String {
 }
 
 ///|
+/// mcpcf 库文件名（单一真源）：此前字面量在 `ensure_engine` / `tool_ops_init` / 回执三处重复，
+/// 任一处改动都会让「回执里的路径」与「实际打开的路径」分叉。
+let mcpcf_db_file_name : String = "mcpconftest-ops.db"
+
+///|
+/// 去掉目录尾部的 `\` / `/`（`temp\` 与 `temp` 等价），避免拼出 `temp\\mcpconftest-ops.db`。
+fn strip_dir_tail(dir : String) -> String {
+  let mut s = dir
+  while s.length() > 1 &&
+        (s[s.length() - 1] == '\\' || s[s.length() - 1] == '/') {
+    s = s[:s.length() - 1].to_owned()
+  }
+  s
+}
+
+///|
+/// mcpcf 库路径（单一真源）：`data_dir` 下固定库名；空目录回落当前目录。
+fn mcpcf_db_path(data_dir : String) -> String {
+  let d = strip_dir_tail(data_dir.trim().to_owned())
+  if d.is_empty() {
+    mcpcf_db_file_name
+  } else {
+    d + "\\" + mcpcf_db_file_name
+  }
+}
+
+///|
+/// 路径归一（**只用于「是不是同一个文件」判定**）：统一分隔符、折叠空段与 `.`、全小写。
+/// 不解析 `..`（宁可少判等，也不把两个不同文件误判成同一个）。
+fn normalize_db_path(p : String) -> String {
+  let parts : Array[String] = []
+  let mut cur = ""
+  for ch in p.trim().to_owned() {
+    if ch == '\\' || ch == '/' {
+      if !cur.is_empty() && cur != "." {
+        parts.push(cur)
+      }
+      cur = ""
+    } else {
+      cur = cur + ch.to_string()
+    }
+  }
+  if !cur.is_empty() && cur != "." {
+    parts.push(cur)
+  }
+  parts.join("/").to_lower()
+}
+
+///|
+/// mcpcf 库路径与主库路径是否**确已解耦**（不同文件）。
+/// BUG-583 方向④把「路径约定」变成可断言：`FIST_DB_PATH` 若被指到 `…\mcpconftest-ops.db`，
+/// 两条时基（ops 2024 基 vs Unix 纪元秒）会落进同一张 `circuit_breakers` 表 ⇒ 熔断永久 Open。
+fn mcpcf_db_decoupled(data_dir : String, main_db_path : String) -> Bool {
+  normalize_db_path(mcpcf_db_path(data_dir)) != normalize_db_path(main_db_path)
+}
+
+///|
 /// 确保引擎已初始化：优先 SQLite（mcpconftest-ops.db），失败回退内存版。
+/// T0r783：与主库同文件时**不再开 SQLite**（回落内存版），让「写入主库」这件事在结构上不可能发生。
 fn ensure_engine() -> @engine.FistEngine {
   match get_engine() {
     Some(e) => e
     None => {
       let dir = ops_data_dir()
-      let db_path = dir + "\\mcpconftest-ops.db"
-      // 数据目录不存在时先创建（幂等，失败不影响后续打开尝试）
-      @fs.create_dir(dir) catch {
-        _ => ()
-      }
-      let e = match @engine.FistEngine::open_sqlite(db_path) {
-        Some(x) => x
-        None => @engine.FistEngine::new()
+      let decoupled = mcpcf_db_decoupled(
+        dir,
+        @store.SqliteStore::default_db_path(),
+      )
+      let e = if decoupled {
+        // 数据目录不存在时先创建（幂等，失败不影响后续打开尝试）
+        @fs.create_dir(dir) catch {
+          _ => ()
+        }
+        match @engine.FistEngine::open_sqlite(mcpcf_db_path(dir)) {
+          Some(x) => x
+          None => @engine.FistEngine::new()
+        }
+      } else {
+        @engine.FistEngine::new()
       }
       set_engine(e)
       e
@@ -149,6 +217,17 @@ fn arg_now_secs(args : Json, default : Int64) -> Int64 {
 }
 
 ///|
+/// 工具参数读取：可选时钟串（ISO-8601，键名 `now`；缺省/空串回落 `default`）。
+/// T0r783：mcpcf 调用面第二个时钟注入点 —— `mcpcf.run_batch` / `mcpcf.verify` 的 `now~`
+/// 过去一律取墙钟（`now_utc()`），测试写不出「历史/未来时点」的批次与验收行。
+fn arg_now_iso(args : Json, default : String) -> String {
+  match arg_str_opt(args, "now") {
+    Some(s) => if s.trim().is_empty() { default } else { s }
+    None => default
+  }
+}
+
+///|
 /// 工具参数读取：布尔字段。
 fn arg_bool(args : Json, key : String, default : Bool) -> Bool {
   match args {
@@ -192,12 +271,20 @@ fn tasks_json(tasks : Array[@core.Task]) -> Json {
 ///|
 /// 初始化 FIST 引擎（SQLite 优先，内存回退）。参数：data_dir（可选，覆盖默认数据目录）。
 fn tool_ops_init(args : Json) -> @mcp.ToolResult {
+  let main_db = @store.SqliteStore::default_db_path()
   let data_dir_opt = arg_str_opt(args, "data_dir")
   match data_dir_opt {
     Some(d) => {
+      // T0r783：注入目录与主库同文件 ⇒ fail-closed 拒绝（不开库、不写盘），
+      // 把 BUG-583 隔离结论里「路径约定而非断言」那一半补成断言。
+      if !mcpcf_db_decoupled(d, main_db) {
+        return err_text(
+          "data_dir 解析出的库与主库是同一个文件（\{mcpcf_db_path(d)} == \{main_db}）：mcpcf 与主库必须解耦（两套时基同库同表会互相污染）。出路：① 传一个独立 data_dir；② 设 MCPCONFTEST_DATA_DIR；③ 检查 FIST_DB_PATH 是否被指到了 mcpconftest-ops.db",
+        )
+      }
       // 显式数据目录：重置并注入环境变量语义（通过局部覆盖）
       reset_engine()
-      let db_path = d + "\\mcpconftest-ops.db"
+      let db_path = mcpcf_db_path(d)
       @fs.create_dir(d) catch {
         _ => ()
       }
@@ -210,14 +297,23 @@ fn tool_ops_init(args : Json) -> @mcp.ToolResult {
       m.set("ok", Json::boolean(true))
       m.set("backend", Json::string(e.heartbeat_backend()))
       m.set("db", Json::string(db_path))
+      m.set("data_dir", Json::string(d))
+      m.set("main_db", Json::string(main_db))
+      m.set("decoupled", Json::boolean(true))
+      m.set("injected", Json::boolean(true))
       ok_text(m)
     }
     None => {
       let e = ensure_engine()
+      let dir = ops_data_dir()
       let m : Map[String, Json] = Map([])
       m.set("ok", Json::boolean(true))
       m.set("backend", Json::string(e.heartbeat_backend()))
-      m.set("db", Json::string(ops_data_dir() + "\\mcpconftest-ops.db"))
+      m.set("db", Json::string(mcpcf_db_path(dir)))
+      m.set("data_dir", Json::string(dir))
+      m.set("main_db", Json::string(main_db))
+      m.set("decoupled", Json::boolean(mcpcf_db_decoupled(dir, main_db)))
+      m.set("injected", Json::boolean(false))
       ok_text(m)
     }
   }
@@ -234,7 +330,14 @@ fn tool_run_batch(args : Json) -> @mcp.ToolResult {
   if project_dir.is_empty() || description.is_empty() {
     return err_text("run_batch requires project_dir and description")
   }
-  match e.publish(project_dir~, description~, created_by~, now=now_utc(), ns~) {
+  match
+    e.publish(
+      project_dir~,
+      description~,
+      created_by~,
+      now=arg_now_iso(args, now_utc()),
+      ns~,
+    ) {
     Ok(id) => {
       let m : Map[String, Json] = Map([])
       m.set("ok", Json::boolean(true))
@@ -259,7 +362,7 @@ fn tool_verify(args : Json) -> @mcp.ToolResult {
     e.verify(
       task_id~,
       verifier~,
-      now=now_utc(),
+      now=arg_now_iso(args, now_utc()),
       docs_check=arg_bool(args, "docs_check", false),
     ) {
     Ok(t) => {
@@ -394,7 +497,7 @@ pub fn embed_mcpcf_tools(
 ) -> @mcp.MCPServer raise @mcp_types.MCPError {
   let s1 = s.tool(
     "mcpcf.ops_init",
-    "Initialize the embedded FIST engine (SQLite preferred, memory fallback). Parameters: data_dir (optional, overrides MCPCONFTEST_DATA_DIR). Returns backend and db path.",
+    "Initialize the embedded FIST engine (SQLite preferred, memory fallback). Parameters: data_dir (optional, overrides MCPCONFTEST_DATA_DIR). Returns backend, db path, main_db and decoupled (T0r783: data_dir resolving to the main DB file is rejected, and the implicit path never opens the main DB).",
     Json::object({
       "type": Json::string("object"),
       "properties": Json::object({
@@ -415,7 +518,7 @@ pub fn embed_mcpcf_tools(
   )
   let s2 = s1.tool(
     "mcpcf.run_batch",
-    "Publish a root inspection batch task to the embedded FIST engine. Parameters: project_dir, description, created_by (default human_steward), ns (default default). Returns the new task id.",
+    "Publish a root inspection batch task to the embedded FIST engine. Parameters: project_dir, description, created_by (default human_steward), ns (default default), now (optional ISO-8601 clock override for tests; defaults to the wall clock). Returns the new task id.",
     Json::object({
       "type": Json::string("object"),
       "properties": Json::object({
@@ -437,6 +540,12 @@ pub fn embed_mcpcf_tools(
           "type": Json::string("string"),
           "description": Json::string("Namespace (default default)"),
         }),
+        "now": Json::object({
+          "type": Json::string("string"),
+          "description": Json::string(
+            "Optional ISO-8601 clock override for tests; defaults to the wall clock",
+          ),
+        }),
       }),
     }),
     fn(
@@ -448,7 +557,7 @@ pub fn embed_mcpcf_tools(
   )
   let s3 = s2.tool(
     "mcpcf.verify",
-    "Verify (accept) a task in the embedded FIST engine. Parameters: task_id, verifier (default mcpconftest), docs_check (optional boolean).",
+    "Verify (accept) a task in the embedded FIST engine. Parameters: task_id, verifier (default mcpconftest), docs_check (optional boolean), now (optional ISO-8601 clock override for tests; defaults to the wall clock).",
     Json::object({
       "type": Json::string("object"),
       "properties": Json::object({
@@ -463,6 +572,12 @@ pub fn embed_mcpcf_tools(
         "docs_check": Json::object({
           "type": Json::string("boolean"),
           "description": Json::string("Run docs gate during verification"),
+        }),
+        "now": Json::object({
+          "type": Json::string("string"),
+          "description": Json::string(
+            "Optional ISO-8601 clock override for tests; defaults to the wall clock",
+          ),
         }),
       }),
     }),
