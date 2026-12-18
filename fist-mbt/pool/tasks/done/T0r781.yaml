@@ -1,6 +1,6 @@
 task_id: T0r781
 title: 超级管家（butler 族）巡检与修复能力完善：① 巡检覆盖面扩展到 fmt 门/电池/守卫族全量；② 修复建议带风险分级与回滚预案；③ 验收：真实巡检跑一轮产出可执行修复清单
-status: backlog
+status: done
 owner: null
 priority: 中
 ns: fist-mbt
