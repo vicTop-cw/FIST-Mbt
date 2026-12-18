@@ -701,6 +701,9 @@ fn mr_record_only(
 /// `secs_to_iso` 走负秒分支产出 **""** ⇒ `in_cooldown("")` 恒 false ⇒
 /// **冷却被静默清除**（fail-open，回执里一个字都没有——正是 BUG-585 的中危面：今天可达）。
 ///
+/// T0r782：epoch 秒改为 Int64 承载后，Int32 配置上限（约 2e9）落在可表示域内，这条绕回
+/// 不再可达；本函数保留域校验作为**防御面**（域上界由 `iso_to_secs` 的 9999 自然上限反解）。
+///
 /// 判例-580（荒谬输入**显式报错**，不静默）：越界一律 `Err`，文案点名配置项名 +
 /// **从当前 `now_secs` 按公式推导**的可用上限（不写死年份常数：上界由
 /// `@router.iso_domain_upper_secs()` 从 `iso_to_secs` 的声明域反解）。
@@ -712,7 +715,7 @@ fn mr_cooldown_deadline(
   let now_secs = @router.iso_to_secs(now_iso)
   if now_secs < 0 {
     return Err(
-      "系统时钟 ISO '\{now_iso}' 不在 @router.iso_to_secs 的可表示域（1970..2037，BUG-218），冷却截止无法盖章 —— 冷却**未写入**（BUG-585：宁可显式失败，不许把冷却静默清除）",
+      "系统时钟 ISO '\{now_iso}' 不在 @router.iso_to_secs 的可表示域（1970..9999），冷却截止无法盖章 —— 冷却**未写入**（BUG-585：宁可显式失败，不许把冷却静默清除）",
     )
   }
   if secs <= 0 {
@@ -722,12 +725,12 @@ fn mr_cooldown_deadline(
   }
   let bound = @router.iso_domain_upper_secs()
   let max_secs = bound - now_secs
-  if secs > max_secs {
+  if secs.to_int64() > max_secs {
     Err(
-      "FIST_MODEL_COOLDOWN_SECS=\{secs} 超出可表示域：相对当前时刻 '\{now_iso}' 可用上限 \{max_secs} 秒（冷却截止最晚 \{@router.secs_to_iso(bound)}）。更大的值会让 now_secs+secs 在 Int32 下绕回负值 ⇒ secs_to_iso 产出 \"\" ⇒ 冷却被静默清除（BUG-585）。",
+      "FIST_MODEL_COOLDOWN_SECS=\{secs} 超出可表示域：相对当前时刻 '\{now_iso}' 可用上限 \{max_secs} 秒（冷却截止最晚 \{@router.secs_to_iso(bound)}）。更大的值会让 now_secs+secs 越过 ISO 可表示域 ⇒ secs_to_iso 产出 \"\" ⇒ 冷却被静默清除（BUG-585）。",
     )
   } else {
-    Ok(@router.secs_to_iso(now_secs + secs))
+    Ok(@router.secs_to_iso(now_secs + secs.to_int64()))
   }
 }
 

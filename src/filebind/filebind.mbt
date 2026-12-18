@@ -12,8 +12,8 @@
 ///     等待 / 换单 / 协商，而不是被一把无法协商的锁直接挡死。
 ///
 /// **为什么纯逻辑**：TTL 过期必须是**可注入的**（判例-31：造竞态不许 `sleep` 抢时序）。
-/// 本包所有判定都吃 `now : Int32` 参数 ⇒ 过期/有效可以在同一毫秒内用两个不同 now 断言，
-/// 确定性可复现；IO（读账/写账/盖章）留在 `src/server/filebind_tools.mbt`。
+/// 本包所有判定都吃 `now : Int64` 参数 ⇒ 过期/有效可以在同一毫秒内用两个不同 now 断言，
+/// 确定性可复现；epoch 秒自 T0r782 起统一 Int64（不再有 2091 顶）。
 
 ///|
 /// 一条文件绑定。字段与 F094 §3.1 的 `file_binds` 提案对齐，另加 `ns`（多租户隔离档）与
@@ -27,7 +27,7 @@ pub struct FileBind {
   kind : String // file | dir
   scope : String // edit | build
   intent : String
-  bound_at : Int32 // 服务端盖章（秒）
+  bound_at : Int64 // 服务端盖章（秒）
   ttl_secs : Int32 // <=0 表示不自动过期（调用方显式要「长期持有」）
 }
 
@@ -56,7 +56,7 @@ pub struct BindPlanRow {
   path : String
   verdict : BindVerdict
   holder : String // 冲突时 = 现持有者（点名对象）；否则 = 本次请求者
-  bound_at : Int32 // 冲突时 = 现持有者的绑定时刻
+  bound_at : Int64 // 冲突时 = 现持有者的绑定时刻
   ttl_secs : Int32 // 冲突时 = 现持有者的 TTL
 }
 
@@ -129,21 +129,21 @@ pub fn fb_key(ns : String, project_dir : String, path : String) -> String {
 
 ///|
 /// 是否过期。`ttl_secs <= 0` ⇒ 永不过期（调用方显式要长期持有）。
-/// 判据写成 `now - bound_at` 而不是 `bound_at + ttl`，避免 Int32 相加溢出。
-pub fn fb_expired(b : FileBind, now : Int32) -> Bool {
+/// 判据写成 `now - bound_at` 而不是 `bound_at + ttl`，避免相加溢出。
+pub fn fb_expired(b : FileBind, now : Int64) -> Bool {
   if b.ttl_secs <= 0 {
     return false
   }
-  now - b.bound_at >= b.ttl_secs
+  now - b.bound_at >= b.ttl_secs.to_int64()
 }
 
 ///|
 /// 剩余秒数：`-1` = 永不过期，`0` = 已过期（不返回负数，免得调用方把负数当"负剩余"读）。
-pub fn fb_remaining(b : FileBind, now : Int32) -> Int32 {
+pub fn fb_remaining(b : FileBind, now : Int64) -> Int64 {
   if b.ttl_secs <= 0 {
-    return -1
+    return -1L
   }
-  let left = b.bound_at + b.ttl_secs - now
+  let left = b.bound_at + b.ttl_secs.to_int64() - now
   if left < 0 {
     0
   } else {
@@ -160,7 +160,7 @@ pub fn fb_remaining(b : FileBind, now : Int32) -> Int32 {
 pub fn fb_decide(
   existing : FileBind?,
   holder : String,
-  now : Int32,
+  now : Int64,
 ) -> BindVerdict {
   match existing {
     None => BndNew
@@ -224,7 +224,7 @@ pub fn fb_plan_bind(
   project_dir : String,
   paths : Array[String],
   holder : String,
-  now : Int32,
+  now : Int64,
   ttl_secs : Int32,
 ) -> Array[BindPlanRow] {
   let rows : Array[BindPlanRow] = []
@@ -305,7 +305,7 @@ pub fn fb_apply_bind(
   kind : String,
   scope : String,
   intent : String,
-  now : Int32,
+  now : Int64,
   ttl_secs : Int32,
 ) -> Array[FileBind] {
   let out : Array[FileBind] = []
@@ -442,7 +442,7 @@ pub fn fb_apply_release(
 ///|
 /// **过期与仍有效分开计数**（BUG-74 同族：两栏不许混读——`total` 大不等于"这么多人在改"，
 /// 其中可能有没人释放的过期残留）。返回 `(valid, expired)`。
-pub fn fb_counts(bs : Array[FileBind], now : Int32) -> (Int32, Int32) {
+pub fn fb_counts(bs : Array[FileBind], now : Int64) -> (Int32, Int32) {
   let mut valid = 0
   let mut expired = 0
   for b in bs {
@@ -480,7 +480,7 @@ pub fn fb_release_name(v : ReleaseVerdict) -> String {
 
 ///|
 /// 绑定行 → JSON（回执的单条结果；`ok` 只对成功三态为 true）。
-pub fn fb_row_json(r : BindPlanRow, now : Int32) -> Json {
+pub fn fb_row_json(r : BindPlanRow, now : Int64) -> Json {
   let ok = match r.verdict {
     BndNew | BndRenewed | BndReclaimed => true
     _ => false
@@ -493,11 +493,11 @@ pub fn fb_row_json(r : BindPlanRow, now : Int32) -> Json {
   m.set("bound_at", Json::number(r.bound_at.to_double()))
   m.set("ttl_secs", Json::number(r.ttl_secs.to_double()))
   let left = if r.ttl_secs <= 0 {
-    -1
+    -1L
   } else {
-    let x = r.bound_at + r.ttl_secs - now
+    let x = r.bound_at + r.ttl_secs.to_int64() - now
     if x < 0 {
-      0
+      0L
     } else {
       x
     }
@@ -526,7 +526,7 @@ pub fn fb_entry_json(b : FileBind) -> Json {
 ///|
 /// 状态行：条目 + 派生读数（`expired` / `remaining_secs`）。**过期项不隐藏**——
 /// 隐藏了就没人知道"这个文件还被一个死掉的 agent 占着"。
-pub fn fb_status_json(b : FileBind, now : Int32) -> Json {
+pub fn fb_status_json(b : FileBind, now : Int64) -> Json {
   let m : Map[String, Json] = Map([])
   m.set("ns", Json::string(b.ns))
   m.set("project_dir", Json::string(b.project_dir))
@@ -560,7 +560,7 @@ pub fn fb_of_json(j : Json) -> FileBind? {
     kind: fb_js(j, "kind"),
     scope: fb_js(j, "scope"),
     intent: fb_js(j, "intent"),
-    bound_at: fb_ji(j, "bound_at"),
+    bound_at: fb_jl(j, "bound_at"),
     ttl_secs: fb_ji(j, "ttl_secs"),
   })
 }
@@ -588,6 +588,19 @@ fn fb_ji(j : Json, key : String) -> Int32 {
         _ => 0
       }
     _ => 0
+  }
+}
+
+///|
+/// 取整数字段（缺省 0L，epoch 秒用 Int64 承载）。
+fn fb_jl(j : Json, key : String) -> Int64 {
+  match j {
+    Object(m) =>
+      match m.get(key) {
+        Some(Number(n, ..)) => n.to_int64()
+        _ => 0L
+      }
+    _ => 0L
   }
 }
 

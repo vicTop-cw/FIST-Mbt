@@ -944,7 +944,7 @@ fn advance_from_running(
         if t0 < 0 || t1 < 0 {
           false
         } else {
-          t1 - t0 >= timeout_sec
+          t1 - t0 >= timeout_sec.to_int64()
         }
       }
       if stale {

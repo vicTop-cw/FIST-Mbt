@@ -36,41 +36,35 @@
 let bug585_now = "2026-09-23T16:00:00Z"
 
 ///|
-/// 复现格（修前必红 = 见文件头变异对照第一发）：荒谬的 `FIST_MODEL_COOLDOWN_SECS`
-/// 必须**显式报错**并点名配置项与可用上限，绝不产出 ""。
-test "bug585_absurd_cooldown_secs_is_rejected_not_silently_cleared" {
+/// 复现格（T0r782 后语义）：旧 Int32 加法在 `now_secs≈1.77e9` 时被 4e8 秒绕回负值 ⇒ "";
+/// 改 Int64 承载后，同一 secs 必须给出可往返的真实截止（BUG-585 的「静默清除」结构性关闭）。
+test "bug585_huge_int32_secs_no_longer_wraps_cooldown" {
   let now_secs = @router.iso_to_secs(bug585_now)
   assert_eq(@router.secs_to_iso(now_secs), bug585_now) // 前提可核对：被加数就是这一秒
-  // 修前的病灶：这一步在 Int32 下绕回负值，secs_to_iso 产出 ""（不报错、不回执）
   let hostile = 400000000
   assert_true(
-    now_secs.to_int64() + hostile.to_int64() > 2147483647L,
-    msg="前提：该 secs 确实越过 Int32 上界（否则本格测不到绕回）",
+    now_secs + hostile.to_int64() > 2147483647L,
+    msg="前提：该 secs 确实越过旧 Int32 上界（否则本格测不到绕回）",
   )
   match mr_cooldown_deadline(bug585_now, hostile) {
-    Err(e) => {
-      assert_true(
-        e.contains("FIST_MODEL_COOLDOWN_SECS"),
-        msg="错误文案必须点名配置项名，实际=\{e}",
+    Ok(s) => {
+      assert_false(
+        s == "",
+        msg="截止不得为空串（修前绕回后的病态落点）",
       )
-      // 可用上限从当前 now_secs 按公式推导，不写死年份常数
-      let bound = @router.iso_domain_upper_secs()
-      let max_secs = bound - now_secs
-      assert_true(
-        e.contains(max_secs.to_string()),
-        msg="错误文案必须给出可用上限 \{max_secs}，实际=\{e}",
+      assert_eq(
+        @router.iso_to_secs(s),
+        now_secs + hostile.to_int64(),
+        msg="截止必须逐秒等于 now+secs（Int64 加法不绕回）",
       )
-      assert_true(max_secs > 0 && max_secs < hostile)
     }
-    Ok(s) =>
-      abort(
-        "荒谬 secs 被静默采纳，得到 cool_until='\{s}'（BUG-585 本体）",
-      )
+    Err(e) =>
+      abort("Int64 承载下 Int32 secs 不应越域，实得 Err：\{e}")
   }
-  // 更大的值（bug_parse_int 的上限附近）同样拒绝，不许「越界越深越像成功」
+  // bug_parse_int 上限附近同样必须给出合法截止
   match mr_cooldown_deadline(bug585_now, 999999999) {
-    Err(_) => ()
-    Ok(s) => abort("secs=999999999 仍被静默采纳：'\{s}'")
+    Ok(s) => assert_false(s == "", msg="secs=999999999 产出空串")
+    Err(e) => abort("secs=999999999 被拒（Int64 下不应越域）：\{e}")
   }
 }
 
@@ -178,7 +172,9 @@ test "bug585_cooldown_setting_distinguishes_unset_from_invalid" {
   match mr_cooldown_secs_setting(Some("400000000")) {
     Ok(v) => assert_eq(v, 400000000)
     Err(e) =>
-      abort("Int32 内的超域值应走到既有 deadline 域守卫：\{e}")
+      abort(
+        "解析层只应拒绝非正整数，不应替 deadline 域守卫做决定：\{e}",
+      )
   }
 }
 
@@ -229,26 +225,32 @@ test "bug585_record_failure_env_contract" {
 }
 
 ///|
-/// 边界格：域上界的**两侧各一格** + 「上界本身必须是 iso_to_secs 的域，不是 Int32 max」。
+/// 边界格：域上界 = `iso_to_secs` 自己的 9999 自然上界（T0r782 取消 2037/2091 顶）；
+/// Int32 配置上限（约 2e9）远小于该域，故越界档只能从「时钟已贴域上界」那一侧构造。
 test "bug585_cooldown_deadline_domain_edge_two_sides" {
   let now_secs = @router.iso_to_secs(bug585_now)
   let bound = @router.iso_domain_upper_secs()
   // 派生上界必须 == iso_to_secs 自己声明的边界（写死 Int32 max 的变异在这里红）
-  assert_eq(bound, @router.iso_to_secs("2037-12-31T23:59:59Z"))
-  assert_true(bound < 2147483647, msg="域上界必须严格小于 Int32 max")
+  assert_eq(bound, @router.iso_to_secs("9999-12-31T23:59:59Z"))
   let max_secs = bound - now_secs
-  // ① 恰好用满：可表示的最晚冷却截止
-  match mr_cooldown_deadline(bug585_now, max_secs) {
-    Ok(s) => assert_eq(s, "2037-12-31T23:59:59Z")
-    Err(e) => abort("恰在域内上界应放行：\{e}")
+  assert_true(
+    max_secs > 2147483647L,
+    msg="域余量必须远大于 Int32 配置上限（否则 4e8 档还会绕回）",
+  )
+  // ① Int32 配置上限附近：仍精确落在域内
+  match mr_cooldown_deadline(bug585_now, 2147483647) {
+    Ok(s) => {
+      assert_false(s == "")
+      assert_eq(
+        @router.iso_to_secs(s),
+        now_secs + 2147483647L,
+        msg="截止必须逐秒等于 now+secs",
+      )
+    }
+    Err(e) => abort("Int32 上限 secs 在 Int64 域内应放行：\{e}")
   }
-  // ② 越界一格：显式 Err（修前这里是「静默 ""」或「2038 假日期」两种坏形态）
-  match mr_cooldown_deadline(bug585_now, max_secs + 1) {
-    Err(_) => ()
-    Ok(s) => abort("越界一格仍被采纳：'\{s}'")
-  }
-  // ③ 时钟已经走到域上界那一秒：可用上限 = 0，任何正 secs 都必须显式拒绝
-  match mr_cooldown_deadline("2037-12-31T23:59:59Z", 1) {
+  // ② 时钟已贴域上界那一秒：可用上限 = 0，任何正 secs 都必须显式拒绝
+  match mr_cooldown_deadline("9999-12-31T23:59:59Z", 1) {
     Err(e) =>
       assert_true(
         e.contains("FIST_MODEL_COOLDOWN_SECS"),
@@ -272,8 +274,8 @@ test "bug585_out_of_domain_clock_is_explicit_error" {
     Ok(s) =>
       abort("非法 now 被静默采纳成假截止 '\{s}'（修前形态）")
   }
-  // 2038 起（声明域外，BUG-218）同样显式失败，不产出假值
-  match mr_cooldown_deadline("2038-01-01T00:00:00Z", 300) {
+  // 2038 已不再是域外（T0r782）；真正域外的 5 位年份必须显式失败，不产出假值
+  match mr_cooldown_deadline("10000-01-01T00:00:00Z", 300) {
     Err(_) => ()
     Ok(s) => abort("域外时钟被静默采纳成假截止 '\{s}'")
   }

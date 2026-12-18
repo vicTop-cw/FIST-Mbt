@@ -76,7 +76,7 @@ pub fn Heartbeat::is_stale(
       if ts_s < 0 {
         false
       } else {
-        now_s - ts_s > timeout_sec
+        now_s - ts_s > timeout_sec.to_int64()
       }
     }
   }

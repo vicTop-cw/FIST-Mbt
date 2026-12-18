@@ -15735,6 +15735,12 @@ src/engine/omega_strong_test.mbt 本次改动：
 - **残余如实记账（不藏）**：主 MCP 路径喂时仍走 `@ops.iso_to_secs`（Int32，ops 域 2024..2091，BUG-218 设计边界）——该域内正性哨兵有效；2091 顶与「@ops.iso_to_secs Int64 变体」属方向③的根除剩余面，主路径未在本单内切 Unix Int64 基（跨时基同库风险见本单隔离结论，收敛须 owner 裁决）。mcpcf 沙箱库既有行为锁 Unix 秒 <2038 为正，与 Int64 直通同基，无需清表。
 - reported_by: lead
 
+### 追记（2026-12-18 / T0r782：残余窗口冻结面收口）
+- **残余面已清**：上段点名的「主 MCP 路径仍走 Int32 `@ops.iso_to_secs`、2091 顶」本轮随 T0r782 根除——`src/ops/ops_ts.mbt` 的 `iso_to_secs` 改为 **Int64 承载**（`iso_to_secs_i64` 改为同实现别名），取消 2091 上界，只保留 4 位年份自然上限 9999；`src/router/model_router.mbt` 的 `iso_to_secs`/`secs_to_iso`/`iso_domain_upper_secs`/`window_*`/`in_cooldown` 同步 Int64 并取消 2037 顶；filebind 的 `bound_at` 与全部消费面（ops_heal/cleanup/heartbeat/pipeline/watchdog/board_ascii/server 心跳间隔）随之为 Int64。
+- **验证**：`python scripts/moon_test_env.py --target js` = `Total tests: 2188, passed: 2188, failed: 0`；`moon check` rc=0；`check_fmt_gate` PASS。行为锁按新口径改写（`ops_ts_wbtest` / `model_router_wbtest` / `model_router_bug586_wbtest` / `model_router_ops_bug585_wbtest` / `iso_secs_cross_wbtest`）。
+- **口径变化如实登记**：2038/2099 等旧「域外年份」现在是合法时钟值，`in_cooldown` 对 2099 截止按真实时序判为冷却（旧测试的 fail-open 期望已按新语义改写）；非法串/5 位年份仍是 -1 哨兵。BUG-584 的「>2037 窗口冻结」残余因此关闭。
+- reported_by: deveco-agent
+
 ## BUG-584 [2026-11-09T13:14:00Z] [high] FIXED
 - summary: `ModelQuota::in_cooldown` 的 BUG-206 fail-open 意图**只落在 cool 臂**，now 臂没防 ⇒ `iso_to_secs` 的 -1 域外/非法哨兵让 `-1 < cool_secs` 恒真 ⇒ 模型永久锁死（坏 now 串今天即可达，不必等 2037）
 - detail: 定位：`src/router/model_router.mbt:163-175`（修前）——`:172` 已有 `cool_secs <= 0 ⇒ return false`，注释自述「比永久锁死可恢复」，而 now 侧无同判；`iso_to_secs` 声明域 1970..2037（BUG-218），域外/非法返回 -1。`quota_admitted`/`pool_pick` 永久跳过该模型，且 `mark_failure("")` 解不开（锁死的是判定不是数据）。同形：`window_expired` 靠 `elapsed >= 0` 这一**算术巧合**拒绝过期（结论正确但形状不可辨）。与 BUG-580（静默清零提醒）、BUG-206（cool 臂绕回）同族：**半截守卫**——同一意图只实现一半，另一半静默反向。
@@ -15746,6 +15752,7 @@ src/engine/omega_strong_test.mbt 本次改动：
 - 修法：`src/router/model_router.mbt:181-183` 补 now 臂同判 `if now_secs <= 0 { return false }`（与 cool 臂口径一致，**epoch-0 也按哨兵处理**并写进锁，防后人把 `<=0` 当笔误改回 `<0`）；`:724-736` 把 `window_expired` 靠算术巧合的 `elapsed >= 0` 改成显式一行 `if elapsed < 0 { return false }`——该臂**刻意与 in_cooldown 反方向**维持 fail-closed（过期分支会把 `used` 清零并把坏 `now` 写成新起点＝「用坏时钟清账」，R231 已锁；上游 `window_reset_check` 的 `now_s < 0 ⇒ 0 次重置` 是同方向）。不改 `iso_to_secs` 声明域（1970..2037，BUG-218 设计边界）。
 - 行为面变化：域外/非法 `now` 从「模型被永久跳过且 `mark_failure("")` 解不开」变成「冷却判定放行，下一次 `mark_failure` 用合法时间戳自然重置」；`window_expired` 行为逐字不变（只是判定形状从算术巧合变成显式分支）。
 - 残余风险如实记账（**不在本门里偷偷绕过**）：墙钟越过声明域（>2037）⇒ 窗口永不 expired ⇒ 用量只增不减 ⇒ 最终 `available=false`。关闭条件是时钟 Int64 化迁移（见 BUG-583 方向③），不是把坏时间戳当成一次重置。
+- **残余已关闭（2026-12-18 / T0r782 追记）**：`iso_to_secs` 与 router 时间基元均已 Int64 化、2037 顶取消（详见 BUG-583 同名追记）⇒ 「>2037 窗口冻结」不再成立；非法串仍是负数哨兵，fail-closed 方向不变。
 - 回归锁：`src/router/model_router_bug584_wbtest.mbt` 7 格（哨兵臂复现 / cool 臂口径 / 正常路径不变 / window_expired 反方向三格 / 边界）。
 - 变异对照真跑（车道 G，统帅复跑全量覆盖）：M1 撤 `in_cooldown` now 臂守卫 ⇒ router `Total tests: 237, passed: 232, failed: 5`；M2 把 `elapsed < 0` 臂翻成 `return true` ⇒ `237/234/failed: 3`（除本单锁外还抓到 R231 原锁 `model_router_window_wbtest.mbt:67` 与 `rx_rate_limit_wbtest.mbt:95`，证明该臂真在看）；M5 把派生上界改写成 Int32 max ⇒ `237/234/failed: 3`。三发均已逐字还原并复绿。
 - 终审读数（统帅复跑，非转抄）：全量 `python scripts/moon_test_env.py --target js` = `Total tests: 2053, passed: 2053, failed: 0`（基线 2036 + 本批 17 格）；`check_fmt_gate` PASS；`moon info` 后 `.mbti` 仅纯增量两行（`iso_domain_upper_secs` / `window_deadline_iso`），零 pub 签名破坏；调用面普查：新算式与 `in_cooldown`/`window_expired`/`next_switch_at` 在 `src/router`+`src/server` 之外零引用 ⇒ 两包全量即完整爆炸半径。
@@ -16475,3 +16482,11 @@ src/engine/omega_strong_test.mbt 本次改动：
 ## 运行实录（2026-12-14 · BUG-565 B 半补丁部署）
 - **补丁**：`%LOCALAPPDATA%\FIST-Mbt\serve-launcher.cjs` 的 `log()` 改为 `quiet && !m.startsWith('FATAL')` 才静默——FATAL 行（gateway not found / no usable bundle 等）在 quiet 下也输出，修「call 路由失败 rc=1 零输出」。
 - **验证**：`FIST_MBT_REPO=不存在目录 node serve-launcher.cjs call version` → stderr 打出 `[fist-mbt-launcher] FATAL gateway not found: …\scripts\fist.py`（修前零字节）；正常路由 call 网关应答正常零回归。temp 下的 orig/patched 副本已不在（未保留），本次以现行启动器直接落补丁并当场复验。
+## BUG-661 [2026-12-15T14:13:24Z] [medium] OPEN
+- summary: Windows 本机 Spark Python worker 在身份 mapInArrow 与普通 RDD map 均 EOF，阻塞 TQL Arrow UDF 端到端验收
+- detail: T0r4/exec_t3 实测 PySpark 4.1.1 + Store Python3.13、Python3.12 及 Spark3.5.0 均出现 Python worker exited unexpectedly/EOFException；身份 mapInArrow 已收到批次后仍崩溃，普通 parallelize map 也失败。故目前不能归因于 TNR 桥。日志：.tnr_tmp/spark-identity-probe.log、spark-plain-probe.log、tsql-spark-local.log。协议层 tql/spark/test_arrow_protocol.py 11/11 与 Rust 4/4 已由 exec_commander 复验。T7 优先 WSL2/健康 Linux 验证。
+- reported_by: exec_commander
+## BUG-662 [2026-12-15T22:07:26Z] [medium] OPEN
+- summary: TNR debug 解释器深层嵌套布尔表达式栈溢出，TQL 已用分步 mask 变量规避
+- detail: T0r9 两例：NOT(c2<100 AND NOT(c0=1)) 与多层括号 OR，在 target/debug/tnr.exe 均 0xC00000FD；release 返回0。最小证据 tql/out/stackprobe/query_gen.tnr、stackprobe2/query_gen.tnr，以及 tql/out/predicate_stack/probe_debug.log。TQL 生成层 Convert-TqlPredicateToMaskStatements 已拆成 pm1..pmN 并恢复17/17，无需把此规避当成核心修复。后续核心应定位 debug 表达式递归/求值栈限制并加最小回归；不得据此宣称 release 与 debug 语义完全等价。
+- reported_by: exec_commander

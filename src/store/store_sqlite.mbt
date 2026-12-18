@@ -442,7 +442,7 @@ pub fn SqliteStore::fb_release_task(
 pub fn SqliteStore::fb_purge_expired(
   self : SqliteStore,
   ns : String,
-  now : Int32,
+  now : Int64,
 ) -> Int32 {
   match self.db {
     None => 0
@@ -457,7 +457,7 @@ pub fn SqliteStore::fb_purge_expired(
           ignore(
             stmt.bind(1, @sqlite.SqlValue::Text(@encoding.encode(UTF8, ns))),
           )
-          ignore(stmt.bind(2, @sqlite.SqlValue::Int(now)))
+          ignore(stmt.bind(2, @sqlite.SqlValue::Int64(now)))
           ignore(stmt.execute())
           stmt.finalize()
           n = 1

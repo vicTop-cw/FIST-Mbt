@@ -315,7 +315,7 @@ pub fn SqliteStore::executor_clear(Self) -> Bool
 pub fn SqliteStore::executor_list(Self) -> Array[(String, String, String)]
 pub fn SqliteStore::executor_save(Self, name~ : String, abilities_json~ : String, created_at~ : String) -> Result[String, String]
 pub fn SqliteStore::fb_list_rows(Self, String, String) -> Array[@filebind.FileBind]
-pub fn SqliteStore::fb_purge_expired(Self, String, Int32) -> Int32
+pub fn SqliteStore::fb_purge_expired(Self, String, Int64) -> Int32
 pub fn SqliteStore::fb_release_task(Self, String, String, String) -> Int32
 pub fn SqliteStore::fb_txn(Self, String, String, (Array[@filebind.FileBind]) -> Array[@filebind.FileBind]) -> Bool
 pub fn SqliteStore::get_spec(Self, String) -> SpecRecord?

@@ -6,7 +6,7 @@
 
 ///|
 fn rt_at(day : Int32, hour : Int32) -> String {
-  secs_to_iso(1790000000 + day * 86400 + hour * 3600)
+  secs_to_iso(1790000000L + day.to_int64() * 86400L + hour.to_int64() * 3600L)
 }
 
 ///|
@@ -84,16 +84,15 @@ test "rt_2_非法时间戳一律 -1，绝不当成 0 秒" {
 }
 
 ///|
-// R12-R6 bugfind（BUG-218）：Y2038 溢出——days_from_civil*86400 在 Int32 下溢出。
-// 2038-12-31 → days=25201, *86400 = 2.18e9 > 2^31-1（Y2038 问题）。
-// 2037-12-31 → days=24836, *86400 ≈ 2.15e9 < 2^31-1，安全。
-test "rt_2b_Y2038 边界：2037 合法、2038 溢出返回 -1（BUG-218）" {
-  // 2037 是 Int32 下最大安全年份
+// T0r782：epoch 秒改 Int64 承载，Y2038 不再溢出（旧 BUG-218 的 2037 顶已消除）。
+test "rt_2b_Y2038 边界：2038 与 9999 均合法，越出 4 位年份才返回 -1" {
   assert_true(iso_to_secs("2037-12-31T00:00:00Z") > 0)
-  // 2038 起溢出，修复后返回 -1 而不是乱数
-  assert_eq(iso_to_secs("2038-01-01T00:00:00Z"), -1)
-  // 极端 9999 也返回 -1（旧代码 y>9999 形同虚设）
-  assert_eq(iso_to_secs("9999-12-31T23:59:59Z"), -1)
+  // 2038 起仍是合法 epoch 秒（Int64 承载）
+  assert_true(iso_to_secs("2038-01-01T00:00:00Z") > 0)
+  // 9999 是 4 位年份的自然上界，仍可解析
+  assert_true(iso_to_secs("9999-12-31T23:59:59Z") > 0)
+  // 5 位年份（10000）不在 ISO 形状内 ⇒ -1
+  assert_eq(iso_to_secs("10000-01-01T00:00:00Z"), -1)
 }
 
 ///|
@@ -881,23 +880,32 @@ test "cd_3_pool_pick_skips_cooldown" {
 }
 
 ///|
-/// BUG-206：Y2038 后冷却截止静默失效（iso_to_secs 溢出返回 -1）。
-/// 契约：①合法日期正常冷却；②Y2038 后日期 fail-open 放行（不锁死模型，不崩溃）；
-/// ③非法字符串同样放行，绝不把坏时间戳当"永冷却"。
-test "cd_4_Y2038 后冷却截止不锁死模型（BUG-206）" {
+/// BUG-206 / T0r782：2999 这类远期冷却截止——旧 Int32 版 `iso_to_secs` 在 2037 以上返回 -1
+/// ⇒ fail-open 放行；Int64 承载后它是**合法且确实在未来的**截止，必须正常判为在冷却期。
+/// 几何上仍不锁死的只有「非法字符串」这一档（哨兵 fail-open 不变）。
+test "cd_4_远期冷却截止按真实时序判定（T0r782 Int64）" {
   let now = rt_at(0, 0)
   // ① 合法冷却截止（now + 60s）→ 在冷却期
-  let ok = secs_to_iso(iso_to_secs(now) + 60)
+  let ok = secs_to_iso(iso_to_secs(now) + 60L)
   let q = ModelQuota::new(name="free-a", tier=Free, limit=5)
   q.mark_failure(ok)
   if !q.in_cooldown(now) {
     abort("合法冷却截止应处于冷却期")
   }
-  // ② Y2038 后冷却截止 → 放行（不锁死、不崩溃）
+  // ② 远期冷却截止（2099/2999）→ 合法且未到期 ⇒ 在冷却期（旧实现在这里因溢出而误放行）
   let q2 = ModelQuota::new(name="free-b", tier=Free, limit=5)
   q2.mark_failure("2099-01-01T00:00:00Z")
-  if q2.in_cooldown(now) {
-    abort("Y2038 后冷却截止不应锁死模型")
+  if !q2.in_cooldown(now) {
+    abort(
+      "远期合法冷却截止应锁住模型（旧 Int32 溢出误放行）",
+    )
+  }
+  let q4 = ModelQuota::new(name="free-d", tier=Free, limit=5)
+  q4.mark_failure("2999-01-01T00:00:00Z")
+  if !q4.in_cooldown(now) {
+    abort(
+      "2999 冷却截止仍在 Int64 域内，必须按真实时序判为冷却",
+    )
   }
   // ③ 非法冷却截止字符串 → 放行
   let q3 = ModelQuota::new(name="free-c", tier=Free, limit=5)

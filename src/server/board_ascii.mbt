@@ -428,7 +428,7 @@ pub fn render_health_check(tasks : Array[@core.Task], ns : String) -> Json {
   let mut in_flight = 0
   let mut ready = 0
   let mut blocked = 0
-  let done_cycles : Array[Int32] = []
+  let done_cycles : Array[Int64] = []
   for t in tasks {
     match t.status_to_string() {
       "执行中" | "已领取" | "拆分中" => in_flight = in_flight + 1

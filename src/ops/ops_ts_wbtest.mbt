@@ -1,7 +1,8 @@
 ///|
-/// ops_ts_wbtest.mbt —— iso_to_secs 上下界回归（R12-R5，BUG-217）。
-/// 病灶：`if year < 2024` 有下界但无上界，year=9999 时 days*86400 溢出 Int32。
-/// 修复：对称加 `if year > 2091` 上界。
+/// ops_ts_wbtest.mbt —— iso_to_secs 上下界回归（R12-R5 / BUG-217 / T0r782）。
+/// 历史：`if year < 2024` 有下界但无上界，year=9999 时 days*86400 溢出 Int32；
+/// 曾用 `if year > 2091` 封顶。T0r782 把 epoch 秒改为 Int64 承载后，2091 顶消除，
+/// 自然上限只剩 4 位年份的 9999 —— 本文件锁住新的年界口径。
 /// wbtest 原因：`iso_to_secs` 是 pub，但 `parse_digits`/`char_int` 是私有，
 /// 不过本测试只测 pub 接口即可，故用 `_wbtest.mbt` 保持与 ops_ts.mbt 同包。
 test "iso_to_secs: 正常时间戳" {
@@ -24,23 +25,24 @@ test "iso_to_secs: 下界外返回 -1" {
 }
 
 ///|
-test "iso_to_secs: 上界 2092 返回 -1（BUG-217 溢出）" {
-  // 2092 起最坏 case (25203*86400 ≈ 2.18e9) 已越过 Int32
+test "iso_to_secs: 2092 已不再越界（T0r782 消除 2091 顶）" {
+  // 旧 Int32 版在 2092 起 days*86400 ≈ 2.18e9 越界；Int64 承载后必须可解析。
   let s = iso_to_secs("2092-12-31T23:59:59")
-  assert_eq(s, -1)
+  assert_true(s > 2_146_003_199L)
 }
 
 ///|
-test "iso_to_secs: 上界边界 2091 不 panic" {
-  // 2091 是最坏 case 仍 < 2^31-1 的最后一年
+test "iso_to_secs: 旧上界边界 2091 仍可解析" {
   let s = iso_to_secs("2091-01-01T00:00:00")
   assert_true(s >= 0)
 }
 
 ///|
-test "iso_to_secs: 极端 9999 返回 -1（BUG-217 原病灶）" {
+test "iso_to_secs: 4 位年份自然上界 9999 可解析，10000 拒绝" {
   let s = iso_to_secs("9999-12-31T23:59:59")
-  assert_eq(s, -1)
+  assert_true(s > iso_to_secs("2092-12-31T23:59:59"))
+  // 5 位年份不在 ISO 形状内（分隔符位错开）⇒ -1
+  assert_eq(iso_to_secs("10000-01-01T00:00:00"), -1)
 }
 
 ///|

@@ -6,13 +6,13 @@ import {
 }
 
 // Values
-pub fn fb_apply_bind(Array[FileBind], String, String, Array[BindPlanRow], String, String, String, String, String, Int32, Int32) -> Array[FileBind]
+pub fn fb_apply_bind(Array[FileBind], String, String, Array[BindPlanRow], String, String, String, String, String, Int64, Int32) -> Array[FileBind]
 
 pub fn fb_apply_release(Array[FileBind], String, String, Array[ReleaseRow], String, String) -> Array[FileBind]
 
-pub fn fb_counts(Array[FileBind], Int32) -> (Int32, Int32)
+pub fn fb_counts(Array[FileBind], Int64) -> (Int32, Int32)
 
-pub fn fb_decide(FileBind?, String, Int32) -> BindVerdict
+pub fn fb_decide(FileBind?, String, Int64) -> BindVerdict
 
 pub fn fb_decide_release(FileBind?, String, Bool) -> ReleaseVerdict
 
@@ -20,7 +20,7 @@ pub fn fb_default_ttl() -> Int32
 
 pub fn fb_entry_json(FileBind) -> @json.Json
 
-pub fn fb_expired(FileBind, Int32) -> Bool
+pub fn fb_expired(FileBind, Int64) -> Bool
 
 pub fn fb_find_index(Array[FileBind], String, String, String) -> Int32?
 
@@ -38,17 +38,17 @@ pub fn fb_of_json(@json.Json) -> FileBind?
 
 pub fn fb_path_ok(String) -> Bool
 
-pub fn fb_plan_bind(Array[FileBind], String, String, Array[String], String, Int32, Int32) -> Array[BindPlanRow]
+pub fn fb_plan_bind(Array[FileBind], String, String, Array[String], String, Int64, Int32) -> Array[BindPlanRow]
 
 pub fn fb_plan_release(Array[FileBind], String, String, Array[String], String, String, String, Bool) -> Array[ReleaseRow]
 
 pub fn fb_release_name(ReleaseVerdict) -> String
 
-pub fn fb_remaining(FileBind, Int32) -> Int32
+pub fn fb_remaining(FileBind, Int64) -> Int64
 
-pub fn fb_row_json(BindPlanRow, Int32) -> @json.Json
+pub fn fb_row_json(BindPlanRow, Int64) -> @json.Json
 
-pub fn fb_status_json(FileBind, Int32) -> @json.Json
+pub fn fb_status_json(FileBind, Int64) -> @json.Json
 
 pub fn fb_verdict_name(BindVerdict) -> String
 
@@ -59,7 +59,7 @@ pub struct BindPlanRow {
   path : String
   verdict : BindVerdict
   holder : String
-  bound_at : Int32
+  bound_at : Int64
   ttl_secs : Int32
 }
 
@@ -80,7 +80,7 @@ pub struct FileBind {
   kind : String
   scope : String
   intent : String
-  bound_at : Int32
+  bound_at : Int64
   ttl_secs : Int32
 }
 

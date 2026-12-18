@@ -18,13 +18,14 @@ pub fn cleanup_archived(
   if now_s < 0 || retention_days < 0 {
     return Err("cleanup: 非法时间戳或保留期")
   }
-  // retention_days 上限：使 retention_days*86400 <= Int32 上界，即 <= 24855 天
+  // retention_days 上限：使 retention_days*86400 落在 Int32 内（时限量本身不是 epoch，
+  // 保留旧口径零回归；epoch 秒已由 T0r782 统一 Int64）。
   if retention_days > 24855 {
     return Err(
       "cleanup: 保留期过大（>24855 天，会溢出 32 位秒数）",
     )
   }
-  let threshold = now_s - retention_days * 86400
+  let threshold = now_s - retention_days.to_int64() * 86400L
   let removed : Array[String] = []
   for t in engine.list_all() {
     if t.get_status().to_string() == "已归档" {

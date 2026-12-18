@@ -168,18 +168,20 @@ pub fn ModelQuota::in_cooldown(self : ModelQuota, now_iso : String) -> Bool {
   }
   let now_secs = iso_to_secs(now_iso)
   let cool_secs = iso_to_secs(self.cooldown_until)
-  // 冷却截止超 Y2038 时 iso_to_secs 溢出返回 -1（BUG-206）：此时 `now_secs < cool_secs`
-  // 会因 `now < -1` 恒为 false，导致冷却形同虚设。fail-open 放行（模型可被再次采用），
-  // 让下一次 mark_failure 用合法时间戳自然重置冷却；比永久锁死可恢复。
+  // 冷却截止越出可表示域（T0r782 后=5 位年份，ISO 形状外）时 `iso_to_secs` 返回 -1：
+  // 此时 `now_secs < cool_secs` 会因 `now < -1` 恒为 false，导致冷却形同虚设。
+  // fail-open 放行（模型可被再次采用），让下一次 mark_failure 用合法时间戳自然重置冷却；
+  // 比永久锁死可恢复。⇒ Int64 承载后 2038/2099 这类日期已是合法域内值，按真实时序判，
+  // 不再走这条哨兵。
   if cool_secs <= 0 {
     return false
   }
   // BUG-584：上面那段意图（「比永久锁死可恢复」）此前**只落在 cool 臂**，now 臂没防——
   // `iso_to_secs(now_iso)` 的 -1 域外/非法哨兵让 `-1 < cool_secs` **恒真** ⇒ 模型被
   // **永久锁死**（`quota_admitted`/`pool_pick` 永久跳过，`mark_failure("")` 也解不开：
-  // 锁死的是判定而不是数据）。now 超声明域（>2037，BUG-218）之外，**坏 now 串今天就能
-  // 到达这一格**。同因同判：now 侧同样 fail-open，`<= 0` 与 cool 臂口径一致
-  //（epoch-0 那格也按哨兵处理——1970 墙钟不是本模块的正常输入，锁死比放行更糟）。
+  // 锁死的是判定而不是数据）。**坏 now 串今天就能到达这一格**。同因同判：now 侧同样
+  // fail-open，`<= 0` 与 cool 臂口径一致（epoch-0 那格也按哨兵处理——1970 墙钟不是
+  // 本模块的正常输入，锁死比放行更糟）。
   if now_secs <= 0 {
     return false
   }
@@ -502,23 +504,23 @@ fn days_from_civil(y : Int32, m : Int32, d : Int32) -> Int32 {
 }
 
 ///|
-/// epoch 天到 civil 日期（inverse）
-fn civil_from_days(z : Int32) -> (Int32, Int32, Int32) {
-  let z2 = z + 719468
-  let era = (if z2 >= 0 { z2 } else { z2 - 146096 }) / 146097
-  let doe = z2 - era * 146097
-  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-  let yy = yoe + era * 400
-  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-  let mp = (5 * doy + 2) / 153
-  let d = doy - (153 * mp + 2) / 5 + 1
-  let m = if mp < 10 { mp + 3 } else { mp - 9 }
-  let y = if m <= 2 { yy + 1 } else { yy }
+/// epoch 天到 civil 日期（inverse；Int64 —— T0r782 取消 Int32 承载）
+fn civil_from_days_i64(z : Int64) -> (Int64, Int64, Int64) {
+  let z2 = z + 719468L
+  let era = (if z2 >= 0L { z2 } else { z2 - 146096L }) / 146097L
+  let doe = z2 - era * 146097L
+  let yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+  let yy = yoe + era * 400L
+  let doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+  let mp = (5L * doy + 2L) / 153L
+  let d = doy - (153L * mp + 2L) / 5L + 1L
+  let m = if mp < 10L { mp + 3L } else { mp - 9L }
+  let y = if m <= 2L { yy + 1L } else { yy }
   (y, m, d)
 }
 
 ///|
-fn two(v : Int32) -> String {
+fn two(v : Int64) -> String {
   let d1 = v / 10
   let d2 = v % 10
   "\{d1}\{d2}"
@@ -547,12 +549,16 @@ fn days_in_month(y : Int32, m : Int32) -> Int32 {
 }
 
 ///|
-/// ISO8601 → epoch 秒；非法/越界/缺位一律返回 -1（调用方必须显式处理，不得当作 0 秒）
-pub fn iso_to_secs(s : String) -> Int32 {
+/// ISO8601 → epoch 秒（Int64）；非法/越界/缺位一律返回 -1（调用方必须显式处理，不得当作 0 秒）。
+///
+/// T0r782 / BUG-584 残余：epoch 秒统一以 Int64 承载 ⇒ **取消 2037 上界**（旧实现为
+/// `days*86400` 不越过 Int32 才把年界压在 2037，导致墙钟越过该域后窗口永不 expired、
+/// 用量只增不减的「窗口冻结」）。现在年界只剩 4 位定点的自然上限 9999。
+pub fn iso_to_secs(s : String) -> Int64 {
   let cs = s.to_array()
   // 最少 "YYYY-MM-DDThh:mm:ss" = 19 个字符
   if cs.length() < 19 {
-    return -1
+    return -1L
   }
   let mut dig : Array[Int32] = []
   for c in cs {
@@ -568,7 +574,7 @@ pub fn iso_to_secs(s : String) -> Int32 {
     }
   }
   if bad_digit {
-    return -1
+    return -1L
   }
   // 分隔符必须"非数字"，且形状必须是 - - T : : （用显式 String 绑定，避免 StringView/String 混比）
   let dash : Char = '-'
@@ -581,7 +587,7 @@ pub fn iso_to_secs(s : String) -> Int32 {
     cs[13] == colon &&
     cs[16] == colon
   if !sep_ok {
-    return -1
+    return -1L
   }
   let y = dig[0] * 1000 + dig[1] * 100 + dig[2] * 10 + dig[3]
   let mo = dig[5] * 10 + dig[6]
@@ -589,72 +595,74 @@ pub fn iso_to_secs(s : String) -> Int32 {
   let h = dig[11] * 10 + dig[12]
   let mi = dig[14] * 10 + dig[15]
   let sec = dig[17] * 10 + dig[18]
-  // R12-R6 bugfind（BUG-218）：`days_from_civil(y,...)*86400` 在 Int32 下溢出——
-  // y 本身在 Int32 内安全（max 9999），但 days*86400 = 2.5e11 远超 2^31-1。
-  // 实测 Y2038 问题：2038-12-31 → days=25201, *86400 = 2.18e9 > 2^31-1。
-  // 最大安全年份是 **2037**（2037-12-31 → 24836*86400 ≈ 2.15e9 < 2^31-1）。
-  // 旧代码 `y > 9999` 形同虚设——它允许 y 到 9999，而 2038 起就溢出。
-  // 收窄到 `y > 2037`（与 ops_ts 的 BUG-217 不同口径：model_router 用 1970 epoch，
-  // ops_ts 用 2024 参考，故安全年份边界不同）。
+  // T0r782：Int64 承载后取消 2037 上界（旧界是 BUG-218 为防 `days*86400` 越过 Int32
+  // 而设，越界会让「墙钟已过域、窗口永不 expired」）。年份是 4 位定点，自然上限 9999。
   if y < 1970 ||
-    y > 2037 ||
+    y > 9999 ||
     mo < 1 ||
     mo > 12 ||
     d < 1 ||
     d > days_in_month(y, mo) {
-    return -1
+    return -1L
   }
   if h > 23 || mi > 59 || sec > 60 {
-    return -1
+    return -1L
   }
-  days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + sec
+  days_from_civil(y, mo, d).to_int64() * 86400L +
+  h.to_int64() * 3600L +
+  mi.to_int64() * 60L +
+  sec.to_int64()
 }
 
 ///|
-/// epoch 秒 → ISO8601(UTC)；负秒返回 ""（源项目会产出错误日期）
-pub fn secs_to_iso(secs : Int32) -> String {
+/// epoch 秒 → ISO8601(UTC)；负秒或年份超出 9999 返回 ""
+pub fn secs_to_iso(secs : Int64) -> String {
   if secs < 0 {
     return ""
   }
-  let days = secs / 86400
-  let rem = secs % 86400
-  let (y, m, d) = civil_from_days(days)
+  let days = secs / 86400L
+  let rem = secs % 86400L
+  let (y, m, d) = civil_from_days_i64(days)
+  if y < 1970 || y > 9999 {
+    return ""
+  }
   let h = rem / 3600
   let mi = rem % 3600 / 60
   let s = rem % 60
-  let y4 = if y < 1000 { "0" + y.to_string() } else { y.to_string() }
+  let y4 = if y < 1000L { "0" + y.to_string() } else { y.to_string() }
   "\{y4}-\{two(m)}-\{two(d)}T\{two(h)}:\{two(mi)}:\{two(s)}Z"
 }
 
 // ---------------------------------------------------------------------------
 // BUG-584/585/586 同族的**可表示域**基元（时间戳加法的唯一算式口径）
 //
-// `iso_to_secs` 的声明域是 1970..2037（BUG-218：`days*86400` 在 Int32 下 2038 起溢出，
-// 越界一律 -1 哨兵）。所有「时间戳 + 秒数」的算式都必须先对着这个域做判据，再落地成
-// ISO —— 否则 Int32 加法绕回负值 ⇒ `secs_to_iso` 产出 "" ⇒ 冷却被**静默清除**（BUG-585）、
-// 或写出 `iso_to_secs` 读不回来的 2038 假日期（BUG-586）。
+// T0r782：`iso_to_secs` 已改 Int64 承载，声明域是 1970..9999（旧 2037/2091 顶已消除；
+// 5 位年份越界一律 -1 哨兵）。所有「时间戳 + 秒数」的算式仍须先对着这个域做判据，再落地成
+// ISO —— 否则越过 4 位年份或遇到非法串 ⇒ `secs_to_iso` 产出 "" ⇒ 冷却被**静默清除**
+//（BUG-585），或写出读不回来的假日期（BUG-586）。
 // ---------------------------------------------------------------------------
 
 ///|
 /// `iso_to_secs ∘ secs_to_iso` 往返成立的**最大 epoch 秒**（可表示域上界）。
 ///
-/// 刻意**不写死年份/秒数常数**：2037 那格边界是 `iso_to_secs` 自己定的（BUG-218），
-/// 这里按「往返成立」这一**定义**反解——谓词对 s 单调（域内往返成立是前缀，越界一律假），
-/// 故二分有效。将来把边界放宽（时钟 Int64 化、E1 同族）时这里自动跟着走，
+/// 刻意**不写死年份/秒数常数**：上界是 `iso_to_secs` 自己定的（T0r782 后为 4 位年份
+/// 9999），这里按「往返成立」这一**定义**反解——谓词对 s 单调（域内往返成立是前缀，越界一律假），
+/// 故二分有效。将来把边界放宽时这里自动跟着走，
 /// 不留第二份需要人肉同步的口径（判例：同一规则多份实现 = 下一颗漂移雷）。
 /// `2147483647` 是 **Int32 类型**的机器上界，不是域上界，故不作为「年份常数」看待。
-pub fn iso_domain_upper_secs() -> Int32 {
-  let roundtrip_ok = fn(s : Int32) -> Bool { iso_to_secs(secs_to_iso(s)) == s }
+/// T0r782：域上界改为 Int64 搜索空间（上限 9999 由 `iso_to_secs` 的年份校验定义）。
+pub fn iso_domain_upper_secs() -> Int64 {
+  let roundtrip_ok = fn(s : Int64) -> Bool { iso_to_secs(secs_to_iso(s)) == s }
   // 不变式：roundtrip_ok(lo) == true、roundtrip_ok(hi) == false
-  let mut lo = 0
-  let mut hi : Int32 = 2147483647
-  if !roundtrip_ok(lo) || roundtrip_ok(hi) {
+  let mut lo = 0L
+  let mut hi : Int64 = 9223372036854775807L
+  if !roundtrip_ok(lo) || roundtrip_ok(hi) || hi - lo < 1L {
     // 谓词不再单调 = iso_to_secs/secs_to_iso 的边界被改坏；宁可回 0（调用方的域校验
     // 会因此拒绝一切非零秒数 = 显式失败），也不冒「上界算大 ⇒ 绕回又回来了」的险。
-    return 0
+    return 0L
   }
-  while hi - lo > 1 {
-    let mid = lo + (hi - lo) / 2
+  while hi - lo > 1L {
+    let mid = lo + (hi - lo) / 2L
     if roundtrip_ok(mid) {
       lo = mid
     } else {
@@ -681,10 +689,11 @@ pub fn window_deadline_iso(now : String, window_seconds : Int32) -> String {
     return ""
   }
   let bound = iso_domain_upper_secs()
-  if window_seconds > bound - s {
+  let w = window_seconds.to_int64()
+  if w > bound - s {
     secs_to_iso(bound)
   } else {
-    secs_to_iso(s + window_seconds)
+    secs_to_iso(s + w)
   }
 }
 
@@ -709,14 +718,14 @@ pub fn window_deadline_iso(now : String, window_seconds : Int32) -> String {
 
 ///|
 /// 窗口已流逝秒数；任一端 ISO 非法 → -1（调用方必须显式处理，不得当成 0 秒）
-pub fn window_elapsed_secs(window_start : String, now : String) -> Int32 {
+pub fn window_elapsed_secs(window_start : String, now : String) -> Int64 {
   let s = iso_to_secs(window_start)
   if s < 0 {
-    return -1
+    return -1L
   }
   let n = iso_to_secs(now)
   if n < 0 {
-    return -1
+    return -1L
   }
   n - s
 }
@@ -736,13 +745,13 @@ pub fn window_expired(
   // 且必须是**显式**一行而不是靠 `-1 >= 0` 这个算术巧合：过期分支会把 `used` 清零并把
   // `window_start` 改写成这个坏 now，即「用坏时钟清零用量」（R231 已锁：'量不出来'不能当
   // '该重置'；上游 `window_reset_check` 的 `now_s < 0 ⇒ 0 次重置` 是同一条方向）。
-  // 残余后果如实记账、不在此门里偷偷绕过：墙钟越过声明域(>2037, BUG-218) ⇒ 窗口永不
-  // expired ⇒ 用量只增不减 ⇒ 最终 available=false。出路是时钟 Int64 化迁移（E1 同族），
+  // 残余后果如实记账、不在此门里偷偷绕过：时钟越过可表示域（T0r782 后=5 位年份）⇒ 窗口永不
+  // expired ⇒ 用量只增不减 ⇒ 最终 available=false；这是「量不出来不重置」的既定方向，
   // 不是把坏时间戳当成一次重置。
   if elapsed < 0 {
     return false
   }
-  elapsed >= window_seconds
+  elapsed >= window_seconds.to_int64()
 }
 
 ///|

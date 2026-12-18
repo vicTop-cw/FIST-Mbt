@@ -40,14 +40,14 @@ fn bug584_cooled_model(cooldown_until : String) -> ModelQuota {
 }
 
 ///|
-/// 复现格①（修前必红）：墙钟走到声明域之外（2038 起，BUG-218 的 1970..2037 边界）——
-/// 冷却数据完全合法，`in_cooldown` 却因 `-1 < cool_secs` 恒真而**永久锁死**模型。
+/// 复现格①（T0r782 后语义）：墙钟已晚于冷却截止（含旧域外年份 2038）——
+/// 冷却数据合法，`in_cooldown` 必须为 false，不得因时间域收窄而永久锁死模型。
 test "bug584_out_of_domain_now_does_not_permanently_lock_model" {
   let q = bug584_cooled_model("2026-09-23T16:05:00Z")
-  assert_eq(iso_to_secs("2038-01-01T00:00:00Z"), -1) // 前提：域外 ⇒ -1 哨兵
+  assert_true(iso_to_secs("2038-01-01T00:00:00Z") > 0) // T0r782：2038 已不再越域
   assert_false(
     q.in_cooldown("2038-01-01T00:00:00Z"),
-    msg="now 域外必须 fail-open（修前：-1<cool 恒真 ⇒ 永久锁死）",
+    msg="now 晚于冷却截止必须放行（修前：域外 -1<cool 恒真 ⇒ 永久锁死）",
   )
   assert_false(
     q.in_cooldown("2037-12-31T23:59:59Z"),
@@ -55,7 +55,7 @@ test "bug584_out_of_domain_now_does_not_permanently_lock_model" {
   )
   assert_false(
     q.in_cooldown("2099-12-31T23:59:59Z"),
-    msg="远超声明域同样 fail-open",
+    msg="旧声明域之外的合法时间同样放行",
   )
 }
 
@@ -149,11 +149,11 @@ test "bug584_epoch_zero_and_cool_arm_sentinels_documented" {
     q.in_cooldown("1970-01-01T00:00:00Z"),
     msg="epoch-0 与 cool 臂 `<=0` 同判：按哨兵 fail-open（本模块的正常时钟不是 1970）",
   )
-  // cool 臂（BUG-206 原锁）不许被 now 臂的改动带回归
+  // cool 臂（BUG-206 原锁）在 T0r782 后按真实时序判：2099 是合法未来截止 ⇒ 在冷却期
   let q2 = bug584_cooled_model("2099-01-01T00:00:00Z")
-  assert_false(
+  assert_true(
     q2.in_cooldown("2026-09-23T16:00:00Z"),
-    msg="Y2038 后冷却截止不锁死（BUG-206）",
+    msg="Int64 下远期合法截止必须按真实时序判为冷却（旧 Int32 溢出曾误放行）",
   )
   let q3 = bug584_cooled_model("1970-01-01T00:00:00Z")
   assert_false(
@@ -175,9 +175,10 @@ test "bug584_epoch_zero_and_cool_arm_sentinels_documented" {
 /// ⇒ 窗口永不 expired ⇒ 用量只增不减 —— 出路是时钟 Int64 化迁移，不在本门里偷偷绕过。
 test "bug584_window_expired_same_shape_stays_fail_closed" {
   let start = "2026-09-23T16:00:00Z"
-  // ① 域外 / 非法 now ⇒ 不过期（两种负 elapsed 成因同方向）
+  // ① 非法 now ⇒ 不过期（负 elapsed 哨兵同方向）。T0r782 后 2038 已是合法时钟，
+  //    域外档改用 5 位年份（ISO 形状外）。
   assert_false(
-    window_expired(start, "2038-01-01T00:00:00Z", 18000),
+    window_expired(start, "10000-01-01T00:00:00Z", 18000),
     msg="now 域外：量不出来不能当该重置",
   )
   assert_false(
@@ -187,11 +188,11 @@ test "bug584_window_expired_same_shape_stays_fail_closed" {
   // ② 哨兵可区分格（R231 同技术）：**只有**负窗口 + 哨兵这一格能让
   //    「删掉 elapsed<0 显式守卫」的变异发红（-1 >= -5 会被误判为过期）。
   assert_false(
-    window_expired(start, "2038-01-01T00:00:00Z", -5),
+    window_expired(start, "10000-01-01T00:00:00Z", -5),
     msg="域外 now + 负窗口：哨兵(-1)必须拦住，不得误判过期",
   )
   assert_false(
-    window_expired("", "2038-01-01T00:00:00Z", -5),
+    window_expired("", "10000-01-01T00:00:00Z", -5),
     msg="非法 start + 域外 now + 负窗口：同上",
   )
   // ③ 正常三段边界零回归（`>=` 语义，恰满即到期）

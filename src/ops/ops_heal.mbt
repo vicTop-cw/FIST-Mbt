@@ -12,7 +12,7 @@
 /// 不可解析时间戳一贯的「不误伤」口径一致）。
 fn stale_by_task_clock(
   updated_at : String,
-  now_s : Int32,
+  now_s : Int64,
   timeout_sec : Int32,
 ) -> Bool {
   if now_s < 0 || updated_at.is_empty() {
@@ -23,7 +23,7 @@ fn stale_by_task_clock(
       false
     } else {
       let elapsed = now_s - base_s
-      elapsed >= 0 && elapsed > timeout_sec
+      elapsed >= 0 && elapsed > timeout_sec.to_int64()
     }
   }
 }
@@ -134,7 +134,7 @@ pub fn heal_stale_tasks_from_store(
         if ts_s < 0 {
           false
         } else {
-          now_s - ts_s > timeout_sec
+          now_s - ts_s > timeout_sec.to_int64()
         }
       }
     }
@@ -220,7 +220,7 @@ pub fn heal_stale_tasks_by_phi(
             if intervals.is_empty() {
               // BUG-27：没有可建模的历史 ≠ 任务还活着，按固定 timeout 判
               no_history_ids.push(t.get_id())
-              elapsed > timeout_sec
+              elapsed > timeout_sec.to_int64()
             } else {
               let j = @engine.phi_accrual(
                 intervals,
@@ -232,7 +232,7 @@ pub fn heal_stale_tasks_by_phi(
                   if v == "rejected" || v == "insufficient" {
                     // BUG-26/27 同族：判不了也要回落 timeout，不许弃权
                     no_history_ids.push(t.get_id())
-                    elapsed > timeout_sec
+                    elapsed > timeout_sec.to_int64()
                   } else {
                     v == "suspect"
                   }

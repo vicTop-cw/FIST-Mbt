@@ -77,7 +77,7 @@ pub fn phi_coerce_seconds(v : Double) -> Int32? {
 /// 取值域校验（BUG-26）：φ 的建模输入一旦失真（负 elapsed、非正间隔），输出仍是格式完好的
 /// healthy/suspect——看起来是结论，实际是溢出后的算术。把「不可建模」提到结论之前。
 /// 返回拒绝原因（空串=通过）。间隔的**上溢**发生在 JSON→Int 的转换点，由调用面拦。
-pub fn phi_domain_error(intervals : Array[Int32], elapsed : Int32) -> String {
+pub fn phi_domain_error(intervals : Array[Int32], elapsed : Int64) -> String {
   if elapsed < 0 {
     return "elapsed 为负（\{elapsed.to_string()}s）：时钟回拨或心跳尚未到达，无 elapsed 可建模"
   }
@@ -101,7 +101,7 @@ pub fn phi_domain_error(intervals : Array[Int32], elapsed : Int32) -> String {
 /// 看护据此不 heal，任务永久卡在已领取。
 pub fn phi_accrual(
   intervals : Array[Int32],
-  elapsed : Int32,
+  elapsed : Int64,
   threshold~ : Int32 = 8,
 ) -> Json {
   let dom = phi_domain_error(intervals, elapsed)
