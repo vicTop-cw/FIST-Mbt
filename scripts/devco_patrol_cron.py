@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""moonbit 5 项目 DevEco 巡检 cron 驱动 — pidfile 防重入。
+
+owner 指令 2026-12-17：5 个 moonbit 项目（rx-mbt / mcp-watcher / vsql-mbt /
+moon-acceptance / sigma-lang）各建一个 60 分钟巡检 cron；pid 存活则跳过本次，
+否则启动新实例。
+
+防重入语义（pidfile，非时间锁）：
+  - 启动时读 <project>/.devco_patrol.pid；进程存活 ⇒ 跳过（exit 0）。
+  - 进程已死（或 pidfile 缺失/非法）⇒ 写本进程 pid，执行巡检，结束后删 pidfile。
+  - 与 seekmoon 的时间锁不同：这里按真实进程存活判定，长跑任务不会被时间锁误杀。
+
+巡检内容按项目分两类（owner 指令）：
+  - rx-mbt / mcp-watcher / vsql-mbt      ：找 bug 修复完善
+  - moon-acceptance / sigma-lang        ：推进打磨优化完善
+
+执行者 = deveco（E:\\Tools\\deveco-cli\\deveco.cmd run），全程 MCP 工具操作。
+无弹窗：由外层 hidden.vbs 以 WshShell.Run cmd, 0 拉起，本脚本不新开控制台。
+
+环境变量（可覆盖，不钉死盘符）：
+  FIST_AI_ROOT   AI 项目根（默认 E:\\IDEProjects\\AI）
+  DEVECO_CLI     deveco CLI 路径（默认 E:\\Tools\\deveco-cli\\deveco.cmd）
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+# 5 个 moonbit 项目 + Nodea（Rust 数据流语言，cargo 验证链）+ 巡检主题分类
+PROJECTS = [
+    {"name": "rx-mbt",          "theme": "bugfix"},
+    {"name": "mcp-watcher",     "theme": "bugfix"},
+    {"name": "vsql-mbt",        "theme": "bugfix"},
+    {"name": "moon-acceptance", "theme": "polish"},
+    {"name": "sigma-lang",     "theme": "polish"},
+    {"name": "Nodea",         "theme": "selfdrive"},  # Rust 项目，cargo 验证链，自主推进
+]
+
+BUGFIX_PROMPT = (
+    "使用 fist-mbt MCP 工具领取并处理任务池里 namespace={ns} 的 DevEco 巡检任务"
+    "《DevEco 巡检：找 bug 修复完善》（状态待领取）。流程：① task_list 找到并 claim；"
+    "② 找本仓 bug 并修复（moon check/build/test 全量定位真实缺陷，每修一处带验证+回归锁）、"
+    "修复后完善文档/账本/CHANGELOG；③ execute 写交付摘要后 submit。"
+    "验收：全量测试绿 + fmt 门绿。硬性约束：只在本仓工作区内操作，禁止读写仓外路径，禁止开新窗口；"
+    "一切临时文件/备份/变异对照样本一律落本仓内 temp/ 目录（如 <本仓>/temp/xxx.bak），"
+    "严禁使用系统 %TEMP% 或 C:\\Users\\...\\AppData\\Local\\Temp 等仓外目录——"
+    "变异对照测试要在仓内 temp/ 里备份源文件再改，跑完即删。"
+)
+POLISH_PROMPT = (
+    "使用 fist-mbt MCP 工具领取并处理任务池里 namespace={ns} 的 DevEco 巡检任务"
+    "《DevEco 巡检：推进打磨优化完善》（状态待领取）。流程：① task_list 找到并 claim；"
+    "② 推进：在既有迭代基础上继续完善本仓能力；打磨优化：代码质量/测试覆盖/文档对齐现状；"
+    "③ execute 写交付摘要后 submit。验收：全量测试绿 + fmt 门绿。"
+    "硬性约束：只在本仓工作区内操作，禁止读写仓外路径，禁止开新窗口；"
+    "一切临时文件/备份/变异对照样本一律落本仓内 temp/ 目录（如 <本仓>/temp/xxx.bak），"
+    "严禁使用系统 %TEMP% 或 C:\\Users\\...\\AppData\\Local\\Temp 等仓外目录——"
+    "变异对照测试要在仓内 temp/ 里备份源文件再改，跑完即删。"
+)
+# Nodea 是 Rust 数据流语言项目（125 个 .rs），验证链=cargo check/build/test（非 moon）。
+# 主题=自主推进：认领 ns=nodea 待领取任务，推进数据流执行器/运行时 spec/测试覆盖/文档对齐。
+SELFDRIVE_PROMPT = (
+    "使用 fist-mbt MCP 工具自主推进 Nodea 数据流语言项目（Rust，验证链=cargo check/build/test，"
+    "非 moon）。流程：① task_list 查看 namespace=nodea 的任务池，认领适合自主推进的任务并 claim；"
+    "② 自主推进：数据流图执行器完善、运行时 spec 落地、cargo test 覆盖提升、"
+    "NODEA_CORE/RUNTIME_SPEC 文档与代码对齐现状；③ 每完成一处带 cargo test 验证 + 回归；"
+    "④ execute 写交付摘要后 submit。验收：cargo check 0 error + cargo test 全绿 + cargo fmt --check 绿。"
+    "硬性约束：只在本仓工作区内操作，禁止读写仓外路径，禁止开新窗口；"
+    "一切临时文件/备份/变异对照样本一律落本仓内 temp/ 目录（如 <本仓>/temp/xxx.bak），"
+    "严禁使用系统 %TEMP% 或 C:\\Users\\...\\AppData\\Local\\Temp 等仓外目录——"
+    "变异对照测试要在仓内 temp/ 里备份源文件再改，跑完即删；"
+    "注意有其它 agent 可能同步干活，只认领明确属于自主推进的任务，勿碰他人活跃任务。"
+)
+
+TIMEOUT_SEC = 2400  # 单项目巡检上限（40 分钟，留 20 分钟给下一轮）
+
+
+def ai_root():
+    return os.environ.get("FIST_AI_ROOT", r"E:\IDEProjects\AI")
+
+
+# 配额耗尽标记文件：deveco 免费配额是全局共享的（跨所有项目/会话），撞一次墙
+# 意味着后续每轮巡检都会空跑撞墙（pidfile 防重入只防并发，不防配额墙）。
+# 命中配额错误即写此标记（含重置时刻），后续轮次在重置时刻前直接跳过。
+QUOTA_FLAG = os.path.join(
+    os.environ.get("FIST_AI_ROOT", r"E:\IDEProjects\AI"),
+    "FIST-Mbt", "temp", ".devco_quota_exhausted")
+# deveco 配额耗尽的确定性错误特征（逐字来自 CLI 回执，2026-12-18 实测）
+QUOTA_ERR_MARKERS = (
+    "used up your free quota",
+    "free quota for the current cycle",
+)
+QUOTA_RESET_RE = re.compile(r"reset at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
+
+
+def quota_exhausted_until():
+    """返回配额重置时刻的 datetime；未耗尽/标记无效返回 None。"""
+    if not os.path.isfile(QUOTA_FLAG):
+        return None
+    try:
+        with open(QUOTA_FLAG, "r", encoding="utf-8") as f:
+            txt = f.read().strip()
+        dt = datetime.strptime(txt, "%Y-%m-%d %H:%M:%S")
+        # 已过重置时刻 ⇒ 标记失效，清掉（让下轮真跑）
+        if datetime.now() >= dt:
+            try:
+                os.remove(QUOTA_FLAG)
+            except OSError:
+                pass
+            return None
+        return dt
+    except (ValueError, OSError):
+        return None
+
+
+def mark_quota_exhausted(output):
+    """从 deveco 输出里识别配额耗尽，写标记文件（含重置时刻）。返回是否命中。"""
+    if not output:
+        return False
+    if not any(m in output for m in QUOTA_ERR_MARKERS):
+        return False
+    m = QUOTA_RESET_RE.search(output)
+    reset_str = m.group(1) if m else ""
+    try:
+        os.makedirs(os.path.dirname(QUOTA_FLAG), exist_ok=True)
+        with open(QUOTA_FLAG, "w", encoding="utf-8") as f:
+            f.write(reset_str or "unknown")
+    except OSError:
+        pass
+    return True
+
+
+def deveco_cli():
+    return os.environ.get("DEVECO_CLI", r"E:\Tools\deveco-cli\deveco.cmd")
+
+
+def pid_alive(pid):
+    """Windows: tasklist 查进程；非 Windows: os.kill(pid, 0)。"""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            out = subprocess.run(
+                ["tasklist", "/FI", "PID eq {}".format(pid), "/NH"],
+                capture_output=True, text=True, timeout=15,
+                errors="replace",  # tasklist 在中文 Windows 输出 GBK；pid 是 ASCII，替换非法字节不影响判定
+            )
+            # 进程不存在时 tasklist 输出含 "INFO: No tasks" 或不含该 pid
+            return str(pid) in (out.stdout or "")
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def read_pid(pidfile):
+    if not os.path.isfile(pidfile):
+        return None
+    try:
+        with open(pidfile, "r", encoding="utf-8") as f:
+            return int(f.read().strip())
+    except (ValueError, OSError):
+        return None
+
+
+def run_project(proj, ai_root, deveco):
+    name = proj["name"]
+    theme = proj["theme"]
+    workdir = os.path.join(ai_root, name)
+    pidfile = os.path.join(workdir, ".devco_patrol.pid")
+    logfile = os.path.join(workdir, "temp", "devco_patrol.log")
+
+    if not os.path.isdir(workdir):
+        print("[{}] SKIP: 项目目录不存在 {}".format(name, workdir))
+        return 0
+
+    # 配额耗尽检测：免费配额全局共享，撞墙后每轮都会空跑。重置时刻前直接跳过。
+    until = quota_exhausted_until()
+    if until is not None:
+        print("[{}] SKIP: deveco 免费配额已耗尽，重置时刻 {} 之前不空跑".format(name, until))
+        return 0
+
+    # pidfile 防重入：进程存活则跳过
+    old_pid = read_pid(pidfile)
+    if old_pid is not None and pid_alive(old_pid):
+        print("[{}] SKIP: 上一巡检进程仍存活 (pid={})".format(name, old_pid))
+        return 0
+
+    # 写本进程 pid
+    os.makedirs(os.path.dirname(logfile), exist_ok=True)
+    with open(pidfile, "w", encoding="utf-8") as f:
+        f.write(str(os.getpid()))
+
+    if theme == "bugfix":
+        prompt = BUGFIX_PROMPT.format(ns=name)
+    elif theme == "selfdrive":
+        prompt = SELFDRIVE_PROMPT.format(ns=name)
+    else:
+        prompt = POLISH_PROMPT.format(ns=name)
+    os.environ["PYTHONIOENCODING"] = "utf-8"
+    try:
+        proc = subprocess.Popen(
+            [deveco, "run", prompt],
+            cwd=workdir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            # Windows: CREATE_NO_WINDOW 确保不弹黑窗（外层 vbs 已 vbHide，双保险）
+            creationflags=(0x08000000 if os.name == "nt" else 0),
+        )
+        try:
+            out, _ = proc.communicate(timeout=TIMEOUT_SEC)
+            rc = proc.returncode
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, _ = proc.communicate()
+            rc = -1
+            print("[{}] TIMEOUT after {}s".format(name, TIMEOUT_SEC))
+        with open(logfile, "a", encoding="utf-8") as f:
+            f.write("\n=== {} {} rc={} ===\n".format(
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"), theme, rc))
+            f.write((out or "")[-4000:])
+        # 配额耗尽识别：命中即写标记，后续轮次在重置时刻前跳过（避免反复空跑撞墙）
+        if mark_quota_exhausted(out or ""):
+            print("[{}] QUOTA-EXHAUSTED: 免费配额耗尽，已写标记（重置时刻前跳过后续轮次）".format(name))
+        print("[{}] done rc={} theme={}".format(name, rc, theme))
+        return rc if rc >= 0 else 1
+    finally:
+        # 结束删 pidfile（本轮实例已退出）
+        try:
+            if os.path.isfile(pidfile):
+                cur = read_pid(pidfile)
+                if cur == os.getpid():
+                    os.remove(pidfile)
+        except OSError:
+            pass
+
+
+def main():
+    root = ai_root()
+    deveco = deveco_cli()
+    print("[devco-patrol-cron] {} start".format(
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    if not os.path.isfile(deveco):
+        print("FATAL deveco CLI 不存在: {}".format(deveco))
+        return 2
+    failures = 0
+    for proj in PROJECTS:
+        try:
+            rc = run_project(proj, root, deveco)
+            if rc != 0:
+                failures += 1
+        except Exception as e:  # noqa: BLE001
+            print("[{}] EXCEPTION: {}".format(proj["name"], e))
+            failures += 1
+    print("[devco-patrol-cron] done failures={}".format(failures))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
