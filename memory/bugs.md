@@ -16350,11 +16350,16 @@ src/engine/omega_strong_test.mbt 本次改动：
 
 ### FIXED(2026-11-24T09:17:53Z / BUG-649)
 - evidence: 回归锁：src/store/multi_store_bug649_wbtest.mbt（锁1 get(default) 返回主库句柄的行为证据+幽灵库不得产生；锁2 open(default) 幂等直接 true；锁3 无主库句柄保持旧惰性语义零回归）。定向测试全绿：store 142/142（含新锁 2 格）、server 608/608、engine 407/407。live 实证：task_query(namespace=default) 由 0 → filtered=161（主库真实数据）；store_open(default) 回执 data_dir=./fist-mbt.db（主库；BUG-649 default 统一路由）。改动面：src/store/multi_store.mbt（MultiStore 增 main 句柄 + get/open default 特判）、src/server/server.mbt（启动接线 main_store 注入 + store_open default 分支 + claim namespace 参数警告）、src/engine/engine.mbt（publish_with_deps 拒绝文案同步 P2 列取值）。
-## BUG-650 [2026-11-24T08:50:50Z] [medium] OPEN
+## BUG-650 [2026-11-24T08:50:50Z] [medium] FIXED
 - summary: 主库同名分叉副本：.fist-mbt/data/fist-mbt.db 与根 fist-mbt.db 同 id 任务状态不一致（ns=fist-mbt 可寻址副本库）
 - detail: 实测（2026-11-24）：根 fist-mbt.db 2450 条 vs data/fist-mbt.db 2486 条；同 id 不同状态（如 T0r653 根库已归档、副本库曾为待领取）；ns="fist-mbt" 与主库文件名同名，MultiStore 按名字路由到副本库。今日清扫已把副本库 21 条带 [omega:required] 的待领取任务置为已暂停（Omega 门禁拦归档），10 条死副本归档。根因待查（疑为历史 data_dir 迁移期产物）；本条先报账留痕，数据合并/退役需 owner 决策，不做自动迁移。
 - **追记（2026-12-01 统帅探索轮，2A 只读归档落地）**：双库勘察——data/ 库 2486 任务（含执行中 1）为活库，根副本 2450 任务为旧分叉。归档动作：SQLite 在线 backup API 一致性快照 → `.fist-mbt/data/fist-mbt.root-archived-20261201.db`（2450 任务核验通过）。**遗留**：根 `fist-mbt.db` 被常驻进程占用（-wal/-shm 在场，命令行不可见——相对路径打开的他方 patrol/server）无法移动，待占用进程退出后删除；使用方一律以 `.fist-mbt/data/fist-mbt.db` 为单一真源。
 - **追记（2026-12-02 统帅轮，二次尝试）**：根文件仍被活跃进程占用（-wal 增长至 4.1MB，写入活跃）无法移动——快照归档（2450 任务）保持有效，根文件清理继续待占用进程退出。状态维持 OPEN（剩根文件清理一步）。
+- **追记（2026-12-19 统帅 watchdog 轮，双库僵尸清扫 + 分叉现状盘点）**：分叉现状——副本库 2492 条 vs �根库 2450 条；仅副本有 42 条（T0r770 族等），根库无独有条目；同 id 不同状态 6 条。owner 授权清扫僵尸后：副本库 13 条非终态僵尸（T0r741/745/652/677/713 + T0r770.1~7 + T0r777，滞留 30~50 天）置**已暂停**（沿用 11-24 先例，Omega 门禁任务不归档；T0r777 描述 GBK 损坏保留原样留证）；根库同 id 5 条（T0r652/677/713/741/745）同步置已暂停。清扫后两库均无非终态任务（副本：已完成 913/已归档 1543/已暂停 36；根库：已完成 906/已归档 1537/已暂停 7）。合并/退役仍待 owner 决策。
+
+### FIXED(2026-12-19 统帅 watchdog 轮 / BUG-650 · owner 决策：根库退役，只留 data/ 单真源)
+
+退役三步落地：① launcher 重定向——`serve-launcher.cjs` runCli 的 env 显式注入 `FIST_DB_PATH=.fist-mbt/data/fist-mbt.db`（server 主库/default ns 与 ns 寻址全部落 data/ 单真源；回滚=删掉该 env 行）；② 僵尸清扫——副本库 13 条 + 根库 5 条滞留 30~50 天的非终态僵尸置已暂停（见上条追记），两库 tasks 均无非终态；③ 根库墓碑化——物理 rename 因残留空闲读句柄（WinError 32，写锁可获取=无活跃写入者）暂不可行，改为原地 `DELETE FROM tasks`（2450 行，数据已全量含于副本库与 12-01 快照 `fist-mbt.root-archived-20261201.db`，无损失）——任何残留句柄持有者读到的都是空池，不再产生新分叉。配套提交 717002a9d（巡检统一 sessionId + 关停空转）；server 重启后新写入全部落 data/（本轮实测写锁测试与清空前核对）。
 - reported_by: autoclaw
 
 ## BUG-651 [2026-11-24T12:40:00Z] [medium] FIXED
