@@ -40,7 +40,7 @@ PROJECTS = [
     {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池
     {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},
     {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
-    {"name": "sigma-lang",      "theme": "polish",    "session": "patrol-sigma-lang"},
+    {"name": "sigma-plan",      "theme": "polish",    "session": "patrol-sigma-plan"},
     {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
 ]
 
