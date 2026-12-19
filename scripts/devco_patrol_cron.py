@@ -32,14 +32,15 @@ from datetime import datetime
 # 5 个 moonbit 项目 + Nodea（Rust 数据流语言，cargo 验证链）+ 巡检主题分类
 # session：每任务固定 sessionId（deveco run -s <id> 续同会话，上下文跨轮累积；
 # 首轮会话不存在时脚本自动去掉 -s 裸跑一次，会话建立后后续轮次自动续上）
-# 2026-12-19 owner 批准关停 4 个空转项目（各池非终态任务为空，巡检空跑白烧全局配额）：
-# 池内有新待领取巡检任务时，把对应条目取消注释即可恢复。
+# 2026-12-19 复核修正：12-18 关停依据的「池空」查的是同名副本库（fist-mbt.db），漏了各项目
+# ns 库（vsql-mbt.db 等）——复核发现 vsql-mbt 22 待领取/9 拆分中、待验收多在 12-16~19 更新，
+# 巡检一直在干活 ⇒ 恢复三项目；mcp-watcher 无 ns 任务池，保持关停。
 PROJECTS = [
     {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
-    # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},   # 关停：池空空转
-    # {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},      # 关停：池空空转
-    # {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},  # 关停：池空空转
-    # {"name": "sigma-lang",      "theme": "polish",    "session": "patrol-sigma-lang"},    # 关停：池空空转
+    {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池
+    {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},
+    {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
+    {"name": "sigma-lang",      "theme": "polish",    "session": "patrol-sigma-lang"},
     {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
 ]
 
