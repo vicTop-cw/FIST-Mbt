@@ -2,9 +2,25 @@
   "mcpServers": {
     "fist-mbt": {
       "command": "node",
-      "args": ["_build/js/debug/build/cmd/cli/cli.js", "serve"],
+      "args": [
+        "_build/js/debug/build/cmd/cli/cli.js",
+        "serve"
+      ],
       "timeout_ms": 120000,
       "disabled": false
+    },
+    "actus": {
+      "command": "C:\\Users\\victo\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "vools.actus.cli",
+        "mcp"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "ACTUS_REPO_ROOT": "E:\\IDEProjects\\AI\\actus"
+      }
     }
   }
 }
