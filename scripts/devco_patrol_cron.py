@@ -30,13 +30,17 @@ import time
 from datetime import datetime
 
 # 5 个 moonbit 项目 + Nodea（Rust 数据流语言，cargo 验证链）+ 巡检主题分类
+# session：每任务固定 sessionId（deveco run -s <id> 续同会话，上下文跨轮累积；
+# 首轮会话不存在时脚本自动去掉 -s 裸跑一次，会话建立后后续轮次自动续上）
+# 2026-12-19 owner 批准关停 4 个空转项目（各池非终态任务为空，巡检空跑白烧全局配额）：
+# 池内有新待领取巡检任务时，把对应条目取消注释即可恢复。
 PROJECTS = [
-    {"name": "rx-mbt",          "theme": "bugfix"},
-    {"name": "mcp-watcher",     "theme": "bugfix"},
-    {"name": "vsql-mbt",        "theme": "bugfix"},
-    {"name": "moon-acceptance", "theme": "polish"},
-    {"name": "sigma-lang",     "theme": "polish"},
-    {"name": "Nodea",         "theme": "selfdrive"},  # Rust 项目，cargo 验证链，自主推进
+    {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
+    # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},   # 关停：池空空转
+    # {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},      # 关停：池空空转
+    # {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},  # 关停：池空空转
+    # {"name": "sigma-lang",      "theme": "polish",    "session": "patrol-sigma-lang"},    # 关停：池空空转
+    {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
 ]
 
 BUGFIX_PROMPT = (
@@ -203,9 +207,15 @@ def run_project(proj, ai_root, deveco):
     else:
         prompt = POLISH_PROMPT.format(ns=name)
     os.environ["PYTHONIOENCODING"] = "utf-8"
-    try:
-        proc = subprocess.Popen(
-            [deveco, "run", prompt],
+    sid = proj.get("session", "")
+    base_cmd = [deveco, "run"]
+    if sid:
+        base_cmd += ["-s", sid]
+
+    def spawn(with_session):
+        cmd = list(base_cmd) + [prompt] if with_session else [deveco, "run", prompt]
+        return subprocess.Popen(
+            cmd,
             cwd=workdir,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -216,6 +226,9 @@ def run_project(proj, ai_root, deveco):
             # Windows: CREATE_NO_WINDOW 确保不弹黑窗（外层 vbs 已 vbHide，双保险）
             creationflags=(0x08000000 if os.name == "nt" else 0),
         )
+
+    try:
+        proc = spawn(with_session=bool(sid))
         try:
             out, _ = proc.communicate(timeout=TIMEOUT_SEC)
             rc = proc.returncode
@@ -224,6 +237,19 @@ def run_project(proj, ai_root, deveco):
             out, _ = proc.communicate()
             rc = -1
             print("[{}] TIMEOUT after {}s".format(name, TIMEOUT_SEC))
+        # 首轮固定会话不存在：去掉 -s 回退裸跑一次，会话由 deveco 新建
+        low = (out or "").lower()
+        if sid and rc != 0 and ("session" in low and ("not found" in low or "no such" in low or "unknown" in low)):
+            print("[{}] fixed session {} 不存在，回退裸跑重建会话".format(name, sid))
+            proc = spawn(with_session=False)
+            try:
+                out, _ = proc.communicate(timeout=TIMEOUT_SEC)
+                rc = proc.returncode
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                out, _ = proc.communicate()
+                rc = -1
+                print("[{}] TIMEOUT after {}s".format(name, TIMEOUT_SEC))
         with open(logfile, "a", encoding="utf-8") as f:
             f.write("\n=== {} {} rc={} ===\n".format(
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"), theme, rc))
