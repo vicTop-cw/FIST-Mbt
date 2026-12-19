@@ -60,6 +60,11 @@ ensure_index(project_dir):
 
 ## 四、开放问题（owner 定案点）
 
+> **定案（2026-12-19 统帅轮，owner 授权按序推进）**：
+
 1. 索引服务的**宿主形态**：随 fist-mbt server 拉起子进程，还是复用本机常驻守护（如 mcp-watcher 的既有守护）？
+   **→ 复用本机常驻守护，fist-mbt 不拉子进程。** 理由：mcp-watcher 守护已登录自启、实时增量同步（E:\IDEProjects\AI 与 D:\work\clip 已建库），fist-mbt 自建索引/管进程 = 第二份实现（违反「少一份要维护的实现」）；现有 `index_boot_note` 探测 + `issue_scan` 索引优先 + `available:false` 降级链已覆盖全链路，进程管理复杂度归零。
 2. `FIST_INDEX_MODE` 默认值：`auto`（默认开）还是首版 `off`（opt-in）——56 调用方规模下建议首版 off 观测一轮再 flip。
+   **→ auto（维持现状已实现默认）。** 观测期实质已过：issue_scan 索引优先 R7-R10 端到端落地、回执带 `source:index|walk` 可观测、双层防护（path_exists 预检 + sqlite_master 门）、`walk_state != done` 不完整索引跳过（BUG-660 后续）；off 仅作退出阀（`FIST_INDEX_MODE=off` 零回归回 walk）。
 3. 跨盘/网络路径（UNC）是否纳入覆盖判定。
+   **→ 不纳入。** `ancestor_dirs` 逐级向上天然止于盘符根；网络/UNC 路径建索引代价高、守护不覆盖 UNC，纳入会让判定面为罕见形状背复杂度。UNC 项目走现行 walk 兜底。
