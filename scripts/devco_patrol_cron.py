@@ -227,29 +227,24 @@ def run_project(proj, ai_root, deveco):
             creationflags=(0x08000000 if os.name == "nt" else 0),
         )
 
-    try:
-        proc = spawn(with_session=bool(sid))
+    def run_capture(proc):
+        """communicate + 超时杀进程；返回 (out, rc)。"""
         try:
             out, _ = proc.communicate(timeout=TIMEOUT_SEC)
-            rc = proc.returncode
+            return out, proc.returncode
         except subprocess.TimeoutExpired:
             proc.kill()
             out, _ = proc.communicate()
-            rc = -1
             print("[{}] TIMEOUT after {}s".format(name, TIMEOUT_SEC))
+            return out, -1
+
+    try:
+        out, rc = run_capture(spawn(with_session=bool(sid)))
         # 首轮固定会话不存在：去掉 -s 回退裸跑一次，会话由 deveco 新建
         low = (out or "").lower()
         if sid and rc != 0 and ("session" in low and ("not found" in low or "no such" in low or "unknown" in low)):
             print("[{}] fixed session {} 不存在，回退裸跑重建会话".format(name, sid))
-            proc = spawn(with_session=False)
-            try:
-                out, _ = proc.communicate(timeout=TIMEOUT_SEC)
-                rc = proc.returncode
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                out, _ = proc.communicate()
-                rc = -1
-                print("[{}] TIMEOUT after {}s".format(name, TIMEOUT_SEC))
+            out, rc = run_capture(spawn(with_session=False))
         with open(logfile, "a", encoding="utf-8") as f:
             f.write("\n=== {} {} rc={} ===\n".format(
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"), theme, rc))
