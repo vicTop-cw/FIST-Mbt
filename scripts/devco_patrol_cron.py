@@ -37,7 +37,7 @@ from datetime import datetime
 # 巡检一直在干活 ⇒ 恢复三项目；mcp-watcher 无 ns 任务池，保持关停。
 PROJECTS = [
     {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
-    {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池
+    # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池（12-19 首轮实测误随队）
     {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},
     {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
     {"name": "sigma-plan",      "theme": "polish",    "session": "patrol-sigma-plan"},
