@@ -157,6 +157,10 @@ def actus_cmd():
     return os.environ.get("ACTUS_CLI") or "actus"
 
 
+# run_project 的参数 ai_root 遮蔽同名函数——actus 仓根在模块级算好
+_ACTUS_ROOT = os.path.join(ai_root(), "actus")
+
+
 def pid_alive(pid):
     """Windows: tasklist 查进程；非 Windows: os.kill(pid, 0)。"""
     if pid <= 0:
@@ -251,7 +255,7 @@ def run_project(proj, ai_root, deveco):
             cmd = list(base_cmd) + [prompt] if with_session else [deveco, "run", prompt]
         # actus 的 _repo_root() 靠 cwd 向上探测 libs/ai_cli，项目 cwd 下探测不到——显式注入仓根
         env = dict(os.environ)
-        env.setdefault("ACTUS_REPO_ROOT", os.path.join(ai_root(), "actus"))
+        env.setdefault("ACTUS_REPO_ROOT", _ACTUS_ROOT)
         return subprocess.Popen(
             cmd,
             env=env,
