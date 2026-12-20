@@ -39,7 +39,7 @@ from datetime import datetime
 # 2026-12-20 owner 指令：先专注一个项目将推进类任务搞定（vsql-mbt：22 待领取 + 9 拆分中）；
 # 找 bug/打磨等才是巡检形态——其他项目池清/恢复巡检时再加回。
 PROJECTS = [
-    {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},
+    {"name": "vsql-mbt",        "theme": "bugfix",    "session": "ses-patrol-vsql-mbt"},
     # {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
     # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池（12-19 首轮实测误随队）
     # {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
@@ -283,9 +283,11 @@ def run_project(proj, ai_root, deveco):
 
     try:
         out, rc = run_capture(spawn(with_session=bool(sid)))
-        # 首轮固定会话不存在：去掉 -s 回退裸跑一次，会话由 deveco 新建
+        # 首轮固定会话不存在：去掉 -s 回退裸跑一次，会话由 deveco 新建。
+        # actus 通道 rc=0 但 ai.run 业务失败（data.status=failed）同样回退。
         low = (out or "").lower()
-        if sid and rc != 0 and ("session" in low and ("not found" in low or "no such" in low or "unknown" in low)):
+        biz_fail = '"status": "failed"' in low or "session not found" in low
+        if sid and (rc != 0 or biz_fail) and ("session" in low and ("not found" in low or "no such" in low or "unknown" in low)):
             print("[{}] fixed session {} 不存在，回退裸跑重建会话".format(name, sid))
             out, rc = run_capture(spawn(with_session=False))
         with open(logfile, "a", encoding="utf-8") as f:
