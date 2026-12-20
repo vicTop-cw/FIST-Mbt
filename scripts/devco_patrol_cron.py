@@ -249,8 +249,12 @@ def run_project(proj, ai_root, deveco):
                        json.dumps(params, ensure_ascii=False)]
         else:
             cmd = list(base_cmd) + [prompt] if with_session else [deveco, "run", prompt]
+        # actus 的 _repo_root() 靠 cwd 向上探测 libs/ai_cli，项目 cwd 下探测不到——显式注入仓根
+        env = dict(os.environ)
+        env.setdefault("ACTUS_REPO_ROOT", os.path.join(ai_root(), "actus"))
         return subprocess.Popen(
             cmd,
+            env=env,
             cwd=workdir,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
