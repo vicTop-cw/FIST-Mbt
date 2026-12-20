@@ -35,13 +35,15 @@ from datetime import datetime
 # 2026-12-19 复核修正：12-18 关停依据的「池空」查的是同名副本库（fist-mbt.db），漏了各项目
 # ns 库（vsql-mbt.db 等）——复核发现 vsql-mbt 22 待领取/9 拆分中、待验收多在 12-16~19 更新，
 # 巡检一直在干活 ⇒ 恢复三项目；mcp-watcher 无 ns 任务池，保持关停。
+# 2026-12-20 owner 指令：先专注一个项目将推进类任务搞定（vsql-mbt：22 待领取 + 9 拆分中）；
+# 找 bug/打磨等才是巡检形态——其他项目池清/恢复巡检时再加回。
 PROJECTS = [
-    {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
-    # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池（12-19 首轮实测误随队）
     {"name": "vsql-mbt",        "theme": "bugfix",    "session": "patrol-vsql-mbt"},
-    {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
-    {"name": "sigma-plan",      "theme": "polish",    "session": "patrol-sigma-plan"},
-    {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
+    # {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
+    # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池（12-19 首轮实测误随队）
+    # {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
+    # {"name": "sigma-plan",      "theme": "polish",    "session": "patrol-sigma-plan"},
+    # {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
 ]
 
 BUGFIX_PROMPT = (
@@ -139,7 +141,19 @@ def mark_quota_exhausted(output):
 
 
 def deveco_cli():
-    return os.environ.get("DEVECO_CLI", r"E:\Tools\deveco-cli\deveco.cmd")
+    return os.environ.get("DEVECO_CLI") or r"E:\Tools\deveco-cli\deveco.cmd"
+
+
+# 执行通道（2026-12-20 owner 指令：统一走 actus 发巡检任务）
+#   actus  通道：actus run ai.run '<json>'——vendor 可切 deveco/openseek（额度接力）
+#   deveco 通道：直连 deveco.cmd run（旧路径，备用）
+RUNNER = os.environ.get("ACTUS_PATROL_RUNNER", "actus")
+# ai.run 的 vendor：deveco（免费额度）/ openseek（vsql 奖励 ¥300 付费额度接力）
+AI_VENDOR = os.environ.get("ACTUS_AI_VENDOR", "deveco")
+
+
+def actus_cmd():
+    return os.environ.get("ACTUS_CLI") or "actus"
 
 
 def pid_alive(pid):
@@ -210,12 +224,30 @@ def run_project(proj, ai_root, deveco):
         prompt = POLISH_PROMPT.format(ns=name)
     os.environ["PYTHONIOENCODING"] = "utf-8"
     sid = proj.get("session", "")
-    base_cmd = [deveco, "run"]
-    if sid:
-        base_cmd += ["-s", sid]
+    if RUNNER == "actus":
+        # actus 统一通道：ai.run 按 vendor 分发（deveco 免费额度 / openseek 付费接力）
+        params = {"vendor": AI_VENDOR, "prompt": prompt, "cwd": workdir,
+                  "timeout_s": TIMEOUT_SEC}
+        if sid:
+            params["session_id"] = sid
+        base_cmd = [actus_cmd(), "run", "ai.run",
+                    json.dumps(params, ensure_ascii=False)]
+    else:
+        base_cmd = [deveco, "run"]
+        if sid:
+            base_cmd += ["-s", sid]
 
     def spawn(with_session):
-        cmd = list(base_cmd) + [prompt] if with_session else [deveco, "run", prompt]
+        if RUNNER == "actus":
+            if with_session:
+                cmd = list(base_cmd)
+            else:
+                params = json.loads(base_cmd[3])
+                params.pop("session_id", None)
+                cmd = [actus_cmd(), "run", "ai.run",
+                       json.dumps(params, ensure_ascii=False)]
+        else:
+            cmd = list(base_cmd) + [prompt] if with_session else [deveco, "run", prompt]
         return subprocess.Popen(
             cmd,
             cwd=workdir,
