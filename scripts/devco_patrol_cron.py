@@ -247,7 +247,7 @@ def run_project(proj, ai_root, deveco):
             if with_session:
                 cmd = list(base_cmd)
             else:
-                params = json.loads(base_cmd[3])
+                params = json.loads(base_cmd[-1])
                 params.pop("session_id", None)
                 cmd = [actus_cmd(), "run", "--yes", "ai.run",
                        json.dumps(params, ensure_ascii=False)]
