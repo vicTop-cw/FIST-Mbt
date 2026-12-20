@@ -45,24 +45,20 @@ PROJECTS = [
 ]
 
 BUGFIX_PROMPT = (
-    "使用 fist-mbt MCP 工具处理任务池里 namespace={ns} 的巡检工作面，池驱动优先（2026-12-20 调整）："
-    "① task_list 查看池内积压——有待领取巡检任务《DevEco 巡检：找 bug 修复完善》先 claim 领取；"
-    "② 池内/仓内有此前 submit 后停在「待验收」的单，先按验收标准核对交付物做 verify 收口，"
-    "不合格的 reject 并写明原因；"
-    "③ 池清了再自由寻虫：找本仓 bug 并修复（moon check/build/test 全量定位真实缺陷，每修一处带验证+回归锁）、"
-    "修复后完善文档/账本/CHANGELOG；④ 每完成一处 execute 写交付摘要后 submit。"
+    "使用 fist-mbt MCP 工具领取并处理任务池里 namespace={ns} 的 DevEco 巡检任务"
+    "《DevEco 巡检：找 bug 修复完善》（状态待领取）。流程：① task_list 找到并 claim；"
+    "② 找本仓 bug 并修复（moon check/build/test 全量定位真实缺陷，每修一处带验证+回归锁）、"
+    "修复后完善文档/账本/CHANGELOG；③ execute 写交付摘要后 submit。"
     "验收：全量测试绿 + fmt 门绿。硬性约束：只在本仓工作区内操作，禁止读写仓外路径，禁止开新窗口；"
     "一切临时文件/备份/变异对照样本一律落本仓内 temp/ 目录（如 <本仓>/temp/xxx.bak），"
     "严禁使用系统 %TEMP% 或 C:\\Users\\...\\AppData\\Local\\Temp 等仓外目录——"
     "变异对照测试要在仓内 temp/ 里备份源文件再改，跑完即删。"
 )
 POLISH_PROMPT = (
-    "使用 fist-mbt MCP 工具处理任务池里 namespace={ns} 的巡检工作面，池驱动优先（2026-12-20 调整）："
-    "① task_list 查看池内积压——有待领取巡检任务《DevEco 巡检：推进打磨优化完善》先 claim 领取；"
-    "② 池内/仓内有此前 submit 后停在「待验收」的单，先按验收标准核对交付物做 verify 收口，"
-    "不合格的 reject 并写明原因；"
-    "③ 池清了再自由打磨：在既有迭代基础上继续完善本仓能力；打磨优化：代码质量/测试覆盖/文档对齐现状；"
-    "④ 每完成一处 execute 写交付摘要后 submit。验收：全量测试绿 + fmt 门绿。"
+    "使用 fist-mbt MCP 工具领取并处理任务池里 namespace={ns} 的 DevEco 巡检任务"
+    "《DevEco 巡检：推进打磨优化完善》（状态待领取）。流程：① task_list 找到并 claim；"
+    "② 推进：在既有迭代基础上继续完善本仓能力；打磨优化：代码质量/测试覆盖/文档对齐现状；"
+    "③ execute 写交付摘要后 submit。验收：全量测试绿 + fmt 门绿。"
     "硬性约束：只在本仓工作区内操作，禁止读写仓外路径，禁止开新窗口；"
     "一切临时文件/备份/变异对照样本一律落本仓内 temp/ 目录（如 <本仓>/temp/xxx.bak），"
     "严禁使用系统 %TEMP% 或 C:\\Users\\...\\AppData\\Local\\Temp 等仓外目录——"
