@@ -235,7 +235,7 @@ def run_project(proj, ai_root, deveco):
                   "timeout_s": TIMEOUT_SEC}
         if sid:
             params["session_id"] = sid
-        base_cmd = [actus_cmd(), "run", "ai.run",
+        base_cmd = [actus_cmd(), "run", "--yes", "ai.run",
                     json.dumps(params, ensure_ascii=False)]
     else:
         base_cmd = [deveco, "run"]
@@ -249,7 +249,7 @@ def run_project(proj, ai_root, deveco):
             else:
                 params = json.loads(base_cmd[3])
                 params.pop("session_id", None)
-                cmd = [actus_cmd(), "run", "ai.run",
+                cmd = [actus_cmd(), "run", "--yes", "ai.run",
                        json.dumps(params, ensure_ascii=False)]
         else:
             cmd = list(base_cmd) + [prompt] if with_session else [deveco, "run", prompt]
