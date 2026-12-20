@@ -22,6 +22,7 @@ moon-acceptance / sigma-lang）各建一个 60 分钟巡检 cron；pid 存活则
   FIST_AI_ROOT   AI 项目根（默认 E:\\IDEProjects\\AI）
   DEVECO_CLI     deveco CLI 路径（默认 E:\\Tools\\deveco-cli\\deveco.cmd）
 """
+import json
 import os
 import re
 import subprocess
