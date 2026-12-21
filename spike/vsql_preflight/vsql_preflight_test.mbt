@@ -16,24 +16,27 @@ test "spike: illegal annotation task is rejected by the preflight gate" {
 ///|
 test "spike: unclosed loop task is rejected by the preflight gate" {
   let r = preflight_gate(
-    "--@var dt 2026-11-28\n--@loop i in 1..3\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
+    "--@var {\n  dt <- '2026-11-28';\n--}\n--@loop i in 1..3\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
   )
   assert_false(r.ok)
-  assert_true(r.text.has_prefix("E:2 E_LOOP_UNCLOSED"))
+  assert_true(r.text.has_prefix("E:4 E_LOOP_UNCLOSED"))
 }
 
 ///|
 test "spike: clean task passes the preflight gate" {
+  // W_UNCOVERED_DEP 要求读表被 --@after 链覆盖——用合法段名引用（跨文件
+  // `file#seg`）；裸 `#1` 是 E_AFTER_SYNTAX。fist-mbt 场景输出带 sink 尾行
+  // （`ok\nsink: ...`），断言 startswith("ok") 而非全等。
   let r = preflight_gate(
-    "--@var dt 2026-11-28\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
+    "--@var {\n  dt <- '2026-11-28';\n--}\n--@after 02_var_basic#1\nSELECT id FROM ods.orders WHERE dt = '${dt}';\n",
   )
   assert_true(r.ok)
-  assert_eq(r.text, "ok")
+  assert_true(r.text.has_prefix("ok"))
 }
 
 ///|
 test "spike: core scan_task accepts a well-formed payload" {
-  match scan_task("--@var dt 2026-11-28\nSELECT 1;\n") {
+  match scan_task("--@var {\n  dt <- '2026-11-28';\n--}\nSELECT 1;\n") {
     Ok(_) => ()
     Err(e) => abort("unexpected scan error: " + e)
   }
