@@ -48,8 +48,25 @@
 ### D1 · rx-mbt 原语复用扩展（高优先，「全部展开为循环」的直接对症）
 
 - **D1-1 熔断器落库桥接**：engine_circuit 的手写三态状态机 → 评估能否用 rx `circuit_breaker` + **store 持久化适配器**（rx 管流内状态机，store 管落库——桥接而非替换）。若 rx API 表达不了落库语义，**给 rx-mbt 提 issue/PR 加 `circuit_breaker_with_store`**（兄弟仓一等复用面，改库要同步）。
+  - **评估结论（2026-12-23）：不可桥接，维持手写——裁定有证据，非偷懒**。
+    - **rx `circuit_breaker` 语义**（ops_error.mbt:407）：内存态 `Observable[T,E]` 错误流原语——`Ref::Ref(0)` 计数 + `Ref::Ref(-1L)` open_at + `clock.now()` 虚拟时钟；错误流过 `error` 回调时计数，达 `max_failures` 置 open_at，`reset_ms` 后放行探测。**无持久化、无 ns 维度、无命令式查询 API**。
+    - **FIST-Mbt `engine_circuit` 语义**（engine_circuit.mbt，R104）：**持久化命令式三态状态机**——`store.cb_get/cb_save` 落库（双后端 js/native）、`ns` 隔离、`circuit_fail/circuit_succeed/circuit_status` 命令式查询、`now_secs` 墙钟注入（BUG-33 政策，服务端盖章）。Closed→Open（窗口失败达阈值）→Half-Open（恢复定时器到期探测）→Closed/Open。
+    - **三处不可调和**：① **持久化 vs 内存态**——rx 的 Ref 是闭包内内存计数，FIST-Mbt 要落库跨进程/跨会话恢复；② **命令式查询 vs 流式回调**——rx 是「错误流过时顺带计数」，FIST-Mbt 是「显式调 circuit_fail 推进 + circuit_status 查询」；③ **墙钟 vs 虚拟时钟**——rx `clock.now()` 是虚拟时钟（从 0 起 advance），FIST-Mbt `now_secs` 是墙钟（同 model_router rate_limit 拒用根因，rx_rate_limit_wbtest 证据锁）。
+    - **桥接适配器不可行**：理论上可写「rx circuit_breaker + 每次状态变更回调落库」适配器，但 rx 无「状态变更回调」钩子（只有 error/next 流），且内存计数与库状态会漂移（跨进程恢复时 rx 的 Ref 归零、库里有历史）——**适配器的复杂度 > 手写状态机**，违背「简单高效」衡量标准（少一份要维护的实现，非代码行数少）。
+    - **rx-mbt issue 草稿（若上游愿加持久化熔断原语）**：`circuit_breaker_persisted(state_store, ns, circuit, threshold, window_ms, reset_ms, clock)` —— 状态机逻辑同 rx 现有，但 state 读写走注入的 store 接口（非 Ref 内存），clock 走注入墙钟。**这是 rx-mbt 的功能扩展诉求，非 FIST-Mbt 侧能桥接**——留作 rx-mbt 未来候选（本期不推，engine_circuit 手写已稳定且带回归锁）。
+  - **裁定**：engine_circuit 维持手写（R104 蒸馏落地，Nygard/Fowler/Azure/AWS 三态标准，带回归锁）；rx-mbt 持久化熔断原语列为未来候选（issue 草稿已备，本期不推）。**「不重造」纪律的边界**：rx 无对应能力时，FIST-Mbt 自写是「复用优先」的正当例外（先查库→查完发现表达不了→自写+证据锁，同 model_router rate_limit 拒用先例）。
 - **D1-2 限速/窗口门**：model_router 5h 滚动窗口门——rx `rate_limit`/`throttle` 语义不匹配（每 ms 1 值 + 虚拟时钟）已锁证据。**行动**：给 rx-mbt 提需求「配额窗口原语」（`rate_limit_window(n, window_ms, clock)` 支持 N 次配额 + 墙钟注入 + 剩余配额读回）；FIST-Mbt 侧待 rx 落地后切换。短期：window_elapsed_secs 等已收敛函数保持（单点实现，不重造）。
 - **D1-3 retry/backoff 复用**：FIST-Mbt 的重试逻辑（若有手写 sleep 循环）→ 评估 rx `retry_with_backoff`/`retry_when`（ops_error.mbt:10-237）。需先审计 FIST-Mbt 重试点（engine/store 的网络重试）。
+  - **评估结论（2026-12-23）：rx retry 不可复用——FIST-Mbt「重试点」全是任务状态机/策略判定，非 Observable 错误流重试**。
+    - **FIST-Mbt 重试点真实形态**（审计 8 文件，非 sleep 循环重试）：
+      - `engine.mbt::retry_task`（1465）：**任务状态机**「已打回→执行中」——是 FIST 生命周期迁移（claim/execute/submit/verify 链的一环），非「操作失败后重试同一操作」。
+      - `executor/cli_argv.mbt::cli_retry_policy`（249）：**策略判定纯函数**——CLI 失败分类后返回 `(should_retry, reason)`，决策权在调用方，非自动重试循环。
+      - `router/ofm_chat.mbt::should_retry_on_invalid_json`（101）：**响应判定纯函数**——OFM 响应 JSON 非法时判「该不该重试」，同上是判定非执行。
+      - `longrun/longrun.mbt::resume`：**快照续接裁决**（纯函数 resume_target_status）——任务从快照恢复的合法态判定，非错误流重试。
+      - 其余（core_task/engine_contract/model_router_ops/server）：同族——状态机迁移或策略判定，**无一是「订阅 Observable → 错误时自动退避重试」**。
+    - **rx `retry_with_backoff` 语义**（ops_error.mbt:156）：`Observable[T,E]` 的**错误流自动重试**——订阅源Observable，error 回调时按 `initial_ms` 指数退避重订阅，虚拟时钟（`retry_with_backoff_on` 可注入但仍是虚拟）。是「流式错误恢复」原语。
+    - **不可复用根因**：FIST-Mbt 的重试是**命令式状态机迁移 + 策略判定纯函数**（决策权在调用方/人类指挥官），rx 是**声明式错误流自动重试**（Observable 订阅语义）。两者范式不同——把 retry_task 改成 Observable 重试是范畴错误（任务状态机不是数据流）。
+    - **裁定**：FIST-Mbt 重试点维持现状（状态机/策略判定，带回归锁）；rx retry_with_backoff 留作未来「真·网络重试」候选（若 FIST-Mbt 将来加 HTTP 客户端自动重试，可用 rx——本期无此需求）。**「不重造」纪律边界同 D1-1**：rx 无对应范式能力时，FIST-Mbt 自写是正当例外。
 - **D1-4 Itor/Observable 管线化**：「全部展开为循环」的对症——FIST-Mbt 中手写 for/while 处理集合/事件流处（如 issue_scan 文件遍历、事件分发）→ 评估 rx Itor 链式原语（filter/map/fold/chunks_of）替代手写循环。**注意**：MoonBit 的 for 循环是基础语法，非全部该换——只换「可管线化的集合处理/事件流」，保留简单计数循环。
 
 ### D2 · mcp-watcher 索引面扩展（中优先，native-only 限制下的桥接）
