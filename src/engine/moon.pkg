@@ -10,6 +10,9 @@ import {
   // T0r53：longrun checkpoint/resume —— 快照落盘 + resume 状态机裁决
   // （裁决真源在 longrun 包；引擎只负责取任务/落库/时间戳口径）
   "vicTop-cw/fist-mbt/src/longrun",
+  // D3（PLAN_DEP_REUSE_20261223）：publish 挂 vsql preflight 门——SQL 任务发布前
+  // 编译期校验 annotated-SQL payload（spike/vsql_preflight 转正，复用 vsql-mbt 库不重造）
+  "vicTop-cw/vsql-mbt/analyze" @vsqlanalyze,
   "moonbitlang/core/json",
   // BUG-478：auth_mode.mbt 用 @env.get_env_var ⇒ 显式导入（原先靠隐式解析，已弃用）
   "moonbitlang/core/env",

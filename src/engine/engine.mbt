@@ -90,6 +90,12 @@ pub fn FistEngine::publish(
       "publish 仅限人类指挥官：created_by 须为 \"human_steward\" 或 \"human\"（收到：\{created_by}）；agent 间派单请走 publish_parallel（created_by=selfdrive）或由执行方自己 claim 领单",
     )
   }
+  // D3（PLAN_DEP_REUSE_20261223）：annotated-SQL payload 发布前过 vsql preflight 门。
+  // 单点裁决 vsql_gate_or_err（5 个 publish 入口共用，复用 vsql-mbt analyze.preflight 不重造）。
+  match vsql_gate_or_err(description) {
+    Err(msg) => return Err(msg)
+    Ok(_) => ()
+  }
   // 根任务 id 全局唯一：T0 被占用时顺延 T0r2/T0r3（避免第二根主键冲突）
   let id = self.first_free_root_id()
   let t = @core.Task::new(
@@ -107,6 +113,31 @@ pub fn FistEngine::publish(
     Ok(_) => Ok(id)
     Err(e) => Err(e)
   }
+}
+
+///|
+/// D3（PLAN_DEP_REUSE_20261223）：annotated-SQL payload 的 vsql preflight 门——
+/// 5 个 publish 入口（publish/publish_next_round/cold_publish/publish_parallel/
+/// publish_with_deps）共用的**单点裁决**。
+///
+/// 口径：description 含 `--@` 注解标记 ⇒ 视为 SQL 任务，发布前编译期校验
+/// （复用 vsql-mbt analyze.preflight，不重造）；非 SQL 任务（无 --@）直通
+/// （门只拦 annotated-SQL payload，不误伤普通描述）。fail-closed：scan_error
+/// 或 error 级 finding ⇒ 拒发（Err 点名 finding）。
+///
+/// 返回 `Ok(())` 表示放行（含非 SQL 直通）；`Err(text)` 表示拒发（text 是
+/// render_preflight_text 的人读裁决）。调用方：`vsql_gate_or_err(desc)?`。
+fn vsql_gate_or_err(description : String) -> Result[Unit, String] {
+  if description.contains("--@") {
+    let report = @vsqlanalyze.preflight(description)
+    if !report.ok() {
+      return Err(
+        "publish 拒发：annotated-SQL payload 未过 vsql preflight 门——" +
+        @vsqlanalyze.render_preflight_text(report),
+      )
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -1202,6 +1233,11 @@ pub fn FistEngine::publish_next_round(
       "自动续轮仅限定时任务命名空间（namespace 不得为空或 default）",
     )
   }
+  // D3：annotated-SQL payload 过 vsql preflight 门（单点裁决 vsql_gate_or_err）。
+  match vsql_gate_or_err(description) {
+    Err(msg) => return Err(msg)
+    Ok(_) => ()
+  }
   // 续轮发起者仅作审计用途（Task 无 created_by 字段），非法值不阻断。
   ignore(created_by)
   let prev = match self.store.get_task(prev_task_id) {
@@ -1287,6 +1323,11 @@ pub fn FistEngine::cold_publish(
       "冷启动发布仅限定时任务命名空间（namespace 不得为空或 default）",
     )
   }
+  // D3：annotated-SQL payload 过 vsql preflight 门（单点裁决 vsql_gate_or_err）。
+  match vsql_gate_or_err(description) {
+    Err(msg) => return Err(msg)
+    Ok(_) => ()
+  }
   // 检查该 ns 是否已有任务，避免重复发布
   if !self.list_in_ns(ns).is_empty() {
     return Err(
@@ -1332,6 +1373,11 @@ pub fn FistEngine::publish_parallel(
     return Err(
       "并行发布仅限定时任务/自驱命名空间（namespace 不得为空或 default）",
     )
+  }
+  // D3：annotated-SQL payload 过 vsql preflight 门（单点裁决 vsql_gate_or_err）。
+  match vsql_gate_or_err(description) {
+    Err(msg) => return Err(msg)
+    Ok(_) => ()
   }
   // 续轮发起者仅作审计用途（Task 无 created_by 字段），非法值不阻断。
   ignore(created_by)
@@ -2329,6 +2375,11 @@ pub fn FistEngine::publish_with_deps(
     return Err(
       "publish 仅限人类指挥官：created_by 须为 \"human_steward\" 或 \"human\"（收到：\{created_by}）；agent 间派单请走 publish_parallel（created_by=selfdrive）或由执行方自己 claim 领单",
     )
+  }
+  // D3：annotated-SQL payload 过 vsql preflight 门（单点裁决 vsql_gate_or_err）。
+  match vsql_gate_or_err(description) {
+    Err(msg) => return Err(msg)
+    Ok(_) => ()
   }
   for dep in depends_on {
     match self.store.get_task(dep) {

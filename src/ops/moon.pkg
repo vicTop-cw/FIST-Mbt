@@ -3,6 +3,9 @@ import {
   "vicTop-cw/fist-mbt/src/engine",
   "vicTop-cw/RX-MBT/rhop",
   "vicTop-cw/RX-MBT/rx",
+  // D3（PLAN_DEP_REUSE_20261223）：spike/vsql_preflight 转正——publish 挂 vsql preflight 门
+  // （复用 vsql-mbt 库不重造；spike 5 测试保留为回归锁）
+  "vicTop-cw/vsql-mbt/analyze" @vsqlanalyze,
   "moonbitlang/core/hashset",
   "moonbitlang/core/ref",
   "moonbitlang/x/fs",
