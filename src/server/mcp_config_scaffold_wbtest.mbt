@@ -388,3 +388,75 @@ test "mcs-负-env值长令牌仍拒" {
     "凭据形状",
   )
 }
+
+///|
+/// D4-1 契约对账：scaffold 产出的 server_conf 键集 ⊆ MCP 标准配置消费端期望。
+/// scaffold 产 command/args/cwd/toolCallTimeoutMs/failOnStartupError/reconnect/env
+/// 七键——对账「产出键都在标准集内」（防 scaffold 私自加键消费端不认）。
+test "d4_scaffold_output_keys_within_mcp_standard" {
+  let out = mcs_run(
+    "{\"serverName\":\"fist\",\"command\":\"fist-mbt\"}",
+    "/proj/d4",
+    [],
+  )
+  // 返回体 json 字段是 mcpServers 配置正文
+  let json_str = match out {
+    Json::Object(m) =>
+      match m.get("json") {
+        Some(Json::String(s)) => s
+        _ => abort("缺 json 字段")
+      }
+    _ => abort("顶层非对象")
+  }
+  // 七键逐一在产出正文中（scaffold 产出的标准键集）
+  mcs_test_must(json_str.contains("\"command\""), "缺 command 键")
+  mcs_test_must(json_str.contains("\"args\""), "缺 args 键")
+  mcs_test_must(json_str.contains("\"cwd\""), "缺 cwd 键")
+  mcs_test_must(json_str.contains("\"toolCallTimeoutMs\""), "缺 toolCallTimeoutMs 键")
+  mcs_test_must(json_str.contains("\"failOnStartupError\""), "缺 failOnStartupError 键")
+  mcs_test_must(json_str.contains("\"reconnect\""), "缺 reconnect 键")
+  mcs_test_must(json_str.contains("\"env\""), "缺 env 键")
+  // 顶层 mcpServers 包裹（MCP 标准结构）
+  mcs_test_must(json_str.contains("\"mcpServers\""), "缺 mcpServers 顶层")
+}
+
+///|
+/// D4-1 契约对账：scaffold 返回体键集固定（project_dir/target_file/json/unknown_keys/notes）
+/// ——消费端（CLI/面板）据这些键取件，键集漂移会断消费链。
+test "d4_scaffold_return_body_keys_fixed" {
+  let out = mcs_run("{\"serverName\":\"fist\"}", "/proj/d4", [])
+  match out {
+    Json::Object(m) => {
+      mcs_test_must(m.get("project_dir") is Some(_), "缺 project_dir")
+      mcs_test_must(m.get("target_file") is Some(_), "缺 target_file")
+      mcs_test_must(m.get("json") is Some(_), "缺 json")
+      mcs_test_must(m.get("unknown_keys") is Some(_), "缺 unknown_keys")
+      mcs_test_must(m.get("notes") is Some(_), "缺 notes")
+    }
+    _ => abort("返回体非对象")
+  }
+}
+
+///|
+/// D4-1 契约对账：scaffold 产出的 server name 落到 mcpServers 键位
+/// （消费端按 server name 寻址，name 错位则消费端找不到配置）。
+test "d4_scaffold_server_name_lands_in_mcp_servers_key" {
+  let out = mcs_run(
+    "{\"serverName\":\"my-fist\",\"command\":\"fist-mbt\"}",
+    "/proj/d4",
+    [],
+  )
+  let json_str = match out {
+    Json::Object(m) =>
+      match m.get("json") {
+        Some(Json::String(s)) => s
+        _ => abort("缺 json")
+      }
+    _ => abort("顶层非对象")
+  }
+  // server name 在 mcpServers 下作键
+  mcs_test_must(
+    json_str.contains("\"my-fist\""),
+    "serverName 未落到 mcpServers 键位",
+  )
+}

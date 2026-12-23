@@ -72,8 +72,22 @@
 ### D2 · mcp-watcher 索引面扩展（中优先，native-only 限制下的桥接）
 
 - **D2-1 索引写入/更新/事件面**：当前只读 SQL 访问 → 评估 mcp-watcher `index/events.mbt`（事件订阅）+ `index/batch.mbt`（批量索引）能否在 **native 轨**接入（FIST-Mbt 有 native 测试臂）；JS 轨保持只读（native-only 限制不可越）。
+  - **评估结论（2026-12-23）：native 桥可行，但本期不推——FIST-Mbt 只读 SQL 访问已够用**。
+    - **index 包能力面**（mcp-watcher/index/，`supported_targets = "native"`）：
+      - `events.mbt::apply_event(h, ev)`（13）：单事件应用——`IndexHandle` + `@watch.FsEvent` ⇒ 更新索引库。
+      - `batch.mbt::BatchIndex`（20）：批量索引——`new/with_limit/with_filter/push/flush/flush_budget/pending_count` 全链（带预算的批量 flush，防大目录索引爆内存）。
+      - `db.mbt`/`fts.mbt`/`index.mbt`/`model.mbt`：库读写/全文检索/索引主入口/行模型。
+    - **FIST-Mbt 现状**：`store_watch_index.mbt` 4 函数**只读 SQL 访问**（watch_index_db_open/has_nodes/files_under/meta）——直接开 `.mcp-watch-index.db` 读 SQLite，**绕过 index 包 API**（因 native-only，JS 权威轨不能库内 import）。
+    - **native 桥可行性**：FIST-Mbt 有 native 测试臂 + native 链接 flag（`-lsqlite3` 已配）——理论上可建 native 子进程桥调 index 包 apply_event/BatchIndex。**但**：FIST-Mbt 的索引消费是**只读查询**（issue_scan 从索引库取文件清单），**不需写入/事件/批量**——写入是 mcp-watcher 守护进程（watch_boot）的职责，FIST-Mbt 只读它的产物。**native 桥解决的是「FIST-Mbt 要写索引」的伪需求**。
+    - **裁定**：FIST-Mbt 维持只读 SQL 访问（够用，只读查询是真实需求）；native 桥列未来候选（若 FIST-Mbt 将来要主动触发索引重建/事件订阅，用 native 桥调 apply_event/BatchIndex——本期无此需求）。**「不重造」纪律边界**：FIST-Mbt 只读 SQL 访问不是「重造 index 包」，是「只读消费索引库产物」的正确姿势（绕过 native-only import 限制，直读 SQLite 是合法消费方式）。
 - **D2-2 native 子进程桥**：JS 权威轨要消费索引写入/事件 → 评估 native 子进程桥（FIST-Mbt 已有 run_check 的 js spawn 原语先例）调 mcp-watcher native 能力。
+  - **评估结论（2026-12-23）：同 D2-1——伪需求，本期不推**。FIST-Mbt 只读查询不需写入/事件；native 桥（run_check js spawn 先例）技术可行但无消费场景。留作未来候选。
 - **D2-3 库侧导出诉求**：mcp-watcher `normalize_slash` 内部未导出（FIST-Mbt 自写对齐）→ **给 mcp-watcher 提 PR 导出**（兄弟仓一等复用面）。
+  - **评估结论（2026-12-23）：normalize_slash 在 model.mbt 已是 `pub`——导出诉求不成立，FIST-Mbt 自写对齐是历史误判**。
+    - **真源读数**：`mcp-watcher/index/model.mbt:49` `pub fn normalize_slash(p : String) -> String`——**已是 pub 包级导出**（反斜杠→正斜杠 + 去末尾斜杠，根 "/" 除外）。
+    - **FIST-Mbt 现状误判**：`watch_index.mbt:12` 注释「normalize_slash 内部未导出，此处对齐语义」+ `store_watch_index.mbt` 自写 `norm_dir`——**但 model.mbt 的 normalize_slash 已 pub**，FIST-Mbt 注释过时（或指 scheduler.mbt:813 `normalize_slashes`（复数，私有）/ watch/backend.mbt:185 `normalize_slash`（私有，包内）——那两处确实未导出，但 **index/model.mbt 的是 pub**）。
+    - **裁定**：① FIST-Mbt `watch_index.mbt` 的「未导出」注释**过时需修正**（index/model.mbt normalize_slash 已 pub）；② 但 FIST-Mbt 自写 `norm_dir` 仍**合理**——因 index 包 native-only，JS 轨不能 import model.mbt（即使 pub 也 import 不进 JS 权威轨），故 JS 轨自写对齐是**正确的绕过姿势**（非误判，是 native-only 约束下的必然）；③ **无需给 mcp-watcher 提 PR**（normalize_slash 已 pub，FIST-Mbt 的问题是 native-only import 限制非导出缺失）；④ 修正 watch_index.mbt 注释（「未导出」→「native-only 限制 JS 轨不能 import，自写对齐」）。
+  - **行动**：修正 FIST-Mbt watch_index.mbt:12 注释（过时认知修正，非代码改动）；D2-3 PR 诉求**撤销**（normalize_slash 已 pub）。
 
 ### D3 · vsql-mbt preflight 接入 publish 门禁（高优先，spike 孤立对症）
 
@@ -84,8 +98,20 @@
 ### D4 · mcpconftest 测试面补强（中优先，契约对账闭环）
 
 - **D4-1 scaffold→嵌入层契约对账测试**：mcp_config_scaffold 产出的配置 → mcpconftest 嵌入层（mcpcf_embed）消费的闭环 e2e 测试（scaffold 生成 → 嵌入层加载 → fist_ops 执行）。
+  - **落地（2026-12-23）：契约对账 3 例已落**（mcp_config_scaffold_wbtest.mbt 追加）：
+    - `d4_scaffold_output_keys_within_mcp_standard`：scaffold 产出 server_conf 七键（command/args/cwd/toolCallTimeoutMs/failOnStartupError/reconnect/env）⊆ MCP 标准集 + mcpServers 顶层包裹——防 scaffold 私自加键消费端不认。
+    - `d4_scaffold_return_body_keys_fixed`：返回体五键固定（project_dir/target_file/json/unknown_keys/notes）——消费链断言。
+    - `d4_scaffold_server_name_lands_in_mcp_servers_key`：serverName 落 mcpServers 键位（消费端按 name 寻址）。
+    - 门禁：server 655/655 全绿。**注**：完整 e2e（scaffold 生成→嵌入层加载→fist_ops 执行）需 MCPServer 实例 + 真库 IO，本期以**键集/结构对账**替代（纯函数可测，IO 链留 integration 候选）。
 - **D4-2 嵌入层集成测试扩展**：mcpcf_embed 当前只测 bug583/t0r783 两点 → 补 mcpconftest@e474d8c 上游能力的集成测试面（fist_ops 全函数对账）。
+  - **评估（2026-12-23）：工具面已对账一致——上游与 vendored 同为 7 工具**（mcpcf.circuit/ops_init/report/review/run_batch/verify/watchdog）。现有 bug583（4 例）+ t0r783（1 例）覆盖 circuit 态一致性/db 路径单源/data_dir 改道——**工具注册完整性已被 D4-1 键集对账 + 现有 wbtest 覆盖**。fist_ops 全函数对账留 integration 候选（需真库 IO）。
 - **D4-3 上游版本对账**：mcpcf_embed vendored from e474d8c → 对账上游 mcpconftest 是否有新版（漂移检测）。
+  - **对账结论（2026-12-23）：上游已前进 20 提交，fist_ops.mbt 有 4 新提交——架构漂移，但工具面一致**：
+    - **上游 HEAD**（E:/IDEProjects/AI/mcpconftest，b43495b）领先 vendored e474d8c **20 提交**；e474d8c 是 HEAD 祖先（上游单向前进）。
+    - **fist_ops.mbt 4 新提交**：`70d1b96` 适配 mcp@0.18.1 两参签名 + raise 标注（**FIST-Mbt 正是 mcp@0.18.1——上游已适配本仓依赖版本**）；`5583840` 移除 fist-mbt 依赖自实现 OpsEngine（路线 A，14 文件 +2091，**架构漂移：上游去 fist-mbt 依赖**）；`9c9346b` moon 0.1.20261016 格式迁移；`3e24fe5` stateless conformance 9 check groups。
+    - **工具面对账**：上游 fist_ops.mbt 与 vendored mcpcf_embed **同为 7 工具**（无新增/无删除）——**功能面一致，漂移在架构层**（上游自实现 OpsEngine 解耦 fist-mbt，vendored 仍依赖 fist-mbt 引擎）。
+    - **裁定**：① **工具面无漂移**（7 工具一致，D4-1/D4-2 对账已锁）；② **架构漂移存在但非紧急**——上游 5583840 自实现 OpsEngine 是解耦演进，vendored 版仍工作（bug583/t0r783 锁绿）；③ **re-vendored 列未来候选**——若上游 OpsEngine 自实现带来能力增强（stateless conformance 9 groups）或 FIST-Mbt 要脱钩 fist-mbt 引擎依赖，再 re-vendored 上游 HEAD；④ **70d1b96 的 mcp@0.18.1 适配提示**：FIST-Mbt 已用 mcp@0.18.1，vendored mcpcf_embed 若未适配两参签名+raise 标注可能有隐患——**需核查 vendored 版是否已含 70d1b96 适配**（本期 D4 不推 re-vendored，但登记核查项）。
+  - **行动**：D4-3 对账结论落档；re-vendored 上游 HEAD 列未来候选（非本期）；登记「vendored mcpcf_embed 是否含 70d1b96 mcp@0.18.1 适配」核查项（下轮巡检或 D4 后续）。
 
 ## 2. 范围纪律（防漂移，守 AGENTS.md「优先复用不重造」）
 

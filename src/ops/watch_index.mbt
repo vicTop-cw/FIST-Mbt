@@ -9,7 +9,11 @@
 
 ///|
 /// 索引目录归一：反斜杠 → 正斜杠、去尾斜杠。
-/// 与 mcp-watcher `index` 的 `normalize_slash` 同口径（内部未导出，此处对齐语义）。
+/// 与 mcp-watcher `index/model.mbt:49` 的 `pub fn normalize_slash` 同口径——
+/// 该函数**已是 pub 包级导出**（2026-12-23 D2-3 评估修正：旧注释「内部未导出」过时）；
+/// 但 `index` 包是 `supported_targets = "native"`，JS 权威轨**不能库内 import**
+/// （即使 pub 也 import 不进），故此处自写对齐语义是 native-only 约束下的正确绕过姿势
+/// （非误判，非重造——只读消费索引库产物，绕过 import 限制直写等价逻辑）。
 pub fn norm_dir(path : String) -> String {
   let s = path.replace_all(old="\\", new="/")
   if s.length() > 1 && s.has_suffix("/") {
