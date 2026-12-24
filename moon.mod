@@ -29,7 +29,10 @@ import {
   "daqing/sqlite@0.4.0",
   "colmugx/mcp@0.18.1",
   "moonbitlang/async@0.22.11",
-  "moonbitlang/x@0.5.5",
+  // x@0.5.9（非 0.5.5）：vsql-mbt 0.1.4 需 x@0.5.9，MoonBit 解析器统一取高版——
+  // 旧声明 0.5.5 是「自述滞后」（实际解析 0.5.9，缓存只有 0.5.9）。对齐声明与解析，
+  // 确保「使用发布版开发」无歧义（2026-12-24 发布版审计）。
+  "moonbitlang/x@0.5.9",
   "cc06b/mooncry@0.13.1",
   "vicTop-cw/RX-MBT@0.5.1",
   "vicTop-cw/mcp-watcher@0.2.7",
