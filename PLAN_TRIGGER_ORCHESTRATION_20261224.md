@@ -243,12 +243,43 @@ FIST-Mbt 已依赖 RX-MBT@0.5.1（Observer/PublishSubject/Clock 在用）。本�
 
 ## 6. 下一步（待 owner 拍板）
 
-**P0-P4 已全部落地（2026-12-24）**：触发器链路 + 消费器 MCP 真动作 + PID 生命周期 + watchdog 近实时 + 长周期闭环 + 打磨1-4（自动化测试 23 例/event_log 清理/daemon runner/cron 事件驱动化）。
+**P0-P4 + 打磨1-5 + OFM 接力链已全部落地（2026-12-24）**：触发器链路 + 消费器 MCP 真动作 + PID 生命周期 + watchdog 近实时 + 长周期闭环 + 打磨1-4（自动化测试 23 例/event_log 清理/daemon runner/cron 事件驱动化）+ actus OFM vendor 注册 + cron effective_vendor fallback 链 + 消费器 startup 自启。
 
-剩余待 owner 拍板项：
-1. **daemon 注册**——`register_event_consumer_task.ps1` 需管理员权限注册 Windows 计划任务（是否现在注册？）
-2. **PG 切换**——SQLite 方案够用（触发器可用），PG NOTIFY/LISTEN 是否作为未来增强保留？
-3. **长周期任务实跑**——P4 闭环已落地（GOAL_REACHED/MANUAL_TERMINATE + 链式驱动），是否配一个真实长周期任务验证？
-4. **WIP 协调**——改 engine.mbt/scheduler.mbt 等核心文件需与 199 项 WIP 协调（owner 裁决）
+### 三抽象指标定义（owner 总目标：功能更稳定/性能更好/服务更佳）
+
+| 指标 | 定义 | 基线（2026-12-24 实测） | 提升路径 |
+|---|---|---|---|
+| **稳定性** | 任务池终态率 + 触发器链路可靠性 + 测试覆盖率 + 巡检产出质量 | vsql 83/83 终态率 100% + 触发器 e2e + 23 例 pytest + T0r31-35 真缺陷修复 | 消费器 daemon 常驻（startup bat 已部署）→ 事件驱动减空跑 → 巡检 rc=-1 率下降 |
+| **性能** | 消费器响应延迟 + 触发器链路延迟 + 巡检轮次效率 | 单次轮询 537ms + watchdog <100ms 近实时 + 触发器 DB 内副作用零网络 | watchdog 模式替代 500ms 轮询 → <100ms → 空跑减 → 额度利用率升 |
+| **服务** | OFM 免费模型服务可用性 + vendor fallback 链完整性 + 粮草接力顺畅度 | OFM:18326 DOWN（dsh web 损坏）+ actus ofm vendor 已注册 + effective_vendor 验证过 | 修 dsh web → OFM 服务活 → fallback 链真跑 → deveco 配额尽不浪费 |
+
+### 本轮成果（2026-12-24 owner 指令 ①②③④⑤）
+
+| # | 成果 | 提交 |
+|---|---|---|
+| ① | 消费器 daemon 注册——startup bat 用户级自启（免管理员，RunLevel Limited 计划任务需管理员故改 startup 路径） | 4ac0a0c56 |
+| ② | actus OFM vendor 注册——curl HTTP OpenAI 兼容 API（_build_ofm/_parse_ofm/VENDORS 条目，四函数验证全过） | actus b6aa829 |
+| ③ | OFM 服务拉起——**受阻**：OFM 是 dsh-our-free-model 插件内嵌 HTTP listener（startForwardServer），需 dsh web 常驻；dsh web 当前损坏（pnpm global 路径失效 + @michengai/dsh-pua 插件兼容 dsh 0.2.0-rc.2）——actus ofm vendor 已注册待服务活 | （诊断落档） |
+| ④ | 巡检 vendor fallback 链——effective_vendor()：deveco 配额尽→切 ofm（粮草接力）；actus params 注入 ofm_endpoint；逻辑验证过 | 4ac0a0c56 |
+| ⑤ | 三抽象指标定义——稳定性/性能/服务基线+提升路径（本节） | （本文档） |
+
+### 粮草-衣服-武器隐喻落地
+
+```
+fist-models（粮草）= OFM 免费模型服务（dsh-our-free-model 插件，18326/v1）
+  → actus ofm vendor（衣服）= curl HTTP OpenAI 兼容适配（registry.py _build_ofm/_parse_ofm）
+    → fist-mbt（武器）= 巡检编排消费 effective_vendor fallback 链（deveco→ofm 接力）
+
+当前状态：粮草已种（actus ofm vendor 注册）+ 衣服已裁（curl 适配验证过）+ 武器已锻（fallback 链验证过）
+缺口：粮草田未灌（OFM 服务 DOWN——dsh web 损坏需修）→ 修 dsh web 后全链通
+```
+
+### 剩余待 owner 拍板项
+
+1. **修 dsh web**——`dsh plugin allow-version @michengai/dsh-pua` 或更新插件兼容 dsh 0.2.0-rc.2 → OFM 服务活 → fallback 链真跑
+2. **daemon 计划任务注册**——startup bat 已部署（用户级自启）；若需开机自启+管理员级，`register_event_consumer_task.ps1` 需管理员权限
+3. **PG 切换**——SQLite 方案够用（触发器可用），PG NOTIFY/LISTEN 是否作为未来增强保留？
+4. **长周期任务实跑**——P4 闭环已落地，是否配一个真实长周期任务验证？
+5. **WIP 协调**——改 engine.mbt/scheduler.mbt 等核心文件需与 199 项 WIP 协调（owner 裁决）
 
 **每批完成回写本文件**（勾选 + 读数），不一次铺开——范围纪律是本仓立身之本。
