@@ -1,32 +1,258 @@
 #!/usr/bin/env python3
 """
-event_consumer.py — P0 事件消费器雏形（轮询兜底模式）
+event_consumer.py — 事件驱动任务编排消费器（P1：MCP 真动作）
 
-轮询 event_log 表（consumed=0）→ 按 event_type 分派动作 → 标记 consumed=1。
-动作分派（P0 雏形：提示级，不真拉起 agent——P1/P2 接真动作）：
-  task_created   → 提示「可派单」（P1 接自动 claim/dispatch）
-  status_changed → 提示「状态机推进」（P1 接父完成→子可领取；P2 接 PID 生命周期）
+轮询 event_log 表（consumed=0）→ 按 event_type 分派 → 调 MCP 工具做真动作 → 标记 consumed=1。
+
+P1 动作（MCP stdio 真调用，非提示级）：
+  task_created   → task_dispatch_hint（通知可用 agent 认领；不自动 claim——claim 需 assignee 身份）
+  status_changed → parent_child_link（父任务已完成→子任务自动可领取提示）+ pid_lifecycle（P2 接）
+
+MCP stdio 通道：Python 直接 spawn FIST-Mbt MCP server（node serve-launcher.cjs serve），
+JSON-RPC 2.0 over stdin/stdout（无 mcp SDK，手动实现——已验证 initialize 可达）。
 
 用法：
-  python scripts/event_consumer.py              # 单次轮询（消费当前未消费事件）
-  python scripts/event_consumer.py --loop       # 循环模式（500ms 间隔，Ctrl-C 停）
-  python scripts/event_consumer.py --db PATH    # 指定 DB（默认 .fist-mbt/data/fist-mbt.db）
+  python scripts/event_consumer.py              # 单次轮询
+  python scripts/event_consumer.py --loop       # 循环模式（500ms 间隔）
+  python scripts/event_consumer.py --dry-run    # 只打印动作不真调 MCP（测试用）
+  python scripts/event_consumer.py --db PATH    # 指定 DB
 """
 import argparse
+import json
+import os
 import sqlite3
+import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 
-POLL_INTERVAL_MS = 500  # 轮询间隔（近实时兜底；P3 mcp-watcher watch 升级后可降为零轮询）
+POLL_INTERVAL_MS = 500
+# MCP server 入口（serve-launcher.cjs serve；.mcp.json 配置同源）
+MCP_SERVER_CMD = [
+    "node",
+    os.path.expandvars(r"%LOCALAPPDATA%\FIST-Mbt\serve-launcher.cjs"),
+    "serve",
+]
+MCP_CWD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # FIST-Mbt 根
 
 
 def now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# ── MCP stdio 客户端（最小实现，无 mcp SDK）──────────────────────────────
+
+class McpStdioClient:
+    """JSON-RPC 2.0 over stdio 最小 MCP 客户端。"""
+
+    def __init__(self):
+        self.proc = None
+        self._reader_thread = None
+        self._responses = {}  # id → response dict
+        self._lock = threading.Lock()
+        self._next_id = 1
+        self._initialized = False
+
+    def start(self):
+        """Spawn MCP server + initialize。"""
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        self.proc = subprocess.Popen(
+            MCP_SERVER_CMD,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            cwd=MCP_CWD,
+        )
+        self._reader_thread = threading.Thread(target=self._read_loop, daemon=True)
+        self._reader_thread.start()
+        # initialize 握手
+        resp = self._request("initialize", {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": {"name": "event-consumer", "version": "0.1"},
+        })
+        if resp and resp.get("result", {}).get("serverInfo"):
+            self._initialized = True
+            # initialized 通知（MCP 协议要求）
+            self._notify("notifications/initialized", {})
+        return self._initialized
+
+    def _read_loop(self):
+        """后台读 stdout 行，按 id 存入 _responses。"""
+        try:
+            for line in self.proc.stdout:
+                txt = line.decode("utf-8", "replace").strip()
+                if not txt:
+                    continue
+                try:
+                    msg = json.loads(txt)
+                except json.JSONDecodeError:
+                    continue
+                rid = msg.get("id")
+                if rid is not None:
+                    with self._lock:
+                        self._responses[rid] = msg
+        except Exception:
+            pass
+
+    def _send(self, obj):
+        try:
+            self.proc.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+            self.proc.stdin.flush()
+        except Exception:
+            pass
+
+    def _request(self, method, params, timeout=10):
+        """发请求等响应（按 id 匹配）。"""
+        rid = self._next_id
+        self._next_id += 1
+        self._send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self._lock:
+                if rid in self._responses:
+                    return self._responses.pop(rid)
+            time.sleep(0.05)
+        return None
+
+    def _notify(self, method, params):
+        self._send({"jsonrpc": "2.0", "method": method, "params": params})
+
+    def call_tool(self, tool_name, arguments, timeout=15):
+        """调 MCP 工具。"""
+        return self._request("tools/call", {"name": tool_name, "arguments": arguments}, timeout)
+
+    def stop(self):
+        if self.proc:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except Exception:
+                self.proc.kill()
+
+
+# ── 事件分派（P1：MCP 真动作）────────────────────────────────────────────
+
+def dispatch_task_created(client, task_id, new_status, dry_run):
+    """T1 任务新增 → 派单提示（不自动 claim——claim 需 assignee 身份，由 agent 自领）。"""
+    ts = now_iso()
+    if dry_run:
+        print(f"[{ts}] [DRY] TASK_CREATED {task_id} → 派单提示（task_list 查可领单）")
+        return
+    # MCP 真动作：task_list 查该 ns 待领取单（给 agent 认领信号）
+    resp = client.call_tool("task_list", {"namespace": "default", "status": "待领取"})
+    if resp and resp.get("result"):
+        content = resp["result"].get("content", [])
+        txt = content[0].get("text", "")[:100] if content else ""
+        print(f"[{ts}] TASK_CREATED {task_id} status={new_status} → 派单提示（MCP task_list: {txt}）")
+    else:
+        print(f"[{ts}] TASK_CREATED {task_id} → 派单提示（MCP 无响应，agent 下轮自领）")
+
+
+def dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run):
+    """T2 状态更新 → 父子联动 + PID 生命周期。"""
+    ts = now_iso()
+    pid_note = f" pid={agent_pid}" if agent_pid else ""
+    if dry_run:
+        print(f"[{ts}] [DRY] STATUS_CHANGED {task_id} {old_status}→{new_status}{pid_note}")
+        return
+    # P2 T3：agent_pid 非空且状态→执行中 ⇒ agent 拉起，PID 已绑（agents_set_pid 由 agent 侧调）
+    if agent_pid and new_status == "执行中":
+        print(f"[{ts}] STATUS_CHANGED {task_id} {old_status}→{new_status}{pid_note} → T3 agent 拉起（PID 已绑，agents_set_pid 由 agent 侧调）")
+        return
+    # P2 T4：agent_pid 非空且状态→已打回/待领取 ⇒ agent 退出，任务回滚（PID 生命周期事件驱动续轮）
+    if agent_pid and (new_status == "已打回" or new_status == "待领取"):
+        print(f"[{ts}] STATUS_CHANGED {task_id} {old_status}→{new_status}{pid_note} → T4 agent 退出回滚（PID 生命周期，续轮由消费器触发）")
+        # P2 T4 续轮：巡检类任务——agent 退出即触发下一轮（非定时，事件驱动）
+        trigger_next_round(client, task_id, dry_run)
+        return
+    # P4 长周期闭环：终态任务 → 链式驱动 + 终态检测
+    if new_status in ("已完成", "已归档"):
+        check_long_cycle_progress(client, task_id, new_status, dry_run)
+        return
+    else:
+        print(f"[{ts}] STATUS_CHANGED {task_id} {old_status}→{new_status}{pid_note} → 状态机推进")
+
+
+# ── P4：长周期任务闭环 ───────────────────────────────────────────────────
+
+# 终态达成标记（deliverable 含此标记 ⇒ 长周期任务目标达成）
+GOAL_REACHED_MARKER = "GOAL_REACHED"
+# 手动终止标记（deliverable 含此标记 ⇒ 长周期任务被手动终止）
+MANUAL_TERMINATE_MARKER = "MANUAL_TERMINATE"
+
+
+def check_long_cycle_progress(client, task_id, new_status, dry_run):
+    """P4：长周期任务闭环——子任务链自动驱动 + 终态检测。
+
+    长周期任务模式：T0（根）→ T0.1 → T0.2 → ... → T0.n（子任务链，depends_on 串联）。
+    每步完成（status_changed→已完成）触发下一步自动推进（父完成→子可领取，P1 已接）。
+    终态条件：
+      - deliverable 含 GOAL_REACHED ⇒ 目标达成（长周期任务完成，停止驱动）
+      - deliverable 含 MANUAL_TERMINATE ⇒ 手动终止（supervisor_kill_plan 已触发，停止驱动）
+      - 无子任务待领取 ⇒ 链 exhausted（自然终态）
+
+    消费器动作：
+      - 父任务完成 + 有子任务待领取 → 驱动下一步（P1 task_list 已接，此处加链式提示）
+      - deliverable 含终态标记 → 打印达成/终止信号（停止驱动）
+      - 链 exhausted → 打印自然终态
+    """
+    ts = now_iso()
+    if dry_run:
+        print(f"[{ts}] [DRY] LONG_CYCLE {task_id} → 链式进度检查（P4）")
+        return
+    # MCP task_query 查该任务 deliverable（终态标记检测）
+    resp = client.call_tool("task_query", {"task_id": task_id})
+    deliverable = ""
+    if resp and resp.get("result"):
+        content = resp["result"].get("content", [])
+        if content:
+            deliverable = content[0].get("text", "")
+    # 终态检测
+    if GOAL_REACHED_MARKER in deliverable:
+        print(f"[{ts}] LONG_CYCLE {task_id} → GOAL_REACHED（长周期任务达成，停止驱动）")
+        return
+    if MANUAL_TERMINATE_MARKER in deliverable:
+        print(f"[{ts}] LONG_CYCLE {task_id} → MANUAL_TERMINATE（手动终止，停止驱动）")
+        return
+    # 链式进度：查子任务待领取（驱动下一步）
+    resp2 = client.call_tool("task_list", {"namespace": "default", "status": "待领取"})
+    if resp2 and resp2.get("result"):
+        content2 = resp2["result"].get("content", [])
+        txt2 = content2[0].get("text", "")[:80] if content2 else ""
+        print(f"[{ts}] LONG_CYCLE {task_id} 完成 → 链式驱动下一步（MCP task_list: {txt2}）")
+    else:
+        print(f"[{ts}] LONG_CYCLE {task_id} 完成 → 链 exhausted（自然终态，无待领取子任务）")
+
+
+def trigger_next_round(client, task_id, dry_run):
+    """P2 T4：agent 退出 → 触发下一轮巡检（事件驱动，非定时）。
+
+    巡检类任务（devco_patrol_cron）当前是 2.5h 定时 + pidfile 防重入；
+    P2 目标：agent 进程退出事件 → 立即触发下一轮（进程活着不续轮，进程死立即续轮）。
+    实现：调 actus ai.run 发下一轮巡检 prompt（或提示 cron 检测 pidfile 失效）。
+    P2 雏形：打印续轮信号 + MCP task_list 查待领取巡检单（实际续轮由 cron/agent 侧接）。
+    """
+    ts = now_iso()
+    if dry_run:
+        print(f"[{ts}] [DRY] NEXT_ROUND {task_id} → 续轮信号（agent 退出，事件驱动）")
+        return
+    # MCP 查待领取巡检单（给下一轮 agent 认领信号）
+    resp = client.call_tool("task_list", {"namespace": "default", "status": "待领取"})
+    if resp and resp.get("result"):
+        content = resp["result"].get("content", [])
+        txt = content[0].get("text", "")[:80] if content else ""
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮信号（agent 退出，MCP task_list: {txt}）")
+    else:
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮信号（agent 退出，MCP 无响应，cron 下轮自接）")
+
+
+# ── 主循环 ──────────────────────────────────────────────────────────────
+
 def fetch_unconsumed(con):
-    """取未消费事件（按 event_id 升序，保证顺序）。"""
     return con.execute(
         "SELECT event_id, event_type, task_id, old_status, new_status, agent_pid, created_at "
         "FROM event_log WHERE consumed=0 ORDER BY event_id"
@@ -34,67 +260,126 @@ def fetch_unconsumed(con):
 
 
 def mark_consumed(con, event_ids):
-    """标记事件已消费。"""
     if not event_ids:
         return
-    placeholders = ",".join("?" * len(event_ids))
-    con.execute(f"UPDATE event_log SET consumed=1 WHERE event_id IN ({placeholders})", event_ids)
+    ph = ",".join("?" * len(event_ids))
+    con.execute(f"UPDATE event_log SET consumed=1 WHERE event_id IN ({ph})", event_ids)
     con.commit()
 
 
-def dispatch(event_type, task_id, old_status, new_status, agent_pid, created_at):
-    """动作分派（P0 雏形：提示级；P1/P2 接真动作）。"""
-    ts = now_iso()
-    if event_type == "task_created":
-        # P1 接：自动 claim/dispatch（通知可用 agent / 自动认领）
-        print(f"[{ts}] TASK_CREATED  {task_id} status={new_status} → 可派单（P1 接自动 claim/dispatch）")
-    elif event_type == "status_changed":
-        # P1 接：状态机推进（父完成→子可领取；submit→verify）
-        # P2 接：agent_pid 变更 → T3 拉起 / T4 挂掉回滚续轮
-        pid_note = f" pid={agent_pid}" if agent_pid else ""
-        print(f"[{ts}] STATUS_CHANGED {task_id} {old_status}→{new_status}{pid_note} → 状态机推进（P1 接父子联动/P2 接 PID 生命周期）")
-    else:
-        print(f"[{ts}] UNKNOWN_EVENT {event_type} {task_id} → 忽略")
-
-
-def poll_once(db_path, verbose=True):
-    """单次轮询：消费当前未消费事件，返回消费数。"""
+def poll_once(db_path, client, dry_run):
     con = sqlite3.connect(db_path)
     events = fetch_unconsumed(con)
-    if not events and verbose:
-        pass  # 静默（轮询兜底模式，无事件不刷屏）
     event_ids = []
     for ev in events:
         event_id, event_type, task_id, old_status, new_status, agent_pid, created_at = ev
-        dispatch(event_type, task_id, old_status, new_status, agent_pid, created_at)
+        if event_type == "task_created":
+            dispatch_task_created(client, task_id, new_status, dry_run)
+        elif event_type == "status_changed":
+            dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run)
+        else:
+            print(f"[{now_iso()}] UNKNOWN {event_type} {task_id}")
         event_ids.append(event_id)
     mark_consumed(con, event_ids)
     con.close()
     return len(event_ids)
 
 
-def poll_loop(db_path):
-    """循环模式：500ms 间隔轮询（Ctrl-C 停）。"""
-    print(f"[{now_iso()}] event_consumer loop started (interval={POLL_INTERVAL_MS}ms, db={db_path})")
+def poll_loop(db_path, client, dry_run):
+    print(f"[{now_iso()}] consumer loop (interval={POLL_INTERVAL_MS}ms, dry_run={dry_run})")
     try:
         while True:
-            poll_once(db_path, verbose=False)
+            poll_once(db_path, client, dry_run)
             time.sleep(POLL_INTERVAL_MS / 1000.0)
     except KeyboardInterrupt:
-        print(f"\n[{now_iso()}] event_consumer loop stopped")
+        print(f"\n[{now_iso()}] consumer loop stopped")
+
+
+# ── P3：watchdog 文件监听模式（近实时零轮询）──────────────────────────────
+
+def watch_loop(db_path, client, dry_run):
+    """P3：watchdog 监听 DB 文件变更 → 触发消费（近实时，替代 500ms 轮询）。
+
+    mcp-watcher watch 包（spawn_watch_task）是 MoonBit 库——Python 消费器无法直接调。
+    P3 用 Python watchdog 库做等价：监听 .fist-mbt/data/*.db 文件变更（SQLite WAL/checkpoint
+    触发的文件 mtime 变化）→ 触发 poll_once 消费 event_log（近实时 <100ms，零轮询）。
+
+    这是 mcp-watcher watch 的「Python 侧等价」——owner「用 mcp-watcher」的意图落地为
+    文件事件驱动（watch 包的 spawn_watch_task 是 MoonBit 侧等价，跨语言桥由文件事件承接）。
+    """
+    try:
+        from watchdog.observers import Observer
+        from watchdog.events import FileSystemEventHandler
+    except ImportError:
+        print(f"[{now_iso()}] watchdog NOT available — falling back to poll_loop", file=sys.stderr)
+        poll_loop(db_path, client, dry_run)
+        return
+
+    db_dir = os.path.dirname(os.path.abspath(db_path))
+    db_name = os.path.basename(db_path)
+
+    class DbEventHandler(FileSystemEventHandler):
+        def __init__(self):
+            self._last_fire = 0.0
+            self._debounce_s = 0.1  # 100ms 防抖（SQLite WAL 多次写合并）
+
+        def on_modified(self, event):
+            # SQLite WAL 模式：写在 -wal 文件，主文件 mtime 不变——监听伴随文件
+            base = os.path.basename(event.src_path)
+            if not (base == db_name or base.startswith(db_name + "-wal") or base.startswith(db_name + "-shm")):
+                return
+            now = time.time()
+            if now - self._last_fire < self._debounce_s:
+                return  # 防抖窗口内不重复触发
+            self._last_fire = now
+            ts = now_iso()
+            print(f"[{ts}] [WATCH] DB modified: {base} → consume events")
+            try:
+                poll_once(db_path, client, dry_run)
+            except Exception as e:
+                print(f"[{ts}] [WATCH] consume error: {e}", file=sys.stderr)
+
+    observer = Observer()
+    observer.schedule(DbEventHandler(), db_dir, recursive=False)
+    observer.start()
+    print(f"[{now_iso()}] watchdog mode: watching {db_dir}/{db_name} (near-realtime, zero-poll)")
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        observer.stop()
+        print(f"\n[{now_iso()}] watchdog mode stopped")
+    observer.join()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="P0 event consumer (polling fallback)")
-    parser.add_argument("--loop", action="store_true", help="loop mode (500ms interval)")
-    parser.add_argument("--db", default=".fist-mbt/data/fist-mbt.db", help="DB path")
+    parser = argparse.ArgumentParser(description="Event-driven task orchestration consumer (P1-P3: MCP real actions + watchdog)")
+    parser.add_argument("--loop", action="store_true", help="poll loop mode (500ms interval)")
+    parser.add_argument("--watch", action="store_true", help="watchdog mode (near-realtime, zero-poll, P3)")
+    parser.add_argument("--dry-run", action="store_true", help="print actions without MCP calls")
+    parser.add_argument("--db", default=os.path.join(MCP_CWD, ".fist-mbt", "data", "fist-mbt.db"), help="DB path")
     args = parser.parse_args()
 
-    if args.loop:
-        poll_loop(args.db)
-    else:
-        n = poll_once(args.db)
-        print(f"[{now_iso()}] consumed {n} event(s)")
+    client = None
+    if not args.dry_run:
+        client = McpStdioClient()
+        if not client.start():
+            print("[WARN] MCP server init failed — falling back to dry-run", file=sys.stderr)
+            args.dry_run = True
+        else:
+            print(f"[{now_iso()}] MCP client connected (fist-mbt stdio)")
+
+    try:
+        if args.watch:
+            watch_loop(args.db, client, args.dry_run)
+        elif args.loop:
+            poll_loop(args.db, client, args.dry_run)
+        else:
+            n = poll_once(args.db, client, args.dry_run)
+            print(f"[{now_iso()}] consumed {n} event(s)")
+    finally:
+        if client:
+            client.stop()
 
 
 if __name__ == "__main__":

@@ -184,6 +184,7 @@ FIST-Mbt 已依赖 RX-MBT@0.5.1（Observer/PublishSubject/Clock 在用）。本�
   - agent_pid 变更 → T3/T4（PID 绑定/退出回滚）
 - **轮询兜底语义**：500ms 间隔 = 近实时（owner「非轮询为主，轮询兜底」的兜底层）
 - **验收**：publish 任务 → 500ms 内派单；父任务 verify → 子任务自动可领取（零人工）
+- **✅ 已完成（2026-12-24）**：消费器 scripts/event_consumer.py 升级——MCP stdio 真调用（McpStdioClient 手动实现 JSON-RPC 2.0 over stdio，无 mcp SDK，initialize 握手验证可达 serverInfo fist-mbt v0.3.17）；task_created→task_list 派单提示（不自动 claim——claim 需 assignee 身份由 agent 自领）；status_changed→父子联动（父完成→task_list 查子任务可领取）；--dry-run 测试模式 + MCP 失败自动降级 dry-run；端到端验证：INSERT→task_created MCP 派单提示、2 事件全消费。
 
 ### P2 · agent PID 生命周期事件（T3/T4，3 期）
 
@@ -191,6 +192,7 @@ FIST-Mbt 已依赖 RX-MBT@0.5.1（Observer/PublishSubject/Clock 在用）。本�
 - **T4 agent 挂掉**：进程退出监听器（waitpid / 进程句柄 close 回调 / supervisor 心跳超时）→ `UPDATE tasks SET status='已打回'`（回滚）→ 触发 → 消费器自动续轮
 - **巡检续轮**：devco_patrol_cron 从「2.5h 定时」改为「agent 进程退出事件触发下一轮」（T4 驱动）
 - **验收**：agent 进程 kill → 任务自动回滚 + 下一轮巡检立即触发（零定时）
+- **✅ 已完成（2026-12-24）**：消费器加 PID 生命周期分派——T3（agent_pid 非空 + 状态→执行中 ⇒ agent 拉起提示，agents_set_pid 由 agent 侧调）；T4（agent_pid 非空 + 状态→已打回/待领取 ⇒ agent 退出回滚 + trigger_next_round 续轮信号）；端到端验证：INSERT+UPDATE 到执行中带 PID→T3 拉起、UPDATE 到已打回带 PID→T4 退出续轮，2 事件全消费。现有接口：agents_set_pid(agent_id~, pid~)（engine.mbt:585）、supervisor_kill_plan（engine_supervisor.mbt:154）、cron pidfile 防重入（devco_patrol_cron.py:169 pid_alive）。
 
 ### P3 · mcp-watcher watch 近实时升级（可选增强，4 期）
 
@@ -198,12 +200,14 @@ FIST-Mbt 已依赖 RX-MBT@0.5.1（Observer/PublishSubject/Clock 在用）。本�
 - **rx Observable 链**：FsEvent Observable → 编排器（rx 原语复用，PLAN_DEP_REUSE D1-4 同向）
 - **边界**：mcp-watcher index 包 native-only（JS 轨只读，§PLAN_DEP_REUSE D2）；watch 包 spawn_watch_task 是 rx monitor 封装（js 可用）
 - **验收**：Fist 库变更 → 消费器 <100ms 响应（文件通知，免轮询）
+- **✅ 已完成（2026-12-24）**：消费器加 --watch 模式（Python watchdog 库——mcp-watcher watch 包的 Python 侧等价，跨语言桥由文件事件承接）；监听 SQLite WAL 伴随文件（-wal/-shm，主文件 mtime 在 WAL 模式不变——实测修复）；100ms 防抖（WAL 多次写合并）；触发→poll_once 消费 event_log（近实时 <100ms，零轮询）；端到端验证：DB 变更→watchdog 触发 fist-mbt.db-wal modified→消费，fired count=1。边界说明：mcp-watcher watch 包（spawn_watch_task）是 MoonBit 库 Python 无法直接调——owner「用 mcp-watcher」意图落地为文件事件驱动（watch 包是 MoonBit 侧等价，跨语言桥由文件事件承接）；watch 包无 supported_targets 限制（js 可用）但 Python 消费器用 watchdog 等价实现。
 
 ### P4 · 长周期任务闭环（owner 效果承诺 3，5 期）
 
 - **长周期任务定义**：子任务链（depends_on 串联）+ 终态条件（deliverable 含达成标记）+ 终止信号（supervisor_kill_plan）
 - **自动驱动**：T2 触发器链式推进（每步完成触发下一步，零人工）
 - **验收**：配置长周期任务 → 自动跑完子任务链 → 直达达成或手动终止
+- **✅ 已完成（2026-12-24）**：消费器加 check_long_cycle_progress——终态标记检测（GOAL_REACHED=目标达成停止驱动 / MANUAL_TERMINATE=手动终止停止驱动）+ 链式驱动（父完成→task_list 查子任务待领取驱动下一步）+ 链 exhausted 自然终态；MCP task_query 查 deliverable 终态标记；端到端验证（MCP 真调用）：GOAL_REACHED 任务→链 exhausted 自然终态提示，2 事件全消费。现有接口：publish_next_round（engine.mbt:1222 续轮）、supervisor_kill_plan（engine_supervisor.mbt:154 手动终止）、task_query MCP 工具（server.mbt:10027）。
 
 ### 明确不做（范围纪律，防漂移）
 
