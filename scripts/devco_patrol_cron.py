@@ -154,8 +154,36 @@ def deveco_cli():
 #   actus  通道：actus run ai.run '<json>'——vendor 可切 deveco/openseek（额度接力）
 #   deveco 通道：直连 deveco.cmd run（旧路径，备用）
 RUNNER = os.environ.get("ACTUS_PATROL_RUNNER", "actus")
-# ai.run 的 vendor：deveco（免费额度）/ openseek（vsql 奖励 ¥300 付费额度接力）
+# ai.run 的 vendor：deveco（免费额度）/ openseek（vsql 奖励 ¥300 付费额度接力）/ ofm（OFM 免费模型粮草接力）
 AI_VENDOR = os.environ.get("ACTUS_AI_VENDOR", "deveco")
+# OFM fallback：deveco 配额耗尽时自动切 OFM（粮草接力，不浪费免费额度）
+# ofm_endpoint 从 FIST_OFM_ENDPOINT env 或 actus registry 默认读（http://127.0.0.1:18326/v1）
+OFM_FALLBACK_ENABLED = os.environ.get("ACTUS_OFM_FALLBACK", "1") != "0"  # 默认开启
+OFM_ENDPOINT = os.environ.get("FIST_OFM_ENDPOINT", "http://127.0.0.1:18326/v1")
+
+
+def effective_vendor():
+    """巡检 vendor 选择（fallback 链）：deveco 配额尽→OFM 免费模型粮草接力。
+
+    优先级：
+      1. ACTUS_AI_VENDOR env 显式指定（用户意图优先，不自动切）
+      2. deveco 配额未耗尽 → deveco（主执行者）
+      3. deveco 配额耗尽 + OFM fallback 开启 → ofm（粮草接力）
+      4. OFM fallback 关闭 → deveco（撞墙等重置，不切）
+
+    返回 (vendor, reason) —— reason 供日志/汇报（为什么选这个 vendor）。
+    """
+    explicit = os.environ.get("ACTUS_AI_VENDOR", "").strip()
+    if explicit:
+        return explicit, "env explicit"
+    # quota 检查：deveco 配额是否耗尽
+    exhausted_until = quota_exhausted_until()
+    if exhausted_until is None:
+        return "deveco", "quota available"
+    # deveco 配额耗尽 + OFM fallback 开启 → 切 OFM
+    if OFM_FALLBACK_ENABLED:
+        return "ofm", "deveco quota exhausted until %s, OFM fallback" % exhausted_until.strftime("%H:%M")
+    return "deveco", "quota exhausted but OFM fallback disabled, waiting for reset"
 
 
 def actus_cmd():
@@ -235,9 +263,13 @@ def run_project(proj, ai_root, deveco):
     os.environ["PYTHONIOENCODING"] = "utf-8"
     sid = proj.get("session", "")
     if RUNNER == "actus":
-        # actus 统一通道：ai.run 按 vendor 分发（deveco 免费额度 / openseek 付费接力）
-        params = {"vendor": AI_VENDOR, "prompt": prompt, "cwd": workdir,
+        # actus 统一通道：ai.run 按 vendor 分发（deveco 免费额度 / openseek 付费接力 / ofm 粮草接力）
+        vendor, vendor_reason = effective_vendor()
+        params = {"vendor": vendor, "prompt": prompt, "cwd": workdir,
                   "timeout_s": TIMEOUT_SEC}
+        # OFM vendor 需注入 endpoint（actus registry _build_ofm 读 ofm_endpoint 参数或 FIST_OFM_ENDPOINT env）
+        if vendor == "ofm":
+            params["ofm_endpoint"] = OFM_ENDPOINT
         if sid:
             params["session_id"] = sid
         base_cmd = [actus_cmd(), "run", "--yes", "ai.run",
