@@ -173,6 +173,7 @@ FIST-Mbt 已依赖 RX-MBT@0.5.1（Observer/PublishSubject/Clock 在用）。本�
 - **验证**：触发器写 event_log 成功（实测 SQLite 触发器可用，§1.1）
 - **边界**：仅 DB 内副作用（event_log 写入），不拉起进程（消费器层负责）
 - **验收**：手动 INSERT/UPDATE tasks → event_log 有对应行；js/native 编译过
+- **✅ 已完成（2026-12-24）**：event_log 表 + trg_task_created（AFTER INSERT）+ trg_status_changed（AFTER UPDATE OF status,assignee）建好；端到端验证：INSERT→task_created、UPDATE→status_changed（含 old/new status + agent_pid）；消费器雏形 scripts/event_consumer.py（轮询 consumed=0 → 分派提示 → 标记 consumed=1，--loop 500ms 模式）；触发器持久化验证（DB 重启后仍在）；e2e 测试 2 事件全消费。
 
 ### P1 · 事件消费器（轮询兜底模式，2 期）
 
