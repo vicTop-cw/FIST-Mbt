@@ -157,9 +157,9 @@ RUNNER = os.environ.get("ACTUS_PATROL_RUNNER", "actus")
 # ai.run 的 vendor：deveco（免费额度）/ openseek（vsql 奖励 ¥300 付费额度接力）/ ofm（OFM 免费模型粮草接力）
 AI_VENDOR = os.environ.get("ACTUS_AI_VENDOR", "deveco")
 # OFM fallback：deveco 配额耗尽时自动切 OFM（粮草接力，不浪费免费额度）
-# ofm_endpoint 从 FIST_OFM_ENDPOINT env 或 actus registry 默认读（http://127.0.0.1:18326/v1）
+# ofm_endpoint 从 FIST_OFM_ENDPOINT env 或 actus registry 默认读（http://127.0.0.1:18900/v1，OFM standalone 实际端口）
 OFM_FALLBACK_ENABLED = os.environ.get("ACTUS_OFM_FALLBACK", "1") != "0"  # 默认开启
-OFM_ENDPOINT = os.environ.get("FIST_OFM_ENDPOINT", "http://127.0.0.1:18326/v1")
+OFM_ENDPOINT = os.environ.get("FIST_OFM_ENDPOINT", "http://127.0.0.1:18900/v1")
 
 
 def effective_vendor():
