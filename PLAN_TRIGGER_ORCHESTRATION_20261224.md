@@ -243,9 +243,12 @@ FIST-Mbt 已依赖 RX-MBT@0.5.1（Observer/PublishSubject/Clock 在用）。本�
 
 ## 6. 下一步（待 owner 拍板）
 
-1. **P0 地基**（SQLite 触发器 + event_log 表）——是否先落地 P0 验证触发器链路？
-2. **消费器形态**——FIST-Mbt 内常驻任务 vs 独立进程 vs mcp-watcher watch？（P1 轮询兜底 vs P3 watch 升级的取舍）
-3. **PG 切换时机**——SQLite 方案够用（触发器可用），PG NOTIFY/LISTEN 是否作为 P3+ 增强保留？
+**P0-P4 已全部落地（2026-12-24）**：触发器链路 + 消费器 MCP 真动作 + PID 生命周期 + watchdog 近实时 + 长周期闭环 + 打磨1-4（自动化测试 23 例/event_log 清理/daemon runner/cron 事件驱动化）。
+
+剩余待 owner 拍板项：
+1. **daemon 注册**——`register_event_consumer_task.ps1` 需管理员权限注册 Windows 计划任务（是否现在注册？）
+2. **PG 切换**——SQLite 方案够用（触发器可用），PG NOTIFY/LISTEN 是否作为未来增强保留？
+3. **长周期任务实跑**——P4 闭环已落地（GOAL_REACHED/MANUAL_TERMINATE + 链式驱动），是否配一个真实长周期任务验证？
 4. **WIP 协调**——改 engine.mbt/scheduler.mbt 等核心文件需与 199 项 WIP 协调（owner 裁决）
 
 **每批完成回写本文件**（勾选 + 读数），不一次铺开——范围纪律是本仓立身之本。

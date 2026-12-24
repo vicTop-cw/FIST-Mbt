@@ -145,7 +145,7 @@ def rpc(method, **payload):
 ```json
 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
 ```
-→ 返回 `{"tools":[{"name":"publish",...}, ...]}`（当前注册表实测：**199 个工具**；
+→ 返回 `{"tools":[{"name":"publish",...}, ...]}`（当前注册表实测：**200 个工具**；
    这个数**不写死在文档里当契约** —— 唯一真源是 server 注册表，`scripts/mcp_smoke.py` 逐次与之对表，
    本手册内一切计数自述由 `scripts/check_usage_tool_count.py` 同步对表（BUG-525 守卫面））
 
@@ -167,7 +167,7 @@ def rpc(method, **payload):
 三步跑通即 MCP server 端到端可用、环境就绪。
 
 > 成功输出示例（rc=0；任务 id 与扫描数随运行变化，当前工具计数由守卫对表）：`python scripts/mcp_smoke.py` 输出**四行 `PASS` + 末行 `MCP-SMOKE PASS`** ——
-> `PASS tools/list → 199 个工具（含 publish/selfdrive_publish_next 等）` /
+> `PASS tools/list → 200 个工具（含 publish/selfdrive_publish_next 等）` /
 > `PASS issue_scan → 扫描 1 文件，命中 2 条` / `PASS publish → T0r16` / `PASS get → T0r16 [待领取]`。
 > ⚠️ 本节标题曾写「三步 = 该脚本的内部逻辑，二者完全一致」——**不成立**：脚本在 `tools/list` 与 `publish`
 > 之间还有一步 `issue_scan`（源码 Step 1b），所以是四行不是三行。文档给的三步是**评委手工复现的最小面**，
@@ -781,10 +781,65 @@ native 目标臂如实报「未实现」而不是静默回 OK。
 
 ## 13. 一句话总结
 
-FIST-Mbt = 用纯 MoonBit 实现的 FIST 指挥官任务编排 + MCP STDIO Server（本机 `tools/list` 实测 **199 个 MCP 工具**；
+FIST-Mbt = 用纯 MoonBit 实现的 FIST 指挥官任务编排 + MCP STDIO Server（本机 `tools/list` 实测 **200 个 MCP 工具**；
 此数由 `scripts/check_usage_tool_count.py` 与 server 注册真源逐次对表，漂移即红）。
 对 AI 客户端而言：**pub/claim/plan + spec 深拆 → 子任务闭环 → verify 上卷 → archive**，
 一路 `tools/call` 即可完成多智能体任务的发布、认领、拆分、执行、验收、归档全生命周期管理。
 
 **M8 新增能力**：Omega 验证闭环（一票否决 + 自动修复）、智能调度预览、执行器抽象层、成本追踪与预算告警、
 心跳持久化 + WAL 并发、执行元数据扩展。
+
+---
+
+## 14. 事件驱动任务编排（PLAN_TRIGGER_ORCHESTRATION，P0-P4 + 打磨）
+
+> 「任务表即事件总线」——任务新增/状态更新/agent PID 拉起挂掉全部触发器事件化，
+> 消费器 MCP 真动作响应，长周期任务配好即跑直达达成或手动终止。
+
+### 14.1 架构（三层）
+
+```
+层1 触发器层：tasks INSERT/UPDATE → SQLite 触发器 → event_log 表（DB 内副作用）
+层2 消费器层：event_log 消费 → MCP 真动作（派单/状态机推进/父子联动/PID 生命周期/长周期闭环）
+              三种模式：--dry-run（测试）/ --loop（500ms 轮询兜底）/ --watch（近实时零轮询）
+层3 生命周期层：agent PID 拉起/退出 → 事件回写 → T3/T4 触发
+```
+
+### 14.2 触发器（SQLite，DB 内持久化）
+
+| 触发器 | 事件 | 载荷 |
+|---|---|---|
+| `trg_task_created` | AFTER INSERT ON tasks | task_created（task_id, new_status） |
+| `trg_status_changed` | AFTER UPDATE OF status,assignee ON tasks | status_changed（task_id, old_status, new_status, agent_pid） |
+
+### 14.3 消费器（scripts/event_consumer.py）
+
+| 模式 | 命令 | 语义 |
+|---|---|---|
+| 单次 | `python scripts/event_consumer.py` | 消费当前未消费事件（轮询兜底） |
+| 循环 | `python scripts/event_consumer.py --loop` | 500ms 间隔轮询（近实时兜底） |
+| 监听 | `python scripts/event_consumer.py --watch` | watchdog 文件监听（<100ms 零轮询，SQLite WAL 伴随文件） |
+| 测试 | `python scripts/event_consumer.py --dry-run` | 只打印动作不真调 MCP |
+
+**动作分派**：task_created→task_list 派单提示；status_changed→T3 拉起/T4 退出续轮/父子联动/长周期闭环（GOAL_REACHED/MANUAL_TERMINATE 终态检测）。
+
+### 14.4 daemon runner（Windows 计划任务）
+
+| 脚本 | 用途 |
+|---|---|
+| `scripts/event_consumer_runner.ps1` | daemon runner（隐藏窗口 + 日志 + 防重入锁 pidfile） |
+| `scripts/register_event_consumer_task.ps1` | 计划任务注册（at startup + every 5min，lock 防重叠） |
+
+注册：`pwsh -File scripts\register_event_consumer_task.ps1`（管理员）；卸载：加 `-Uninstall`。
+
+### 14.5 测试（scripts/test_event_consumer.py）
+
+`python -m pytest scripts/test_event_consumer.py -v`（23 例：分派逻辑 dry-run/MCP mock/event_log 卫生/清理机制/触发器链路 e2e/MCP 客户端）。
+
+### 14.6 边界（范围纪律）
+
+- SQLite 触发器实测可用——「若不支持才切 PG」条件不成立，**不需要 PG**
+- mcp-watcher watch 包是 MoonBit 库——Python 消费器用 watchdog 等价（文件事件跨语言桥）
+- 不自动 claim（claim 需 assignee 身份由 agent 自领）
+- 不改 baton 状态机（只加触发器层）
+- 轮询兜底保留（owner「非轮询为主轮询兜底」）

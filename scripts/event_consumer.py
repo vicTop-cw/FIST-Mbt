@@ -229,25 +229,38 @@ def check_long_cycle_progress(client, task_id, new_status, dry_run):
 
 
 def trigger_next_round(client, task_id, dry_run):
-    """P2 T4：agent 退出 → 触发下一轮巡检（事件驱动，非定时）。
+    """P2 T4 + 打磨4：agent 退出 → 真接下一轮巡检（事件驱动，非纯定时）。
 
-    巡检类任务（devco_patrol_cron）当前是 2.5h 定时 + pidfile 防重入；
-    P2 目标：agent 进程退出事件 → 立即触发下一轮（进程活着不续轮，进程死立即续轮）。
-    实现：调 actus ai.run 发下一轮巡检 prompt（或提示 cron 检测 pidfile 失效）。
-    P2 雏形：打印续轮信号 + MCP task_list 查待领取巡检单（实际续轮由 cron/agent 侧接）。
+    承诺2 落地：巡检类任务从「2.5h 定时」升级为「agent 进程退出事件触发下一轮」。
+    实现：subprocess 调 devco_patrol_cron.py（cron 自身 pidfile 防重入保底——
+    若上一轮巡检仍存活则 cron 自己 skip，不重复拉起）。
+    事件驱动语义：进程活着不续轮（cron pidfile skip），进程死立即续轮（cron 执行）。
+    轮询兜底保留：cron 的 2.5h 定时仍作为兜底（owner「非轮询为主轮询兜底」）。
+
+    dry_run：只打印信号不真调（测试用）。
     """
     ts = now_iso()
     if dry_run:
-        print(f"[{ts}] [DRY] NEXT_ROUND {task_id} → 续轮信号（agent 退出，事件驱动）")
+        print(f"[{ts}] [DRY] NEXT_ROUND {task_id} → 续轮信号（agent 退出，事件驱动；真模式调 devco_patrol_cron）")
         return
-    # MCP 查待领取巡检单（给下一轮 agent 认领信号）
-    resp = client.call_tool("task_list", {"namespace": "default", "status": "待领取"})
-    if resp and resp.get("result"):
-        content = resp["result"].get("content", [])
-        txt = content[0].get("text", "")[:80] if content else ""
-        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮信号（agent 退出，MCP task_list: {txt}）")
-    else:
-        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮信号（agent 退出，MCP 无响应，cron 下轮自接）")
+    # 打磨4：真接下一轮——调 devco_patrol_cron.py（cron 自身 pidfile 防重入保底）
+    import subprocess
+    cron_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "devco_patrol_cron.py")
+    if not os.path.isfile(cron_script):
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮信号（cron 脚本不存在: {cron_script}，agent 下轮自接）")
+        return
+    try:
+        # 非阻塞拉起（detached）——cron 自身 pidfile 防重入，不阻塞消费器
+        proc = subprocess.Popen(
+            [sys.executable, cron_script],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            # Windows: DETACHED_PROCESS 让 cron 独立于消费器生命周期
+            creationflags=subprocess.DETACHED_PROCESS if os.name == "nt" else 0,
+        )
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮已拉起（devco_patrol_cron pid={proc.pid}，cron pidfile 防重入保底）")
+    except Exception as e:
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮拉起失败: {e}（agent 下轮自接）")
 
 
 # ── 主循环 ──────────────────────────────────────────────────────────────
@@ -267,6 +280,48 @@ def mark_consumed(con, event_ids):
     con.commit()
 
 
+# event_log 清理阈值（已消费事件保留最近 KEEP_RECENT 条供审计，其余删除）
+EVENT_LOG_KEEP_RECENT = 500
+
+
+def cleanup_event_log(db_path, keep_recent=EVENT_LOG_KEEP_RECENT, dry_run=False):
+    """打磨2：event_log 卫生——清理已消费事件（防累积）。
+
+    策略：保留最近 `keep_recent` 条已消费事件（供审计/回溯），其余已消费事件删除。
+    未消费事件（consumed=0）**永不清理**（消费器待处理）。
+    触发：消费器每次 poll_once 后顺带清理（阈值触发，非每次全清——避免频繁 DELETE）。
+
+    返回删除条数（dry_run 返回应删条数但不真删）。
+    """
+    con = sqlite3.connect(db_path)
+    # 统计已消费事件总数
+    total_consumed = con.execute(
+        "SELECT count(*) FROM event_log WHERE consumed=1"
+    ).fetchone()[0]
+    if total_consumed <= keep_recent:
+        con.close()
+        return 0  # 未超阈值，不清理
+    # 删除超出保留阈值的已消费事件（按 event_id 升序，保留最新的 keep_recent 条）
+    to_delete = total_consumed - keep_recent
+    if dry_run:
+        con.close()
+        return to_delete
+    con.execute("""
+        DELETE FROM event_log
+        WHERE consumed=1
+          AND event_id NOT IN (
+            SELECT event_id FROM event_log
+            WHERE consumed=1
+            ORDER BY event_id DESC
+            LIMIT ?
+          )
+    """, (keep_recent,))
+    con.commit()
+    deleted = con.execute("SELECT changes()").fetchone()[0]
+    con.close()
+    return deleted
+
+
 def poll_once(db_path, client, dry_run):
     con = sqlite3.connect(db_path)
     events = fetch_unconsumed(con)
@@ -282,6 +337,8 @@ def poll_once(db_path, client, dry_run):
         event_ids.append(event_id)
     mark_consumed(con, event_ids)
     con.close()
+    # 打磨2：event_log 卫生——清理已消费事件（阈值触发，未消费永不清理）
+    cleanup_event_log(db_path)
     return len(event_ids)
 
 
