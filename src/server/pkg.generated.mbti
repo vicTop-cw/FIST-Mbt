@@ -30,7 +30,11 @@ pub fn bug_list_with_links(String, (String) -> String) -> Result[@json.Json, Str
 
 pub fn bug_mark_status(String, String, String, dup_of? : String, evidence? : String, ts~ : String) -> Result[@json.Json, String]
 
+pub fn bug_project_dir_is_abs(String) -> Bool
+
 pub fn bug_resolve_path(String) -> String
+
+pub fn bug_resolved_path(String) -> String
 
 pub fn bug_server_cwd() -> String
 
@@ -282,8 +286,6 @@ pub fn wt_unregistered(Array[@json.Json], Array[String]) -> Array[@json.Json]
 
 // Types and methods
 type ScanCtx
-
-type ToolMeta
 
 pub enum WriteVerdict {
   Allow

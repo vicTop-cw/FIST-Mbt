@@ -238,8 +238,10 @@ test "ccw_02_no_env_keeps_server_cwd_behavior" {
 }
 
 ///|
-/// 格 3：安全校验不放宽——`..` / 盘符 / 绝对路径照旧被拒（env 有效时也拒）；
-/// 且 env 值为非绝对路径（含相对路径、盘符相对形态 `C:foo`）时按「未设置」处理。
+/// 格 3：安全校验口径（BUG-664 收窄收紧面）——`..` / 盘符相对形态（`C:rel`）照旧被拒；
+/// **绝对路径放行**（BUG-664：跨项目调用方把缺陷落到自己项目台账），且落点就是
+/// 该绝对路径下的 memory/bugs.md，不与 caller cwd/server cwd 拼接；
+/// env 值为非绝对路径（含相对路径、盘符相对形态 `C:foo`）时按「未设置」处理。
 test "ccw_03_validation_unchanged_and_non_abs_env_ignored" {
   let old = ccw_save_env()
   let caller = ccw_abs_temp("03_validate")
@@ -252,9 +254,7 @@ test "ccw_03_validation_unchanged_and_non_abs_env_ignored" {
   @env.set_env_var("FIST_CALLER_CWD", caller)
 
   let eng = @engine.FistEngine::new()
-  let bad = [
-    "../escape", "a/../b", "C:/abs", "C:rel", "/abs/path", "\\abs\\path",
-  ]
+  let bad = ["../escape", "a/../b", "C:rel"]
   for p in bad {
     let r = report_bug(
       p,
@@ -270,6 +270,26 @@ test "ccw_03_validation_unchanged_and_non_abs_env_ignored" {
     assert_true(r is Err(_))
     assert_true(bug_list(p) is Err(_))
   }
+
+  // BUG-664 正向：绝对 project_dir 放行，落点 = 该路径下的 memory/bugs.md，
+  // 不与 caller cwd / server cwd 拼接（用 temp 内的绝对路径，不碰盘外真实目录）。
+  let abs_dir = bug_resolve_path(caller)
+  let r_abs = report_bug(
+    abs_dir,
+    "BUG-664 绝对路径落点",
+    detail="",
+    severity="low",
+    ref_call_id="",
+    reported_by="wbtest",
+    publish_task=false,
+    eng,
+    now="2026-11-18T02:00:00Z",
+  )
+  assert_true(r_abs is Ok(_))
+  // resolved_path 口径：绝对 project_dir 直接返回规范化路径（不与任何基准拼接）
+  assert_eq(bug_resolved_path(abs_dir), abs_dir)
+  let listed_abs = bug_list(abs_dir)
+  assert_true(listed_abs is Ok(_))
 
   // 非绝对路径的 env 一律忽略 ⇒ 退回 server cwd，行为与格 2 一致
   for non_abs in ["relative/dir", "C:relative_drive", "  "] {

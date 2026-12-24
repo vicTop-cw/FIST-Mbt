@@ -36,12 +36,33 @@ pub fn bug_abs_path(cwd : String, dir : String) -> String {
 }
 
 ///|
+/// BUG-664：project_dir 是否为绝对路径（规范化后判定）。
+/// 口径与 `bug_caller_cwd` 一致：正斜杠开头，或盘符后紧跟斜杠（`E:/x`）。
+/// 盘符相对形态（`C:rel`）不算绝对。
+pub fn bug_project_dir_is_abs(dir : String) -> Bool {
+  let p = bug_resolve_path(dir)
+  p.has_prefix("/") || (p.length() >= 3 && p[1] == ':' && p[2] == '/')
+}
+
+///|
 /// server 进程自己的工作目录（BUG-134 的「相对哪个根」）。取不到时回空串——
 /// 空串本身就是信号，不拿 "." 冒充一个绝对落点。
 pub fn bug_server_cwd() -> String {
   match @env.current_dir() {
     None => ""
     Some(d) => bug_resolve_path(d)
+  }
+}
+
+///|
+/// BUG-664：resolved_path 口径——绝对 project_dir 直接规范化返回（不与基准拼接，
+/// 否则会产出 `根/盘符/...` 的畸形串）；相对 project_dir 沿用「生效基准
+/// （caller cwd 优先，回落 server cwd）拼接」。
+pub fn bug_resolved_path(project_dir : String) -> String {
+  if bug_project_dir_is_abs(project_dir) {
+    bug_resolve_path(project_dir)
+  } else {
+    bug_abs_path(bug_eff_base(), project_dir)
   }
 }
 

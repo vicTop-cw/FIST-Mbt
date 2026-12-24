@@ -26,7 +26,11 @@ fn bug_severity_ok(sev : String) -> Bool {
 }
 
 ///|
-/// 校验项目目录：拒绝空串 / 绝对路径 / 路径穿越（".."、盘符、前导分隔符）。
+/// 校验项目目录：拒绝空串 / 路径穿越（".."）。
+/// BUG-664：绝对路径（盘符 `E:/proj` 或 `/`-rooted）**放行**——落点仍是
+/// `{project_dir}/memory/bugs.md`，写面不因绝对/相对而变化；跨项目调用方
+/// （如 vq 仓的 agent）因此可以把缺陷落到自己项目的台账。
+/// 盘符相对形态（`C:rel`，盘符后无斜杠）仍拒：解析基准不明确。
 fn bug_project_dir_ok(dir : String) -> Bool {
   if dir.is_empty() {
     return false
@@ -34,23 +38,23 @@ fn bug_project_dir_ok(dir : String) -> Bool {
   if dir.contains("..") {
     return false
   }
-  let c0 = dir[0]
-  if c0 == '/' || c0 == '\\' {
-    return false
-  }
-  // 拒绝盘符（如 C:）
-  if dir.length() >= 2 && dir[1] == ':' {
+  // 盘符形态（`X:` 开头）若非绝对（`E:/x`）则拒——盘符相对形态（`C:rel`）解析基准不明确
+  if dir.length() >= 2 && dir[1] == ':' && !bug_project_dir_is_abs(dir) {
     return false
   }
   true
 }
 
 ///|
-/// project_dir 的**生效目录**：调用方 cwd 有效时拼成绝对路径，否则逐字原样返回。
+/// project_dir 的**生效目录**：绝对路径直接生效（BUG-664，不与 caller cwd 拼接）；
+/// 相对路径在调用方 cwd 有效时拼成绝对路径，否则逐字原样返回。
 /// ⚠️ 只用于派生落点（bug_file_path 等）；**绝不能**把它喂回 `bug_project_dir_ok`
 /// —— 那是对原始输入的校验，派生出来的绝对路径在 Windows 上带盘符、必被它拒。
 /// env 不存在时本函数与旧行为逐字一致（返回 project_dir 本身）。
 fn bug_eff_dir(project_dir : String) -> String {
+  if bug_project_dir_is_abs(project_dir) {
+    return bug_resolve_path(project_dir)
+  }
   let caller = bug_caller_cwd()
   if caller.is_empty() {
     project_dir
@@ -520,12 +524,12 @@ pub fn report_bug(
   // BUG-134：resolved_path 是**绝对**落点（BUG-5 的自述一直这么写，实现却回显相对路径）；
   // server_cwd 同批回显，调用方拿两者一比就知道账写进了哪本台账（插件连接器的 cwd 不是仓库根时尤其必要）。
   // resolved_path 以**生效基准**算：FIST_CALLER_CWD 有效时落调用方 cwd，否则落 server cwd。
+  // BUG-664：绝对 project_dir 直接生效，不再与基准拼接（否则产出 `根/盘符/...` 畸形串）。
   // server_cwd 仍是真实 server cwd（不因 env 被顶替）；caller_cwd 是新增键，旧键一个不删。
   // env / cwd 属进程级稳定量，这几行紧邻读取不会互相漂移。
   let cwd = bug_server_cwd()
   let caller = bug_caller_cwd()
-  let base = if caller.is_empty() { cwd } else { caller }
-  m.set("resolved_path", Json::string(bug_abs_path(base, project_dir)))
+  m.set("resolved_path", Json::string(bug_resolved_path(project_dir)))
   m.set("server_cwd", Json::string(cwd))
   m.set("project_dir", Json::string(project_dir))
   m.set("caller_cwd", Json::string(caller))
@@ -625,16 +629,15 @@ pub fn bug_list(project_dir : String) -> Result[Json, String] {
     Some(s) => s
   }
   let entries = bug_parse(text)
-  // 同 report_bug：resolved_path 以生效基准算；server_cwd 仍是真实 server cwd；
-  // caller_cwd 新增键不删旧键。env / cwd 进程级稳定，紧邻读取不会漂移。
+  // 同 report_bug：resolved_path 以生效基准算（绝对 project_dir 直接生效，BUG-664）；
+  // server_cwd 仍是真实 server cwd；caller_cwd 新增键不删旧键。env / cwd 进程级稳定，紧邻读取不会漂移。
   let cwd = bug_server_cwd()
   let caller = bug_caller_cwd()
-  let base = if caller.is_empty() { cwd } else { caller }
   Ok(
     Json::object({
       "path": Json::string(path),
       "project_dir": Json::string(project_dir),
-      "resolved_path": Json::string(bug_abs_path(base, project_dir)),
+      "resolved_path": Json::string(bug_resolved_path(project_dir)),
       "server_cwd": Json::string(cwd),
       "caller_cwd": Json::string(caller),
       "count": Json::number(entries.length().to_double()),

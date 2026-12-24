@@ -495,7 +495,9 @@ test "lane-b#4 github_queue_status 真实入队→统计→标记已发→口径
 /// 为什么这条值钱：path 型入参若被静默接受成「读不到 → total=0」，
 /// 调用方会把「路径写错」读成「没有待同步 bug」（本仓 BUG-74 同族的两栏混读）。
 test "lane-b#5 github_queue_status 边界：非法 project_dir 一律 Err 点名" {
-  let bads : Array[String] = ["", "temp/../etc", "/abs/path", "C:/abs/path"]
+  // BUG-664 后绝对路径（/abs、C:/abs）已放行（落点仍限定在 {project_dir}/ 下），
+  // 这里只锁「空串」与「穿越」仍被拒。
+  let bads : Array[String] = ["", "temp/../etc"]
   for bad in bads {
     match @server.github_queue_status(bad) {
       Err(m) =>

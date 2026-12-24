@@ -1,4 +1,4 @@
-/// FIST-Mbt MCP server: 暴露 199 tools + 3 resources + 2 prompts。
+/// FIST-Mbt MCP server: 暴露 200 tools + 3 resources + 2 prompts。
 /// 接入 colmugx/mcp@0.17.4（2026-07-28 协议，Stdio/HTTP 双传输）。
 
 ///|
@@ -2034,8 +2034,8 @@ fn map_json() -> Json {
       "项目助理(5)": Json::string(
         "assistant_claim/assistant_status/assistant_sweep/assistant_resign/assistant_heartbeat",
       ),
-      "超级管家(8)": Json::string(
-        "supervisor_status/supervisor_task_tree/supervisor_kill_plan/supervisor_prompt_inject/supervisor_prompt_list/supervisor_prompt_consume/supervisor_task_upsert/supervisor_reminder_tick",
+      "超级管家(9)": Json::string(
+        "supervisor_status/supervisor_task_tree/supervisor_kill_plan/supervisor_prompt_inject/supervisor_prompt_list/supervisor_prompt_consume/supervisor_task_upsert/supervisor_reminder_tick/supervisor_inspect",
       ),
       "嵌入式 MCPCf(7)": Json::string(
         "mcpcf.ops_init/mcpcf.circuit/mcpcf.report/mcpcf.review/mcpcf.run_batch/mcpcf.verify/mcpcf.watchdog",
@@ -2575,7 +2575,7 @@ fn fb_release_task_binds(
 ///|
 /// F094 §3.3 生命周期挂钩：watchdog 通道顺带清理 TTL 过期绑定
 /// （复用既有看护 tick，不新增定时面）。
-fn fb_purge_expired_binds(ns : String, now : Int32) -> Unit {
+fn fb_purge_expired_binds(ns : String, now : Int64) -> Unit {
   match mstore.get(ns) {
     Some(st) => ignore(st.fb_purge_expired(ns, now))
     None => ()
@@ -2621,7 +2621,7 @@ fn fb_build_mutex_acquire(
   project_dir : String,
   holder : String,
   task_id : String,
-  now_secs : Int32,
+  now_secs : Int64,
 ) -> String {
   let conflict : Ref[String] = Ref::Ref("")
   let ok = fb_store_mutate(ns, project_dir, fn(ledger) {
@@ -2660,7 +2660,7 @@ fn fb_build_mutex_release(
   ns : String,
   project_dir : String,
   holder : String,
-  now_secs : Int32,
+  now_secs : Int64,
 ) -> Unit {
   ignore(
     fb_store_mutate(ns, project_dir, fn(ledger) {
@@ -2712,7 +2712,7 @@ fn fb_strlist(arr : Array[Json]) -> Array[String] {
 
 ///|
 /// 绑定行渲染：在 `fb_row_json` 基础上给冲突 / 非法路径补一句人话（点名现持有者）。
-fn fb_render_bind_row(r : @filebind.BindPlanRow, now : Int32) -> Json {
+fn fb_render_bind_row(r : @filebind.BindPlanRow, now : Int64) -> Json {
   let base = @filebind.fb_row_json(r, now)
   let name = @filebind.fb_verdict_name(r.verdict)
   match base {
@@ -4763,7 +4763,7 @@ pub async fn run_server() -> Unit {
               ignore(
                 engine_hb.store_write_heartbeat_interval(
                   task_id~,
-                  interval_sec=now_s - prev_s,
+                  interval_sec=(now_s - prev_s).to_int(),
                   ts~,
                 ),
               )
@@ -8377,9 +8377,9 @@ pub async fn run_server() -> Unit {
         )
       }
       let j = if threshold > 0 {
-        @engine.phi_accrual(intervals, elapsed, threshold~)
+        @engine.phi_accrual(intervals, elapsed.to_int64(), threshold~)
       } else {
-        @engine.phi_accrual(intervals, elapsed)
+        @engine.phi_accrual(intervals, elapsed.to_int64())
       }
       Ok(@mcp.ToolResult::text(j.stringify()))
     },
@@ -10079,9 +10079,9 @@ pub async fn run_server() -> Unit {
       }
       let now_secs = @ops.iso_to_secs(now_default())
       let stale_cutoff = if stale_days > 0 {
-        now_secs - stale_days * 86400
+        now_secs - stale_days.to_int64() * 86400L
       } else {
-        0
+        0L
       }
       let pr_rank = fn(p : String) -> Int32 {
         if p == "高" {
@@ -10200,7 +10200,8 @@ pub async fn run_server() -> Unit {
         }
         let st = t.get_status()
         if (st.is_pending() || st.is_active()) &&
-          @ops.iso_to_secs(t.updated_at) < now_secs - stale_days * 86400 {
+          @ops.iso_to_secs(t.updated_at) <
+          now_secs - stale_days.to_int64() * 86400L {
           stale_ids.push(t.id)
         }
       }
@@ -10446,11 +10447,11 @@ pub async fn run_server() -> Unit {
   s1 = instrumented_tool(
     s1,
     "report_bug",
-    "上报一个运行时 bug：追加到 {project_dir}/memory/bugs.md（OPEN 状态账本）。**注意：** project_dir 必须是相对路径（拒绝绝对路径/盘符/..）：**未设 FIST_CALLER_CWD 时相对 server 进程 cwd；设置时相对调用方 cwd**。返回值含 resolved_path（**绝对** + normalize 后的落点）与 server_cwd（server 进程自己的工作目录，同样规范化成正斜杠）——BUG-134：这一句从前是真的悬空（实现回显的是相对 server cwd 的规范化路径，账写进哪本台账从回执本身判不出来），现在两者同批回显，一比就知道有没有写错轨；server_cwd 为空串表示宿主取不到 cwd，此时 resolved_path 退回相对形态，别当绝对落点读。参数：project_dir(必填)、summary(必填)、detail(可选)、severity(可选 critical/high/medium/low)、ref_call_id(可选，指向 call_log 的 seq)、reported_by(可选)、publish_task(可选默认false)：为 true 时同时把'修复 bug: <summary>'发布为独立根任务，供自驱/定时流水线认领修复，形成上报→修复闭环；task_ns(可选，缺省 bugs)：修复单落到哪个命名空间——想与本批次任务树同库对账就显式传它，否则默认落在 ns `bugs`（那是另一棵树，按批次 ns 查会查不到，BUG-8）；auto_push(可选默认false)：上报后立即尝试推送到远端 issue 系统——GitHub 优先，失败自动切 GitCode fallback；remote_fallback(可选默认 '[\"github\",\"gitcode\"]')：远端 fallback 顺序 JSON 数组字符串，auto_push=true 时生效。返回 {bug_id, id, status, path, resolved_path, server_cwd, project_dir, task_namespace, task_id?, auto_push?}：**bug_id 与 id 是同一个编号的两个键**（BUG-11：写侧只发 bug_id、读侧 bug_list 只发 id，按任一侧字段名对账的另一侧会静默拿到 null）；task_namespace 回显修复单实际落在哪个 ns（未发单时是空串，不是 'bugs'）。**账本状态**（OPEN/FIXED/DUPLICATE/FALSE_POSITIVE）写在条目抬头，改它走 `bug_fix`（标修好，同一笔落 ### FIXED 小记）或 `bug_mark_status`（改判 OPEN/DUPLICATE/FALSE_POSITIVE）——BUG-9 之前这里写着「本模块不提供关闭 API」，账本因此只写不销；对外那句「X 条待修 / Y 条已修」只从抬头状态反解，不是数小记条数。",
+    "上报一个运行时 bug：追加到 {project_dir}/memory/bugs.md（OPEN 状态账本）。**注意：** project_dir 支持相对路径（未设 FIST_CALLER_CWD 时相对 server 进程 cwd；设置时相对调用方 cwd）与**绝对路径**（BUG-664：绝对路径直接生效，不与基准拼接）；一律拒绝 `..` 穿越。返回值含 resolved_path（**绝对** + normalize 后的落点）与 server_cwd（server 进程自己的工作目录，同样规范化成正斜杠）——BUG-134：这一句从前是真的悬空（实现回显的是相对 server cwd 的规范化路径，账写进哪本台账从回执本身判不出来），现在两者同批回显，一比就知道有没有写错轨；server_cwd 为空串表示宿主取不到 cwd，此时 resolved_path 退回相对形态，别当绝对落点读。参数：project_dir(必填)、summary(必填)、detail(可选)、severity(可选 critical/high/medium/low)、ref_call_id(可选，指向 call_log 的 seq)、reported_by(可选)、publish_task(可选默认false)：为 true 时同时把'修复 bug: <summary>'发布为独立根任务，供自驱/定时流水线认领修复，形成上报→修复闭环；task_ns(可选，缺省 bugs)：修复单落到哪个命名空间——想与本批次任务树同库对账就显式传它，否则默认落在 ns `bugs`（那是另一棵树，按批次 ns 查会查不到，BUG-8）；auto_push(可选默认false)：上报后立即尝试推送到远端 issue 系统——GitHub 优先，失败自动切 GitCode fallback；remote_fallback(可选默认 '[\"github\",\"gitcode\"]')：远端 fallback 顺序 JSON 数组字符串，auto_push=true 时生效。返回 {bug_id, id, status, path, resolved_path, server_cwd, project_dir, task_namespace, task_id?, auto_push?}：**bug_id 与 id 是同一个编号的两个键**（BUG-11：写侧只发 bug_id、读侧 bug_list 只发 id，按任一侧字段名对账的另一侧会静默拿到 null）；task_namespace 回显修复单实际落在哪个 ns（未发单时是空串，不是 'bugs'）。**账本状态**（OPEN/FIXED/DUPLICATE/FALSE_POSITIVE）写在条目抬头，改它走 `bug_fix`（标修好，同一笔落 ### FIXED 小记）或 `bug_mark_status`（改判 OPEN/DUPLICATE/FALSE_POSITIVE）——BUG-9 之前这里写着「本模块不提供关闭 API」，账本因此只写不销；对外那句「X 条待修 / Y 条已修」只从抬头状态反解，不是数小记条数。",
     schema(
       {
         "project_dir": string_prop(
-          "项目目录（必填，未设 FIST_CALLER_CWD 时相对 server cwd；设置时相对调用方 cwd，拒绝绝对路径/盘符/..）",
+          "项目目录（必填；支持相对路径——未设 FIST_CALLER_CWD 时相对 server cwd、设置时相对调用方 cwd——与绝对路径〔BUG-664〕；拒绝 `..` 穿越）",
         ),
         "summary": string_prop("bug 摘要（必填）"),
         "detail": string_prop("详细描述(可选)"),
@@ -10947,11 +10948,11 @@ pub async fn run_server() -> Unit {
   s1 = instrumented_tool(
     s1,
     "bug_list",
-    "列出 {project_dir}/memory/bugs.md 里的 bug 条目。**返回是对象不是裸数组**：{bugs:[{id,bug_id,ts,severity,status,summary,detail,task_id?,linked_task_id?,linked_task_status?}], count, path, project_dir, resolved_path, server_cwd, open_with_linked_done, note}（BUG-9：linked_task_status 取自任务库实时状态，open_with_linked_done>0 就是「账本说没修、任务库说修完了」两份账互相矛盾，一次调用即可看见；抬头状态位用 bug_fix（标修好）/ bug_mark_status（改判）改，判据与闭集见 memory/bugs.md「记账规则」）（BUG-74 同族：按 `bl if isinstance(bl,list)` 取会恒得空，看起来像『账本没 bug』）。用于自驱流水线扫描待修复 bug 并认领。**注意：** project_dir 必须是相对路径（拒绝绝对路径/盘符/..）：**未设 FIST_CALLER_CWD 时相对 server 进程 cwd；设置时相对调用方 cwd**。返回值含 resolved_path（**绝对** + normalize 后的落点）与 server_cwd（server 进程自己的工作目录，同样规范化成正斜杠）——BUG-134：这一句从前是真的悬空（实现回显的是相对 server cwd 的规范化路径，账写进哪本台账从回执本身判不出来），现在两者同批回显，一比就知道有没有写错轨；server_cwd 为空串表示宿主取不到 cwd，此时 resolved_path 退回相对形态，别当绝对落点读。参数：project_dir(必填)。",
+    "列出 {project_dir}/memory/bugs.md 里的 bug 条目。**返回是对象不是裸数组**：{bugs:[{id,bug_id,ts,severity,status,summary,detail,task_id?,linked_task_id?,linked_task_status?}], count, path, project_dir, resolved_path, server_cwd, open_with_linked_done, note}（BUG-9：linked_task_status 取自任务库实时状态，open_with_linked_done>0 就是「账本说没修、任务库说修完了」两份账互相矛盾，一次调用即可看见；抬头状态位用 bug_fix（标修好）/ bug_mark_status（改判）改，判据与闭集见 memory/bugs.md「记账规则」）（BUG-74 同族：按 `bl if isinstance(bl,list)` 取会恒得空，看起来像『账本没 bug』）。用于自驱流水线扫描待修复 bug 并认领。**注意：** project_dir 支持相对路径（未设 FIST_CALLER_CWD 时相对 server 进程 cwd；设置时相对调用方 cwd）与**绝对路径**（BUG-664：绝对路径直接生效，不与基准拼接）；一律拒绝 `..` 穿越。返回值含 resolved_path（**绝对** + normalize 后的落点）与 server_cwd（server 进程自己的工作目录，同样规范化成正斜杠）——BUG-134：这一句从前是真的悬空（实现回显的是相对 server cwd 的规范化路径，账写进哪本台账从回执本身判不出来），现在两者同批回显，一比就知道有没有写错轨；server_cwd 为空串表示宿主取不到 cwd，此时 resolved_path 退回相对形态，别当绝对落点读。参数：project_dir(必填)。",
     schema(
       {
         "project_dir": string_prop(
-          "项目目录（必填，未设 FIST_CALLER_CWD 时相对 server cwd；设置时相对调用方 cwd，拒绝绝对路径/盘符/..）",
+          "项目目录（必填；支持相对路径——未设 FIST_CALLER_CWD 时相对 server cwd、设置时相对调用方 cwd——与绝对路径〔BUG-664〕；拒绝 `..` 穿越）",
         ),
       },
       ["project_dir"],
@@ -10974,11 +10975,11 @@ pub async fn run_server() -> Unit {
   s1 = instrumented_tool(
     s1,
     "bug_fix",
-    "批量把缺陷抬头标成 FIXED，并**同一笔**追加一条点名整批的 `### FIXED(<盖章时间> / BUG-a, BUG-b)` 小记（BUG-9 的控制面正身：账本此前只写不销，「还剩几条没修」只能人肉数）。为什么是一笔而不是两步：memory/bugs.md 的记账规则把「标 FIXED」与「有小记点名」做成互锁（gen_plugins 生成前硬门①②），分两次调用中间就是一本生成器拒绝产出的红账本。返回 {bug_ids, heading_changed, already_fixed, note_written, note_header, path}：**heading_changed=本次真正改抬头的条数、already_fixed=本就 FIXED 只补小记的条数、note_written=false 表示同抬头小记已存在（幂等重跑，不重复写）**；evidence 必填非空——「说修好了但没人写改在哪」正是历史上假 GREEN 的来源；终态之间不互跳（DUPLICATE/FALSE_POSITIVE 要先用 bug_mark_status 回 OPEN）；编号不存在整笔拒绝，不许静默少写一条。时间戳由服务端盖章，调用面没有 ts/now 参数（BUG-33 政策）。project_dir 必须是相对路径（拒绝绝对路径/盘符/..）：**未设 FIST_CALLER_CWD 时相对 server 进程 cwd；设置时相对调用方 cwd**。参数：project_dir(必填)、bug_ids(必填，编号数组，`9` 与 `BUG-9` 两种写法都收)、evidence(必填非空)。",
+    "批量把缺陷抬头标成 FIXED，并**同一笔**追加一条点名整批的 `### FIXED(<盖章时间> / BUG-a, BUG-b)` 小记（BUG-9 的控制面正身：账本此前只写不销，「还剩几条没修」只能人肉数）。为什么是一笔而不是两步：memory/bugs.md 的记账规则把「标 FIXED」与「有小记点名」做成互锁（gen_plugins 生成前硬门①②），分两次调用中间就是一本生成器拒绝产出的红账本。返回 {bug_ids, heading_changed, already_fixed, note_written, note_header, path}：**heading_changed=本次真正改抬头的条数、already_fixed=本就 FIXED 只补小记的条数、note_written=false 表示同抬头小记已存在（幂等重跑，不重复写）**；evidence 必填非空——「说修好了但没人写改在哪」正是历史上假 GREEN 的来源；终态之间不互跳（DUPLICATE/FALSE_POSITIVE 要先用 bug_mark_status 回 OPEN）；编号不存在整笔拒绝，不许静默少写一条。时间戳由服务端盖章，调用面没有 ts/now 参数（BUG-33 政策）。project_dir 支持相对路径（未设 FIST_CALLER_CWD 时相对 server 进程 cwd；设置时相对调用方 cwd）与**绝对路径**（BUG-664：绝对路径直接生效，不与基准拼接）；一律拒绝 `..` 穿越。参数：project_dir(必填)、bug_ids(必填，编号数组，`9` 与 `BUG-9` 两种写法都收)、evidence(必填非空)。",
     schema(
       {
         "project_dir": string_prop(
-          "项目目录（必填，未设 FIST_CALLER_CWD 时相对 server cwd；设置时相对调用方 cwd，拒绝绝对路径/盘符/..）",
+          "项目目录（必填；支持相对路径——未设 FIST_CALLER_CWD 时相对 server cwd、设置时相对调用方 cwd——与绝对路径〔BUG-664〕；拒绝 `..` 穿越）",
         ),
         "bug_ids": array_prop(
           "要标修好的编号数组（必填，如 [\"BUG-9\",\"BUG-30\"]）",
@@ -11024,7 +11025,7 @@ pub async fn run_server() -> Unit {
     schema(
       {
         "project_dir": string_prop(
-          "项目目录（必填，未设 FIST_CALLER_CWD 时相对 server cwd；设置时相对调用方 cwd，拒绝绝对路径/盘符/..）",
+          "项目目录（必填；支持相对路径——未设 FIST_CALLER_CWD 时相对 server cwd、设置时相对调用方 cwd——与绝对路径〔BUG-664〕；拒绝 `..` 穿越）",
         ),
         "bug_id": string_prop(
           "缺陷编号（必填，`9` 与 `BUG-9` 都收）",

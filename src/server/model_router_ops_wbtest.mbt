@@ -122,8 +122,10 @@ fn mo_unwrap(r : Result[Json, String]) -> Json {
 }
 
 ///|
-test "mo_1_绝对路径与穿越路径一律拒绝" {
-  for bad in ["C:/Windows", "/etc", "../outside", "a/../b"] {
+/// BUG-664 后绝对路径（C:/Windows、/etc 等）已放行——落点仍限定在
+/// {project_dir}/ 下的台账文件，不再入 bad 列表（避免测试真写盘外目录）。
+test "mo_1_穿越路径一律拒绝" {
+  for bad in ["../outside", "a/../b"] {
     match model_route_impl(bad, ns="mo") {
       Err(e) => assert_true(e.contains("project_dir"))
       Ok(_) => abort("越界 project_dir 不该被接受: " + bad)
