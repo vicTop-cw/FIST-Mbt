@@ -387,11 +387,22 @@ def poll_once(db_path, client, dry_run):
     return len(event_ids)
 
 
-def poll_loop(db_path, client, dry_run):
-    print(f"[{now_iso()}] consumer loop (interval={POLL_INTERVAL_MS}ms, dry_run={dry_run})")
+def poll_once_multi(db_list, client, dry_run):
+    """多池扫描：对每个 DB 调 poll_once，汇总消费数（五项目触发式监听）。"""
+    total = 0
+    for db_path in db_list:
+        try:
+            total += poll_once(db_path, client, dry_run)
+        except Exception as e:
+            print(f"[{now_iso()}] [WARN] poll_once {db_path} failed: {e}", file=sys.stderr)
+    return total
+
+
+def poll_loop(db_list, client, dry_run):
+    print(f"[{now_iso()}] consumer loop (interval={POLL_INTERVAL_MS}ms, dry_run={dry_run}, pools={len(db_list)})")
     try:
         while True:
-            poll_once(db_path, client, dry_run)
+            poll_once_multi(db_list, client, dry_run)
             time.sleep(POLL_INTERVAL_MS / 1000.0)
     except KeyboardInterrupt:
         print(f"\n[{now_iso()}] consumer loop stopped")
@@ -399,59 +410,68 @@ def poll_loop(db_path, client, dry_run):
 
 # ── P3：watchdog 文件监听模式（近实时零轮询）──────────────────────────────
 
-def watch_loop(db_path, client, dry_run):
-    """P3：watchdog 监听 DB 文件变更 → 触发消费（近实时，替代 500ms 轮询）。
+def watch_loop(db_list, client, dry_run):
+    """P3+#4：watchdog 多池监听 DB 文件变更 → 触发消费（近实时，五项目触发式）。
 
-    mcp-watcher watch 包（spawn_watch_task）是 MoonBit 库——Python 消费器无法直接调。
-    P3 用 Python watchdog 库做等价：监听 .fist-mbt/data/*.db 文件变更（SQLite WAL/checkpoint
-    触发的文件 mtime 变化）→ 触发 poll_once 消费 event_log（近实时 <100ms，零轮询）。
-
-    这是 mcp-watcher watch 的「Python 侧等价」——owner「用 mcp-watcher」的意图落地为
-    文件事件驱动（watch 包的 spawn_watch_task 是 MoonBit 侧等价，跨语言桥由文件事件承接）。
+    每个 DB 路径独立 observer（监听各自 data/ 目录），事件触发对应池 poll_once。
+    SQLite WAL 模式：监听 -wal/-shm 伴随文件（主文件 mtime 在 WAL 模式不变）。
     """
     try:
         from watchdog.observers import Observer
         from watchdog.events import FileSystemEventHandler
     except ImportError:
         print(f"[{now_iso()}] watchdog NOT available — falling back to poll_loop", file=sys.stderr)
-        poll_loop(db_path, client, dry_run)
+        poll_loop(db_list, client, dry_run)
         return
 
-    db_dir = os.path.dirname(os.path.abspath(db_path))
-    db_name = os.path.basename(db_path)
+    observers = []
+    for db_path in db_list:
+        if not os.path.isfile(db_path):
+            continue
+        db_dir = os.path.dirname(os.path.abspath(db_path))
+        db_name = os.path.basename(db_path)
 
-    class DbEventHandler(FileSystemEventHandler):
-        def __init__(self):
-            self._last_fire = 0.0
-            self._debounce_s = 0.1  # 100ms 防抖（SQLite WAL 多次写合并）
+        class DbEventHandler(FileSystemEventHandler):
+            def __init__(self, _db_path, _db_name):
+                self._db_path = _db_path
+                self._db_name = _db_name
+                self._last_fire = 0.0
+                self._debounce_s = 0.1  # 100ms 防抖（SQLite WAL 多次写合并）
 
-        def on_modified(self, event):
-            # SQLite WAL 模式：写在 -wal 文件，主文件 mtime 不变——监听伴随文件
-            base = os.path.basename(event.src_path)
-            if not (base == db_name or base.startswith(db_name + "-wal") or base.startswith(db_name + "-shm")):
-                return
-            now = time.time()
-            if now - self._last_fire < self._debounce_s:
-                return  # 防抖窗口内不重复触发
-            self._last_fire = now
-            ts = now_iso()
-            print(f"[{ts}] [WATCH] DB modified: {base} → consume events")
-            try:
-                poll_once(db_path, client, dry_run)
-            except Exception as e:
-                print(f"[{ts}] [WATCH] consume error: {e}", file=sys.stderr)
+            def on_modified(self, event):
+                # SQLite WAL 模式：写在 -wal 文件，主文件 mtime 不变——监听伴随文件
+                base = os.path.basename(event.src_path)
+                if not (base == self._db_name or base.startswith(self._db_name + "-wal") or base.startswith(self._db_name + "-shm")):
+                    return
+                now = time.time()
+                if now - self._last_fire < self._debounce_s:
+                    return  # 防抖窗口内不重复触发
+                self._last_fire = now
+                ts = now_iso()
+                pool_name = os.path.basename(os.path.dirname(os.path.dirname(self._db_path))  )
+                print(f"[{ts}] [WATCH] {pool_name} DB modified: {base} → consume events")
+                try:
+                    poll_once(self._db_path, client, dry_run)
+                except Exception as e:
+                    print(f"[{ts}] [WATCH] consume error: {e}", file=sys.stderr)
 
-    observer = Observer()
-    observer.schedule(DbEventHandler(), db_dir, recursive=False)
-    observer.start()
-    print(f"[{now_iso()}] watchdog mode: watching {db_dir}/{db_name} (near-realtime, zero-poll)")
+        observer = Observer()
+        observer.schedule(DbEventHandler(db_path, db_name), db_dir, recursive=False)
+        observer.start()
+        observers.append(observer)
+        pool_name = os.path.basename(os.path.dirname(os.path.dirname(db_path)))
+        print(f"[{now_iso()}] watchdog: watching {pool_name} ({db_dir}/{db_name})")
+
+    print(f"[{now_iso()}] watchdog mode: {len(observers)} pool(s) monitored (near-realtime, zero-poll)")
     try:
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
-        observer.stop()
+        for obs in observers:
+            obs.stop()
         print(f"\n[{now_iso()}] watchdog mode stopped")
-    observer.join()
+    for obs in observers:
+        obs.join()
 
 
 def main():
@@ -459,8 +479,27 @@ def main():
     parser.add_argument("--loop", action="store_true", help="poll loop mode (500ms interval)")
     parser.add_argument("--watch", action="store_true", help="watchdog mode (near-realtime, zero-poll, P3)")
     parser.add_argument("--dry-run", action="store_true", help="print actions without MCP calls")
-    parser.add_argument("--db", default=os.path.join(MCP_CWD, ".fist-mbt", "data", "fist-mbt.db"), help="DB path")
+    # 多池监听（owner 指令：五项目触发式巡检）——--db 可重复指定多路径；缺省扫五项目池
+    parser.add_argument("--db", action="append", default=None,
+                        help="DB path (repeatable for multi-pool; default: scan all five project pools)")
     args = parser.parse_args()
+
+    # 五项目池默认路径（FIST-Mbt 主池 + Nodea + vsql + rx + sigma + moon-acceptance）
+    _ai_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # FIST-Mbt 根
+    _ai_parent = os.path.dirname(_ai_root)  # E:/IDEProjects/AI
+    default_dbs = [
+        os.path.join(_ai_root, ".fist-mbt", "data", "fist-mbt.db"),          # FIST-Mbt 主池
+        os.path.join(_ai_parent, "Nodea", ".fist-mbt", "data", "Nodea.db"),  # Nodea
+        os.path.join(_ai_parent, "vsql-mbt", ".fist-mbt", "data", "vsql-mbt.db"),  # vsql-mbt
+        os.path.join(_ai_parent, "rx-mbt", ".fist-mbt", "data", "commander.db"),   # rx-mbt
+        os.path.join(_ai_parent, "sigma-plan", ".fist-mbt", "data", "fist-mbt.db"), # sigma-plan
+        os.path.join(_ai_parent, "moon-acceptance", ".fist-mbt", "data", "fist-mbt.db"), # moon-acceptance
+    ]
+    # 只保留存在的 DB（避免监听不存在的池报错）
+    db_list = [p for p in (args.db or default_dbs) if os.path.isfile(p)]
+    if not db_list:
+        db_list = [os.path.join(_ai_root, ".fist-mbt", "data", "fist-mbt.db")]  # 兜底主池
+    print(f"[{now_iso()}] monitoring {len(db_list)} pool(s): {[os.path.basename(os.path.dirname(os.path.dirname(p))) for p in db_list]}")
 
     client = None
     if not args.dry_run:
@@ -473,12 +512,12 @@ def main():
 
     try:
         if args.watch:
-            watch_loop(args.db, client, args.dry_run)
+            watch_loop(db_list, client, args.dry_run)
         elif args.loop:
-            poll_loop(args.db, client, args.dry_run)
+            poll_loop(db_list, client, args.dry_run)
         else:
-            n = poll_once(args.db, client, args.dry_run)
-            print(f"[{now_iso()}] consumed {n} event(s)")
+            n = poll_once_multi(db_list, client, args.dry_run)
+            print(f"[{now_iso()}] consumed {n} event(s) across {len(db_list)} pool(s)")
     finally:
         if client:
             client.stop()

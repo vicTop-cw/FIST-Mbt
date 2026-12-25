@@ -156,34 +156,75 @@ def deveco_cli():
 RUNNER = os.environ.get("ACTUS_PATROL_RUNNER", "actus")
 # ai.run 的 vendor：deveco（免费额度）/ openseek（vsql 奖励 ¥300 付费额度接力）/ ofm（OFM 免费模型粮草接力）
 AI_VENDOR = os.environ.get("ACTUS_AI_VENDOR", "deveco")
-# OFM fallback：deveco 配额耗尽时自动切 OFM（粮草接力，不浪费免费额度）
-# ofm_endpoint 从 FIST_OFM_ENDPOINT env 或 actus registry 默认读（http://127.0.0.1:18900/v1，OFM standalone 实际端口）
-OFM_FALLBACK_ENABLED = os.environ.get("ACTUS_OFM_FALLBACK", "1") != "0"  # 默认开启
+# vendor 链（owner 指令 2026-12-25②）：deveco→fist-auto→loomy→新渠道
+#   deveco 配额尽 → fist-auto（FIST-Mbt 自有网关 svc-freebuff 18643，不拉 atomcode 服务）
+#   fist-auto 免费池尽 → loomy（OFM 18900 loomy 渠道 9 模型）
+#   loomy 尽 → 才议新渠道（ACTUS_AI_VENDOR env 显式指定）
+# fist-auto endpoint：svc-freebuff 18643（FIST-Mbt 自有 OpenAI 兼容网关）
+FIST_AUTO_ENDPOINT = os.environ.get("FIST_AUTO_ENDPOINT", "http://127.0.0.1:18643/v1")
+# loomy endpoint：OFM standalone 18900（loomy 渠道模型）
 OFM_ENDPOINT = os.environ.get("FIST_OFM_ENDPOINT", "http://127.0.0.1:18900/v1")
+# vendor 链开关（默认全开；ACTUS_VENDOR_CHAIN=deveco-only 可退回单 deveco）
+VENDOR_CHAIN = os.environ.get("ACTUS_VENDOR_CHAIN", "full").lower()
+
+
+def _probe_vendor_alive(vendor, endpoint, key_env=None, timeout=5):
+    """探测 vendor endpoint 是否活（/health 可达）。
+
+    返回 True=活（可用），False=不可达/尽。用于 vendor 链逐级降级判定。
+    key_env：Bearer key 的环境变量名（None=无需 key，如 /health）。
+    /health 在根路径（非 /v1/health）——endpoint 含 /v1 时剥回根探测（svc-freebuff/OFM 实测）。
+    """
+    import urllib.request
+    import urllib.error
+    # /health 在根路径：剥 endpoint 尾部 /v1（http://127.0.0.1:18643/v1 → http://127.0.0.1:18643）
+    base = endpoint.rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3].rstrip("/")
+    try:
+        req = urllib.request.Request(base + "/health", method="GET")
+        if key_env:
+            key = os.environ.get(key_env, "").strip()
+            if key:
+                req.add_header("Authorization", "Bearer " + key)
+        resp = urllib.request.urlopen(req, timeout=timeout)
+        return resp.status == 200
+    except Exception:
+        return False
 
 
 def effective_vendor():
-    """巡检 vendor 选择（fallback 链）：deveco 配额尽→OFM 免费模型粮草接力。
+    """巡检 vendor 选择（fallback 链）：deveco→fist-auto→loomy→新渠道（owner 指令②）。
 
     优先级：
       1. ACTUS_AI_VENDOR env 显式指定（用户意图优先，不自动切）
-      2. deveco 配额未耗尽 → deveco（主执行者）
-      3. deveco 配额耗尽 + OFM fallback 开启 → ofm（粮草接力）
-      4. OFM fallback 关闭 → deveco（撞墙等重置，不切）
+      2. ACTUS_VENDOR_CHAIN=deveco-only → 单 deveco（退回旧行为）
+      3. deveco 配额未耗尽 → deveco（主执行者）
+      4. deveco 配额耗尽 + fist-auto 活 → fist-auto（自有网关粮草，不拉 atomcode）
+      5. fist-auto 不可达/尽 + loomy 活 → loomy（OFM loomy 渠道）
+      6. 全尽 → deveco（撞墙等重置，不无限切；新渠道需 ACTUS_AI_VENDOR env 显式指定）
 
     返回 (vendor, reason) —— reason 供日志/汇报（为什么选这个 vendor）。
     """
     explicit = os.environ.get("ACTUS_AI_VENDOR", "").strip()
     if explicit:
         return explicit, "env explicit"
+    # 退回单 deveco 模式
+    if VENDOR_CHAIN == "deveco-only":
+        return "deveco", "vendor chain disabled (deveco-only)"
     # quota 检查：deveco 配额是否耗尽
     exhausted_until = quota_exhausted_until()
     if exhausted_until is None:
         return "deveco", "quota available"
-    # deveco 配额耗尽 + OFM fallback 开启 → 切 OFM
-    if OFM_FALLBACK_ENABLED:
-        return "ofm", "deveco quota exhausted until %s, OFM fallback" % exhausted_until.strftime("%H:%M")
-    return "deveco", "quota exhausted but OFM fallback disabled, waiting for reset"
+    # deveco 配额耗尽 → vendor 链降级：fist-auto → loomy → 撞墙
+    # fist-auto（FIST-Mbt 自有网关 svc-freebuff 18643，不拉 atomcode 服务）
+    if _probe_vendor_alive("fist-auto", FIST_AUTO_ENDPOINT, "FIST_AUTO_KEY"):
+        return "fist-auto", "deveco quota exhausted, fist-auto fallback (svc-freebuff 18643)"
+    # loomy（OFM standalone 18900 loomy 渠道 9 模型）
+    if _probe_vendor_alive("loomy", OFM_ENDPOINT, "FIST_OFM_KEY"):
+        return "loomy", "deveco+fist-auto exhausted, loomy fallback (OFM 18900)"
+    # 全尽 → 撞墙等重置（不无限切；新渠道需 ACTUS_AI_VENDOR env 显式指定）
+    return "deveco", "all vendors exhausted until %s, waiting for reset" % exhausted_until.strftime("%H:%M")
 
 
 def actus_cmd():

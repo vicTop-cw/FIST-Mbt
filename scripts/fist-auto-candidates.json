@@ -1,0 +1,31 @@
+{
+  "candidates": [
+    {
+      "id": "ofm-free",
+      "kind": "openai_compatible",
+      "url": "http://127.0.0.1:18900/v1/chat/completions",
+      "env": "FIST_OFM_KEY",
+      "models": [
+        "deepseek-v4.1-flash-free>deepseek-v4.1-flash-free",
+        "mimo-v2.6-flash-free>mimo-v2.6-flash-free",
+        "big-pickle>big-pickle",
+        "iceman-free>iceman-free",
+        "nemotron-3.5-super-vl-free>nemotron-3.5-super-vl-free"
+      ]
+    },
+    {
+      "id": "ofm-loomy",
+      "kind": "openai_compatible",
+      "url": "http://127.0.0.1:18900/v1/chat/completions",
+      "env": "FIST_OFM_KEY",
+      "models": [
+        "loomy-spark-x2.6>loomy/spark-x2.6",
+        "loomy-deepseek-v4.1-flash-1214>loomy/deepseek-v4.1-flash-1214",
+        "loomy-Hy4-Flash>loomy/Hy4-Flash",
+        "loomy-GLM-5.3-Flash>loomy/GLM-5.3-Flash",
+        "loomy-qwen3.8-flash>loomy/qwen3.8-flash"
+      ]
+    }
+  ],
+  "_comment": "fist-auto 候选池（owner 指令 2026-12-25②③）：fist-auto 上游接 OFM free+loomy 免费模型粮草。model 映射格式「选路名>上游名」（fist_gateway.py parse_complete_backends：> 分隔，命中即用上游名覆盖；选路名是 fist-auto- 前缀门面规范名，上游名是 OFM 实际模型 ID）。url 是完整 /chat/completions 端点（非 base）。env=FIST_OFM_KEY（Bearer key 从环境读不进 argv）。svc-freebuff 18643 加载本候选池后 /v1/models 暴露 fist-auto-ofm-free-* / fist-auto-ofm-loomy-* 选路名。"
+}
