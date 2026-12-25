@@ -149,6 +149,94 @@ def _pool_route(db_path):
     return namespace, cwd
 
 
+# ── vendor 冷却韧性（解决「空转」——死 vendor 冷却期不派发，避免往挂掉的 vendor 空转浪费）──
+# 根因（2026-12-25 诊断）：所有 AI CLI vendor 当前全废（DeepSeek 后端挂/trae Git 认证不通/OFM 限额尽），
+# daemon 硬编码派发 deveco → 拉起 hang 的 deveco 空转（CPU 7.2s/24min 等待无 claim）→ 任务不拾取 + 资源浪费。
+# 修复：vendor 冷却状态文件 + 派发前查冷却 + 派发后跟踪 claim（超时未 claim→vendor 进冷却）+ 冷却到期自动重试。
+VENDOR_COOLDOWN_FILE = os.path.join(MCP_CWD, "temp", ".vendor_cooldown.json")
+DISPATCH_PENDING_FILE = os.path.join(MCP_CWD, "temp", ".dispatch_pending.json")
+VENDOR_COOLDOWN_SECS = 600       # 死 vendor 冷却 10min（到期自动重试，防永久弃用）
+DISPATCH_CLAIM_TIMEOUT_SECS = 120  # 派发后 120s 未 claim → vendor 进冷却（判死）
+
+
+def _load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _save_json(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"[{now_iso()}] [WARN] save {path} failed: {e}", file=sys.stderr)
+
+
+def vendor_in_cooldown(vendor):
+    """vendor 是否冷却中（冷却期不派发，避免往死 vendor 空转）。"""
+    cd = _load_json(VENDOR_COOLDOWN_FILE, {})
+    until = cd.get(vendor, 0)
+    return time.time() < until
+
+
+def set_vendor_cooldown(vendor, secs=VENDOR_COOLDOWN_SECS):
+    """设 vendor 冷却（派发空转/未 claim 判死；冷却到期自动重试）。"""
+    cd = _load_json(VENDOR_COOLDOWN_FILE, {})
+    cd[vendor] = time.time() + secs
+    _save_json(VENDOR_COOLDOWN_FILE, cd)
+    print(f"[{now_iso()}] [COOLDOWN] vendor={vendor} 冷却 {secs}s（派发空转/未 claim，任务留池待恢复）")
+
+
+def record_dispatch(task_id, vendor, db_path, namespace):
+    """记录派发（供 outcome 跟踪——超时未 claim→vendor 进冷却）。"""
+    pending = _load_json(DISPATCH_PENDING_FILE, {})
+    pending[task_id] = {"vendor": vendor, "time": time.time(), "db_path": db_path, "ns": namespace}
+    _save_json(DISPATCH_PENDING_FILE, pending)
+
+
+def check_dispatch_outcomes():
+    """检查 pending 派发——超时未 claim→vendor 进冷却（防往死 vendor 空转）。
+
+    对每个超时（>DISPATCH_CLAIM_TIMEOUT_SECS）的 pending 派发：查任务状态，
+    仍「待领取」⇒ vendor 派发失败（空转）⇒ set_vendor_cooldown；已 claim ⇒ 移除 pending。
+    """
+    pending = _load_json(DISPATCH_PENDING_FILE, {})
+    if not pending:
+        return
+    now = time.time()
+    to_remove = []
+    for task_id, info in list(pending.items()):
+        age = now - info.get("time", 0)
+        vendor = info.get("vendor", "?")
+        db_path = info.get("db_path")
+        ns = info.get("ns", "?")
+        if age < DISPATCH_CLAIM_TIMEOUT_SECS:
+            continue  # 未超时，继续等 claim
+        # 超时——查任务是否被 claim（非「待领取」即 claim/执行中）
+        claimed = False
+        if db_path and os.path.isfile(db_path):
+            try:
+                con = sqlite3.connect(db_path)
+                r = con.execute("select status from tasks where id=?", (task_id,)).fetchone()
+                con.close()
+                claimed = bool(r) and r[0] != "待领取"
+            except Exception:
+                pass
+        if not claimed:
+            set_vendor_cooldown(vendor)
+            print(f"[{now_iso()}] [OUTCOME] {task_id} (ns={ns}) {age:.0f}s 未 claim → vendor={vendor} 进冷却")
+        else:
+            print(f"[{now_iso()}] [OUTCOME] {task_id} (ns={ns}) 已 claim ✓ vendor={vendor} 健康")
+        to_remove.append(task_id)
+    for tid in to_remove:
+        del pending[tid]
+    _save_json(DISPATCH_PENDING_FILE, pending)
+
+
 def dispatch_task_created(client, task_id, new_status, dry_run, db_path=None):
     """T1 任务新增 → 真触发拾取（触发式核心：真调 actus 派发 deveco claim，非仅打印提示）。
 
@@ -173,26 +261,33 @@ def dispatch_task_created(client, task_id, new_status, dry_run, db_path=None):
 
 
 def _dispatch_via_actus(task_id, new_status, db_path=None):
-    """真调 actus ai.run 派发 deveco 拾取任务（触发式核心，缺口②修复正确路由）。
+    """真调 actus ai.run 派发 deveco 拾取任务（触发式核心，缺口②修复正确路由 + vendor 冷却韧性）。
 
-    返回 True=派发已发（actus 回执 ok），False=派发失败。
+    返回 True=派发已发（actus 回执 ok），False=派发失败或 vendor 冷却中跳过。
     用 dispatch_task.py 同款机制：文件传参避 Windows 路径转义 + ACTUS_REPO_ROOT 必设。
     异步非阻塞：Popen 拉起 actus（不 wait——消费器不卡在派发上，deveco 异步 claim）。
     db_path：池信息（缺口②修复——_pool_route 推导 namespace/cwd，prompt 带正确 ns，cwd 路由到项目）。
+    vendor 冷却韧性（解决空转）：派发前查冷却（死 vendor 冷却期不派发，任务留池）；
+    派发后记录（供 check_dispatch_outcomes 跟踪——超时未 claim→vendor 进冷却）。
     """
     import subprocess
     actus_root = r"E:\IDEProjects\AI\actus"
     actus_exe = os.environ.get("ACTUS_CLI") or "actus"
+    vendor = "deveco"  # 主执行者（vendor 链下游 fist-auto/loomy 是模型端点非 AI CLI agent，暂不纳入自动 fallback）
     # 缺口②修复：从 db_path 推导正确 namespace/cwd（不再「namespace 待查」泛化）
     if db_path:
         namespace, cwd = _pool_route(db_path)
     else:
         namespace, cwd = "FIST-Mbt", MCP_CWD.replace("\\", "/")
+    # vendor 冷却韧性：死 vendor 冷却期不派发（避免往挂掉的 vendor 空转浪费；任务留池待恢复）
+    if vendor_in_cooldown(vendor):
+        print(f"[{now_iso()}] [SKIP] {task_id} (ns={namespace}) vendor={vendor} 冷却中 → 不派发（任务留池，冷却到期自动重试）")
+        return False
     # 派发 prompt：带正确 namespace + DB 路径，deveco 精准 claim 该项目池任务
     prompt = (f"用 fist-mbt MCP 工具 claim 任务 {task_id}（namespace={namespace}，状态待领取）后执行巡检组合链。"
               f"触发式派发：任务 publish→触发器→event_log→消费器→本派发→deveco claim→执行。")
     params = {
-        "vendor": "deveco",
+        "vendor": vendor,
         "prompt": prompt,
         "cwd": cwd,  # 缺口②修复：路由到项目 cwd（非 FIST-Mbt 根泛化）
         "timeout_s": 600,  # 拾取派发短超时（claim 快，执行由 deveco 自管）
@@ -212,7 +307,11 @@ def _dispatch_via_actus(task_id, new_status, db_path=None):
             # Windows: DETACHED_PROCESS 让 actus 独立于消费器生命周期
             creationflags=subprocess.DETACHED_PROCESS if os.name == "nt" else 0,
         )
-        return proc.pid > 0  # Popen 成功即派发已发（异步 claim）
+        if proc.pid > 0:
+            # vendor 冷却韧性：记录派发（供 check_dispatch_outcomes 跟踪——超时未 claim→vendor 进冷却）
+            record_dispatch(task_id, vendor, db_path, namespace)
+            return True  # Popen 成功即派发已发（异步 claim）
+        return False
     except Exception as e:
         print(f"[{now_iso()}] [WARN] actus dispatch failed: {e}", file=sys.stderr)
         return False
@@ -409,13 +508,23 @@ def poll_once(db_path, client, dry_run):
 
 
 def poll_once_multi(db_list, client, dry_run):
-    """多池扫描：对每个 DB 调 poll_once，汇总消费数（五项目触发式监听）。"""
+    """多池扫描：对每个 DB 调 poll_once，汇总消费数（五项目触发式监听）。
+
+    vendor 冷却韧性：每轮扫描后查派发结果（check_dispatch_outcomes）——
+    超时未 claim 的派发 → vendor 进冷却（防往死 vendor 空转浪费）。
+    """
     total = 0
     for db_path in db_list:
         try:
             total += poll_once(db_path, client, dry_run)
         except Exception as e:
             print(f"[{now_iso()}] [WARN] poll_once {db_path} failed: {e}", file=sys.stderr)
+    # vendor 冷却韧性：查派发结果（超时未 claim→vendor 进冷却，防往死 vendor 空转）
+    if not dry_run:
+        try:
+            check_dispatch_outcomes()
+        except Exception as e:
+            print(f"[{now_iso()}] [WARN] check_dispatch_outcomes failed: {e}", file=sys.stderr)
     return total
 
 
