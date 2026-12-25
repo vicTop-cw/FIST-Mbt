@@ -177,6 +177,16 @@ SPECIAL_CASES = [
     # notify 钩子（notify_agent_service_up.py）已随公网暴露面清除（T0r161 用户裁决），电池格摘除。
     # 管家巡检盘点工具：缺失收件箱/死端口两格不崩（零网络依赖）。
     case("butler_patrol.py", "--selftest"),
+    # T0r785 ③：巡检触发主路径 + 定时兜底 daemon（哨兵变化即跑 / 无哨兵按兜底周期）。
+    # --selftest 六格（含一格把指纹改坏的变异对照），零网络零 spawn 真巡检。
+    case("patrol_trigger_daemon.py", "--selftest"),
+    # T0r785 ④⑤：巡检编排 → 建单载荷构造器（Nodea 组合链 + 四项目触发式巡检）。
+    # --selftest 五格（含一格 ns=default 变异对照），零网络（--execute 是活体面，不进电池）。
+    case("publish_patrol_schedule.py", "--selftest"),
+    # T0r781：超级管家质量门巡检扩展（fmt/电池/守卫族 → 修复清单）。
+    # 裸跑会跑一整轮门（默认 600s 预算），故电池只跑它的 --selftest
+    # （纯函数 + 一个 temp 夹具门，零真仓扫描）。
+    case("run_butler_inspect.py", "--selftest"),
     # T0r94：六服务网关守护器自检（全合成夹具，零网络/零写盘/零 spawn）。
     # 必须显式登记：本脚本此前是**未跟踪文件**（T0r83 报告点名），不在 REGISTRY
     # 就会让 check_battery_count_doc 的「缺面清单」报红（判例-5：往 scripts/ 加 .py
@@ -795,7 +805,7 @@ SPECIAL_CASES = [
     # 词表真源 = scripts/NAMING.md 的两条 anchor 行；读不到词法即自拒 rc=2，不报「都合规」。
     # why 里的读数由 R119（check_registration_numbers）逐值对表——
     # 改判据面（新增/修复命名违规）必须同批改这个数。
-    gated("check_scripts_naming.py", "NAMING.md", why="现读 1 条命名判定面"),
+    gated("check_scripts_naming.py", "NAMING.md", why="现读 2 条命名判定面"),
     # 【债已还完】（R185 登记 → R55 还债）：R185 时的「判定面 5 条 > 上限 0」已清零 ——
     # 4 处 `raise SystemExit("FATAL…")`（check_badge ×1 / check_test_sync ×3）改成
     # `print(…) + raise SystemExit(2)`（**把码改真**）；check_index_gitlinks 的元组出口补了字面

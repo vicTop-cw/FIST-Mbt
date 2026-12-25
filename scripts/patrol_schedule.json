@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "stamped": "2026-12-25",
+  "note": "T0r785 ④⑤ 触发式巡检编排：④ Nodea 组合链（一轮=完整组合链，完成→trigger_next_round 驱动下一轮）；⑤ 其它 moonbit 项目触发式巡检（任务 publish / agent 退出事件驱动，定时仅兜底）。本文件是单一真源，publish_patrol_schedule.py 据此构造建单载荷（默认 dry-run，--execute 才真发）。",
+  "chains": [
+    {
+      "id": "nodea",
+      "namespace": "nodea",
+      "title": "Nodea 巡检组合链",
+      "rounds": 10,
+      "project_dir": ".",
+      "steps": ["寻虫", "修复", "推进", "推进", "推进", "寻虫", "修复", "验证", "清整", "推进"],
+      "mode": "fist-commander",
+      "trigger": {
+        "on_round_complete": "trigger_next_round",
+        "on_agent_exit": "T4",
+        "fallback": "patrol_trigger_daemon --once"
+      },
+      "delegate": "Nodea 池建单委派；gitCode 提交由监工代提交（本侧不 push）"
+    }
+  ],
+  "projects": [
+    {
+      "id": "vsql",
+      "namespace": "vsql-mbt",
+      "title": "vsql 触发式巡检",
+      "description": "vsql-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "trigger": "task_publish|agent_exit"
+    },
+    {
+      "id": "rx",
+      "namespace": "rx-mbt",
+      "title": "rx 触发式巡检",
+      "description": "rx-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "trigger": "task_publish|agent_exit"
+    },
+    {
+      "id": "sigma",
+      "namespace": "sigma-mbt",
+      "title": "sigma 触发式巡检",
+      "description": "sigma-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "trigger": "task_publish|agent_exit"
+    },
+    {
+      "id": "moon-acceptance",
+      "namespace": "moon-acceptance",
+      "title": "moon-acceptance 触发式巡检",
+      "description": "moon-acceptance 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "trigger": "task_publish|agent_exit"
+    }
+  ]
+}
