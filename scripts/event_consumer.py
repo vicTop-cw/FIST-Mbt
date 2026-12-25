@@ -136,44 +136,65 @@ class McpStdioClient:
 
 # ── 事件分派（P1：MCP 真动作）────────────────────────────────────────────
 
-def dispatch_task_created(client, task_id, new_status, dry_run):
+def _pool_route(db_path):
+    """db_path → (namespace, cwd)——从 DB 路径推导项目路由（缺口②修复）。
+
+    db_path 形态：.../<project>/.fist-mbt/data/<db> ⇒ project_dir = 上溯三级。
+    namespace = basename(project_dir)（与建单 ns 一致：FIST-Mbt/Nodea/vsql-mbt/rx-mbt/sigma-plan/moon-acceptance）。
+    cwd = project_dir（正斜杠，actus ai.run 工作目录）。
+    """
+    project_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(db_path))))
+    namespace = os.path.basename(project_dir)
+    cwd = project_dir.replace("\\", "/")
+    return namespace, cwd
+
+
+def dispatch_task_created(client, task_id, new_status, dry_run, db_path=None):
     """T1 任务新增 → 真触发拾取（触发式核心：真调 actus 派发 deveco claim，非仅打印提示）。
 
     owner 指令（2026-12-25「巡检全触发式非轮询」）：消费器是触发式派发器，不是提示器。
     任务 publish→触发器→event_log→消费器→**真调 actus ai.run 派发**→deveco claim→执行。
     actus 派发用 dispatch_task.py 同款（文件传参避 Windows 路径反斜杠-N 转义 + ACTUS_REPO_ROOT 必设）。
+    db_path：池信息（缺口②修复——_pool_route 推导 namespace/cwd 正确路由到项目池）。
     dry_run：只打印不真派发（测试用）。
     """
     ts = now_iso()
     if dry_run:
-        print(f"[{ts}] [DRY] TASK_CREATED {task_id} → 真触发拾取（dry-run 不派发）")
+        ns, cwd = _pool_route(db_path) if db_path else ("?", "?")
+        print(f"[{ts}] [DRY] TASK_CREATED {task_id} ns={ns} → 真触发拾取（dry-run 不派发）")
         return
-    # 真触发拾取：调 actus ai.run 派发 deveco claim 该任务（触发式主路径）
-    dispatched = _dispatch_via_actus(task_id, new_status)
+    # 真触发拾取：调 actus ai.run 派发 deveco claim 该任务（触发式主路径，缺口②修复正确路由）
+    dispatched = _dispatch_via_actus(task_id, new_status, db_path)
     if dispatched:
-        print(f"[{ts}] TASK_CREATED {task_id} status={new_status} → 真触发拾取（actus 派发已发，deveco claim 中）")
+        ns, cwd = _pool_route(db_path) if db_path else ("?", "?")
+        print(f"[{ts}] TASK_CREATED {task_id} ns={ns} status={new_status} → 真触发拾取（actus 派发已发，deveco claim 中）")
     else:
         print(f"[{ts}] TASK_CREATED {task_id} → 真触发拾取失败（actus 派发未发，agent 下轮自领兜底）")
 
 
-def _dispatch_via_actus(task_id, new_status):
-    """真调 actus ai.run 派发 deveco 拾取任务（触发式核心）。
+def _dispatch_via_actus(task_id, new_status, db_path=None):
+    """真调 actus ai.run 派发 deveco 拾取任务（触发式核心，缺口②修复正确路由）。
 
     返回 True=派发已发（actus 回执 ok），False=派发失败。
     用 dispatch_task.py 同款机制：文件传参避 Windows 路径转义 + ACTUS_REPO_ROOT 必设。
     异步非阻塞：Popen 拉起 actus（不 wait——消费器不卡在派发上，deveco 异步 claim）。
+    db_path：池信息（缺口②修复——_pool_route 推导 namespace/cwd，prompt 带正确 ns，cwd 路由到项目）。
     """
     import subprocess
     actus_root = r"E:\IDEProjects\AI\actus"
     actus_exe = os.environ.get("ACTUS_CLI") or "actus"
-    # 派发 prompt：通知 deveco claim 该任务（ns 从 task_id 推断或默认 FIST-Mbt）
-    # 注：真 ns 路由需查 task 表——此处简化用 FIST-Mbt 默认（多 ns 路由由 cron PROJECTS 扩展覆盖）
-    prompt = (f"用 fist-mbt MCP 工具 claim 任务 {task_id}（namespace 待查，状态待领取）后执行巡检组合链。"
+    # 缺口②修复：从 db_path 推导正确 namespace/cwd（不再「namespace 待查」泛化）
+    if db_path:
+        namespace, cwd = _pool_route(db_path)
+    else:
+        namespace, cwd = "FIST-Mbt", MCP_CWD.replace("\\", "/")
+    # 派发 prompt：带正确 namespace + DB 路径，deveco 精准 claim 该项目池任务
+    prompt = (f"用 fist-mbt MCP 工具 claim 任务 {task_id}（namespace={namespace}，状态待领取）后执行巡检组合链。"
               f"触发式派发：任务 publish→触发器→event_log→消费器→本派发→deveco claim→执行。")
     params = {
         "vendor": "deveco",
         "prompt": prompt,
-        "cwd": MCP_CWD.replace("\\", "/"),
+        "cwd": cwd,  # 缺口②修复：路由到项目 cwd（非 FIST-Mbt 根泛化）
         "timeout_s": 600,  # 拾取派发短超时（claim 快，执行由 deveco 自管）
     }
     env = dict(os.environ)
@@ -187,7 +208,7 @@ def _dispatch_via_actus(task_id, new_status):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             env=env,
-            cwd=MCP_CWD,
+            cwd=cwd,  # 缺口②修复：Popen cwd 路由到项目（非 MCP_CWD 泛化）
             # Windows: DETACHED_PROCESS 让 actus 独立于消费器生命周期
             creationflags=subprocess.DETACHED_PROCESS if os.name == "nt" else 0,
         )
@@ -197,7 +218,7 @@ def _dispatch_via_actus(task_id, new_status):
         return False
 
 
-def dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run):
+def dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run, db_path=None):
     """T2 状态更新 → 父子联动 + PID 生命周期。"""
     ts = now_iso()
     pid_note = f" pid={agent_pid}" if agent_pid else ""
@@ -374,9 +395,9 @@ def poll_once(db_path, client, dry_run):
     for ev in events:
         event_id, event_type, task_id, old_status, new_status, agent_pid, created_at = ev
         if event_type == "task_created":
-            dispatch_task_created(client, task_id, new_status, dry_run)
+            dispatch_task_created(client, task_id, new_status, dry_run, db_path)
         elif event_type == "status_changed":
-            dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run)
+            dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run, db_path)
         else:
             print(f"[{now_iso()}] UNKNOWN {event_type} {task_id}")
         event_ids.append(event_id)
