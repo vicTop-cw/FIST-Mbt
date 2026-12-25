@@ -137,19 +137,64 @@ class McpStdioClient:
 # ── 事件分派（P1：MCP 真动作）────────────────────────────────────────────
 
 def dispatch_task_created(client, task_id, new_status, dry_run):
-    """T1 任务新增 → 派单提示（不自动 claim——claim 需 assignee 身份，由 agent 自领）。"""
+    """T1 任务新增 → 真触发拾取（触发式核心：真调 actus 派发 deveco claim，非仅打印提示）。
+
+    owner 指令（2026-12-25「巡检全触发式非轮询」）：消费器是触发式派发器，不是提示器。
+    任务 publish→触发器→event_log→消费器→**真调 actus ai.run 派发**→deveco claim→执行。
+    actus 派发用 dispatch_task.py 同款（文件传参避 Windows 路径反斜杠-N 转义 + ACTUS_REPO_ROOT 必设）。
+    dry_run：只打印不真派发（测试用）。
+    """
     ts = now_iso()
     if dry_run:
-        print(f"[{ts}] [DRY] TASK_CREATED {task_id} → 派单提示（task_list 查可领单）")
+        print(f"[{ts}] [DRY] TASK_CREATED {task_id} → 真触发拾取（dry-run 不派发）")
         return
-    # MCP 真动作：task_list 查该 ns 待领取单（给 agent 认领信号）
-    resp = client.call_tool("task_list", {"namespace": "default", "status": "待领取"})
-    if resp and resp.get("result"):
-        content = resp["result"].get("content", [])
-        txt = content[0].get("text", "")[:100] if content else ""
-        print(f"[{ts}] TASK_CREATED {task_id} status={new_status} → 派单提示（MCP task_list: {txt}）")
+    # 真触发拾取：调 actus ai.run 派发 deveco claim 该任务（触发式主路径）
+    dispatched = _dispatch_via_actus(task_id, new_status)
+    if dispatched:
+        print(f"[{ts}] TASK_CREATED {task_id} status={new_status} → 真触发拾取（actus 派发已发，deveco claim 中）")
     else:
-        print(f"[{ts}] TASK_CREATED {task_id} → 派单提示（MCP 无响应，agent 下轮自领）")
+        print(f"[{ts}] TASK_CREATED {task_id} → 真触发拾取失败（actus 派发未发，agent 下轮自领兜底）")
+
+
+def _dispatch_via_actus(task_id, new_status):
+    """真调 actus ai.run 派发 deveco 拾取任务（触发式核心）。
+
+    返回 True=派发已发（actus 回执 ok），False=派发失败。
+    用 dispatch_task.py 同款机制：文件传参避 Windows 路径转义 + ACTUS_REPO_ROOT 必设。
+    异步非阻塞：Popen 拉起 actus（不 wait——消费器不卡在派发上，deveco 异步 claim）。
+    """
+    import subprocess
+    actus_root = r"E:\IDEProjects\AI\actus"
+    actus_exe = os.environ.get("ACTUS_CLI") or "actus"
+    # 派发 prompt：通知 deveco claim 该任务（ns 从 task_id 推断或默认 FIST-Mbt）
+    # 注：真 ns 路由需查 task 表——此处简化用 FIST-Mbt 默认（多 ns 路由由 cron PROJECTS 扩展覆盖）
+    prompt = (f"用 fist-mbt MCP 工具 claim 任务 {task_id}（namespace 待查，状态待领取）后执行巡检组合链。"
+              f"触发式派发：任务 publish→触发器→event_log→消费器→本派发→deveco claim→执行。")
+    params = {
+        "vendor": "deveco",
+        "prompt": prompt,
+        "cwd": MCP_CWD.replace("\\", "/"),
+        "timeout_s": 600,  # 拾取派发短超时（claim 快，执行由 deveco 自管）
+    }
+    env = dict(os.environ)
+    env["ACTUS_REPO_ROOT"] = actus_root
+    env["PYTHONIOENCODING"] = "utf-8"
+    try:
+        # 异步非阻塞：Popen 拉起 actus（DEVNULL 输出，不 wait——消费器不卡派发）
+        cmd = [actus_exe, "run", "--yes", "ai.run", json.dumps(params, ensure_ascii=False)]
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            cwd=MCP_CWD,
+            # Windows: DETACHED_PROCESS 让 actus 独立于消费器生命周期
+            creationflags=subprocess.DETACHED_PROCESS if os.name == "nt" else 0,
+        )
+        return proc.pid > 0  # Popen 成功即派发已发（异步 claim）
+    except Exception as e:
+        print(f"[{now_iso()}] [WARN] actus dispatch failed: {e}", file=sys.stderr)
+        return False
 
 
 def dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, dry_run):

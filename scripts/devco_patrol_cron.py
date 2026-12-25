@@ -40,11 +40,11 @@ from datetime import datetime
 # 找 bug/打磨等才是巡检形态——其他项目池清/恢复巡检时再加回。
 PROJECTS = [
     {"name": "vsql-mbt",        "theme": "bugfix",    "session": ""},
-    # {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
+    {"name": "rx-mbt",          "theme": "bugfix",    "session": "patrol-rx-mbt"},
     # {"name": "mcp-watcher",     "theme": "bugfix",    "session": "patrol-mcp-watcher"},  # 关停：无 ns 任务池（12-19 首轮实测误随队）
-    # {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
-    # {"name": "sigma-plan",      "theme": "polish",    "session": "patrol-sigma-plan"},
-    # {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
+    {"name": "moon-acceptance", "theme": "polish",    "session": "patrol-moon-acceptance"},
+    {"name": "sigma-plan",      "theme": "polish",    "session": "patrol-sigma-plan"},
+    {"name": "Nodea",           "theme": "selfdrive", "session": "patrol-Nodea"},  # Rust 项目，cargo 验证链，自主推进
 ]
 
 BUGFIX_PROMPT = (
