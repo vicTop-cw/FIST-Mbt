@@ -180,6 +180,12 @@ SPECIAL_CASES = [
     # T0r785 ③：巡检触发主路径 + 定时兜底 daemon（哨兵变化即跑 / 无哨兵按兜底周期）。
     # --selftest 六格（含一格把指纹改坏的变异对照），零网络零 spawn 真巡检。
     case("patrol_trigger_daemon.py", "--selftest"),
+    # T0r785③ 触发器链收口（判例-5：往 scripts/ 加 .py 必须同批给执行面）：
+    # dispatch_task.py（巡检任务派发器，文件传参避 Windows 反斜杠-N 转义 + ACTUS_REPO_ROOT 必设）
+    # 与 event_consumer.py（事件消费器，触发式派发主路径：task_created→真调 actus ai.run 派发）
+    # 此前是触发器链重构时入库却漏登记 ⇒ check_battery_count_doc 缺面清单报红。--selftest 均 rc=0。
+    case("dispatch_task.py", "--selftest"),
+    case("event_consumer.py", "--selftest"),
     # T0r785 ④⑤：巡检编排 → 建单载荷构造器（Nodea 组合链 + 四项目触发式巡检）。
     # --selftest 五格（含一格 ns=default 变异对照），零网络（--execute 是活体面，不进电池）。
     case("publish_patrol_schedule.py", "--selftest"),

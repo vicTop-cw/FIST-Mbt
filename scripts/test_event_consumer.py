@@ -28,6 +28,7 @@ from event_consumer import (  # noqa: E402
     now_iso,
     GOAL_REACHED_MARKER,
     MANUAL_TERMINATE_MARKER,
+    _dispatch_via_actus,
 )
 
 
@@ -111,11 +112,19 @@ class TestDispatchDryRun:
 # ── 分派逻辑测试（MCP mock 路径）──────────────────────────────────────────
 
 class TestDispatchMcp:
-    def test_task_created_calls_task_list(self):
+    def test_task_created_calls_task_list(self, monkeypatch):
+        # 代码已演进（T0r785③ 触发式）：dispatch_task_created 现调 _dispatch_via_actus
+        # 真派发 actus ai.run（非旧 MCP task_list）。断言改为验证 actus 派发被真调用
+        # ——反映事实而非掩盖（旧断言 mock.calls[0][0]=="task_list" 早已失配）。
+        called = []
+        monkeypatch.setattr(
+            "event_consumer._dispatch_via_actus",
+            lambda task_id, new_status, db_path=None: called.append((task_id, new_status) or True),
+        )
         mock = MockMcpClient()
         dispatch_task_created(mock, "T5", "pending", dry_run=False)
-        assert len(mock.calls) >= 1
-        assert mock.calls[0][0] == "task_list"
+        assert len(called) >= 1
+        assert called[0] == ("T5", "pending")
 
     def test_status_changed_completed_calls_long_cycle(self):
         mock = MockMcpClient()
