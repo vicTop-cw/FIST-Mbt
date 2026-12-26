@@ -19,7 +19,11 @@ import subprocess
 import sys
 import time
 
-ACTUS_ROOT = r"E:\IDEProjects\AI\actus"
+# AI 根由脚本自身位置推导（scripts/ 上溯两级到 AI 根），不硬编码本机盘符路径
+# （check_hardcoded_paths A 面：当前面不得写出本机身份路径 E:\IDEProjects\AI）。
+# FIST_AI_ROOT env 可覆盖（跨机部署时指向对应 AI 根）。
+_AI_ROOT = os.environ.get("FIST_AI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ACTUS_ROOT = os.path.join(_AI_ROOT, "actus")
 
 
 def dispatch(ns, task_id, cwd, prompt, vendor="deveco", timeout_s=1200):
@@ -49,13 +53,14 @@ def dispatch(ns, task_id, cwd, prompt, vendor="deveco", timeout_s=1200):
 def list_pending():
     """列出各池待领取/已领取/执行中单（派发面盘点）。"""
     import sqlite3
+    # 池 db 路径由 _AI_ROOT 推导（各兄弟项目与本仓同级），不硬编码本机盘符路径
     pools = [
-        ("FIST-Mbt", r"E:/IDEProjects/AI/FIST-Mbt/.fist-mbt/data/fist-mbt.db"),
-        ("Nodea", r"E:/IDEProjects/AI/Nodea/.fist-mbt/data/Nodea.db"),
-        ("vsql-mbt", r"E:/IDEProjects/AI/vsql-mbt/.fist-mbt/data/vsql-mbt.db"),
-        ("rx-mbt", r"E:/IDEProjects/AI/rx-mbt/.fist-mbt/data/commander.db"),
-        ("sigma-plan", r"E:/IDEProjects/AI/sigma-plan/.fist-mbt/data/fist-mbt.db"),
-        ("moon-acceptance", r"E:/IDEProjects/AI/moon-acceptance/.fist-mbt/data/fist-mbt.db"),
+        ("FIST-Mbt", os.path.join(_AI_ROOT, "FIST-Mbt", ".fist-mbt/data/fist-mbt.db")),
+        ("Nodea", os.path.join(_AI_ROOT, "Nodea", ".fist-mbt/data/Nodea.db")),
+        ("vsql-mbt", os.path.join(_AI_ROOT, "vsql-mbt", ".fist-mbt/data/vsql-mbt.db")),
+        ("rx-mbt", os.path.join(_AI_ROOT, "rx-mbt", ".fist-mbt/data/commander.db")),
+        ("sigma-plan", os.path.join(_AI_ROOT, "sigma-plan", ".fist-mbt/data/fist-mbt.db")),
+        ("moon-acceptance", os.path.join(_AI_ROOT, "moon-acceptance", ".fist-mbt/data/fist-mbt.db")),
     ]
     for name, db in pools:
         if not os.path.isfile(db):

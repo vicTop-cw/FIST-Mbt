@@ -271,7 +271,10 @@ def _dispatch_via_actus(task_id, new_status, db_path=None):
     派发后记录（供 check_dispatch_outcomes 跟踪——超时未 claim→vendor 进冷却）。
     """
     import subprocess
-    actus_root = r"E:\IDEProjects\AI\actus"
+    # actus 根由脚本自身位置推导（scripts/ 上溯两级到 AI 根，再进 actus），不硬编码
+    # 本机盘符路径（check_hardcoded_paths A 面）；FIST_AI_ROOT env 可覆盖。
+    _ai_root_ec = os.environ.get("FIST_AI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    actus_root = os.path.join(_ai_root_ec, "actus")
     actus_exe = os.environ.get("ACTUS_CLI") or "actus"
     vendor = "deveco"  # 主执行者（vendor 链下游 fist-auto/loomy 是模型端点非 AI CLI agent，暂不纳入自动 fallback）
     # 缺口②修复：从 db_path 推导正确 namespace/cwd（不再「namespace 待查」泛化）
@@ -332,7 +335,7 @@ def dispatch_status_changed(client, task_id, old_status, new_status, agent_pid, 
     if agent_pid and (new_status == "已打回" or new_status == "待领取"):
         print(f"[{ts}] STATUS_CHANGED {task_id} {old_status}→{new_status}{pid_note} → T4 agent 退出回滚（PID 生命周期，续轮由消费器触发）")
         # P2 T4 续轮：巡检类任务——agent 退出即触发下一轮（非定时，事件驱动）
-        trigger_next_round(client, task_id, dry_run)
+        trigger_next_round(client, task_id, dry_run, db_path)
         return
     # P4 长周期闭环：终态任务 → 链式驱动 + 终态检测
     if new_status in ("已完成", "已归档"):
@@ -393,39 +396,47 @@ def check_long_cycle_progress(client, task_id, new_status, dry_run):
         print(f"[{ts}] LONG_CYCLE {task_id} 完成 → 链 exhausted（自然终态，无待领取子任务）")
 
 
-def trigger_next_round(client, task_id, dry_run):
-    """P2 T4 + 打磨4：agent 退出 → 真接下一轮巡检（事件驱动，非纯定时）。
+def trigger_next_round(client, task_id, dry_run, db_path=None):
+    """P2 T4 + 打磨4 + 第350发修复：agent 退出 → 真接下一轮巡检（事件驱动）。
 
-    承诺2 落地：巡检类任务从「2.5h 定时」升级为「agent 进程退出事件触发下一轮」。
-    实现：subprocess 调 devco_patrol_cron.py（cron 自身 pidfile 防重入保底——
-    若上一轮巡检仍存活则 cron 自己 skip，不重复拉起）。
-    事件驱动语义：进程活着不续轮（cron pidfile skip），进程死立即续轮（cron 执行）。
-    轮询兜底保留：cron 的 2.5h 定时仍作为兜底（owner「非轮询为主轮询兜底」）。
+    承诺2 落地：巡检类任务从「定时」升级为「agent 进程退出事件触发下一轮」。
+    第350发修复（悬空引用）：devco_patrol_cron.py 已被 Loomy Timer 迁出至 fist-models
+    （f6b4ef7d5 仓职责归位——粮草类 cron 归 fist-models），本函数原 subprocess 调
+    FIST-Mbt/scripts/devco_patrol_cron.py 已悬空（文件不存在，只降级「agent 下轮自接」）。
+    改纯事件驱动 re-fire：重投 task_created 事件入 event_log → daemon 下轮 poll 消费
+    → _dispatch_via_actus 重派发 → agent 续轮。全程在事件系统内（不依赖迁出的 cron 脚本），自足。
 
-    dry_run：只打印信号不真调（测试用）。
+    事件驱动语义：agent 退出（T4 回滚）→ re-fire 事件 → daemon 重派发 → 续轮。
+    兜底：daemon 未跑 → 任务留「待领取」池，等 fist-models cron 或手动触发。
+    vendor 冷却保险：重派发受 vendor_in_cooldown 约束（死 vendor 不空转）。
+
+    dry_run：只打印信号不真 re-fire（测试用）。
     """
     ts = now_iso()
     if dry_run:
-        print(f"[{ts}] [DRY] NEXT_ROUND {task_id} → 续轮信号（agent 退出，事件驱动；真模式调 devco_patrol_cron）")
+        print(f"[{ts}] [DRY] NEXT_ROUND {task_id} → 续轮信号（agent 退出，事件驱动 re-fire；daemon 重派发）")
         return
-    # 打磨4：真接下一轮——调 devco_patrol_cron.py（cron 自身 pidfile 防重入保底）
-    import subprocess
-    cron_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "devco_patrol_cron.py")
-    if not os.path.isfile(cron_script):
-        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮信号（cron 脚本不存在: {cron_script}，agent 下轮自接）")
-        return
+    # 第350发修复：纯事件驱动续轮——重投 task_created 事件（daemon 下轮消费重派发）
+    # 原实现调 devco_patrol_cron.py（已被 Loomy Timer f6b4ef7d5 迁出至 fist-models，悬空引用修复）
     try:
-        # 非阻塞拉起（detached）——cron 自身 pidfile 防重入，不阻塞消费器
-        proc = subprocess.Popen(
-            [sys.executable, cron_script],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            # Windows: DETACHED_PROCESS 让 cron 独立于消费器生命周期
-            creationflags=subprocess.DETACHED_PROCESS if os.name == "nt" else 0,
-        )
-        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮已拉起（devco_patrol_cron pid={proc.pid}，cron pidfile 防重入保底）")
+        # db_path 由 dispatch_status_changed 传入（正确池）；缺省回退主池
+        target_db = db_path or os.path.join(MCP_CWD, ".fist-mbt", "data", "fist-mbt.db")
+        con = sqlite3.connect(target_db, timeout=8)
+        # 查任务当前状态（确认在待领取池，避免对未回滚任务重复 re-fire）
+        row = con.execute("select status from tasks where id=?", (task_id,)).fetchone()
+        if row and row[0] not in ("待领取", "已打回"):
+            # 任务未回滚到待领取（可能已 claim/执行中）→ 不 re-fire（避免重复派发）
+            con.close()
+            print(f"[{ts}] NEXT_ROUND {task_id} → 跳过续轮（任务状态={row[0]}，非待领取回滚）")
+            return
+        # 重投 task_created 事件 → daemon 下轮 poll 消费 → _dispatch_via_actus 重派发（事件驱动续轮）
+        con.execute("""INSERT INTO event_log (event_type, task_id, old_status, new_status, agent_pid, created_at, consumed)
+            VALUES ('task_created', ?, '', '待领取', '', datetime('now'), 0)""", (task_id,))
+        con.commit()
+        con.close()
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮已 re-fire（task_created 事件注入，daemon 下轮重派发）")
     except Exception as e:
-        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮拉起失败: {e}（agent 下轮自接）")
+        print(f"[{ts}] NEXT_ROUND {task_id} → 续轮 re-fire 失败: {e}（任务留池待 cron/手动触发）")
 
 
 # ── 主循环 ──────────────────────────────────────────────────────────────
