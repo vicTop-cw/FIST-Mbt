@@ -13,6 +13,7 @@
 R110 backlog-yaml-integrity-gate supervisor-bool-flags-schema
 R113 plan-deep-annotation-compound pr-automator-safe-defaults
 R118 audit-branch-delete-face readme-staleness-onsite-reading
+R119 backlog-reconcile T0r119-bughunt
 R121 guards-inline-verdict text-control-char
 R126 mcp-server-moon-env slave-task-list-selfproof-ruler
 R127 issue-scan-prefix-guard slave-readme-env-bold

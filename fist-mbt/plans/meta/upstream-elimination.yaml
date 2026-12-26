@@ -1,0 +1,17 @@
+goal_id: upstream-elimination
+title: 上游计划消灭（rx-mbt / mcp-watcher 发布版对齐）
+status: active
+derived_from:
+  - P9
+  - 2026-11-22-all-projects-standards-sweep
+retired: null
+children:
+  plans: []
+  tasks: []
+priority: 中
+vision: 兄弟仓的已定案改动不再滞留在本地克隆里，各自按自身节奏发布并可被本仓真实依赖。
+acceptance:
+  - rx-mbt 的目标改动以已发布版本号出现在其 BACKLOG 发布条目中，且本仓 moon.mod 引用该版本
+  - mcp-watcher 的同类改动同样具备可核对的发布读数
+  - 本仓 moon update 后全量 js 测试汇总行为全绿（passed == total，failed=0）
+notes: P12 首批目标之一；「上游」指 rx-mbt 与 mcp-watcher 两个兄弟仓。

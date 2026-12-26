@@ -1,0 +1,23 @@
+goal_id: fistcode-rebuild-closed-source
+title: fistcode 闭源私有重建——atomcode 基座 + fist-mbt 指挥官强制递归 + fist-auto 内建模型
+status: active
+derived_from:
+  - 2026-11-26-fistcode-rebuild.md
+  - 用户指令 2026-11-26（fistcode 重建裁决）
+children:
+  plans: []
+  tasks: []
+priority: 高
+vision: 以 atomcode 全功能为基座重立闭源私有仓 fistcode，强制经 fist-mbt 指挥官递归拆解执行，启动即内建 fist-models 服务流的 fist-auto 模型，首启自动后台拉起服务，仅自用不公开。
+acceptance:
+  - 新仓 fistcode 存在且 .git 远端指向私有仓（无公开远端），`git remote -v` 仅含私有地址
+  - fistcode 二进制 `--help` 输出包含至少 3 个特化子命令（如 fc-dispatch / fc-model / fc-pool），且通用 atomcode 子命令面完整
+  - fistcode 启动默认模型显示为 fist-auto，其 provider 指向 fist-models 服务（http://127.0.0.1:18657，/health=200）
+  - 首次启动（无状态目录）时自动经 atomcode 后台拉起 fist-models 服务并探活成功，日志可查
+  - 任一 fistcode 派发动作必须先经 fist-mbt 指挥官 publish 递归拆解（池内可见对应任务单），直发即拒绝
+  - 前置依赖门：fist-models `pytest tests/ -q` 全绿 + 18657 /health=200；fist-mbt 指挥官 publish/claim/execute/submit/verify 链路实测可用
+notes: |
+  前置依赖（须先达标，属本 goal 派生子计划）：
+  ① fist-models：18657 常驻已验证（/health=200，key=data/api.key，审计 data/audit.db→call_log，pytest 41 passed）；补服务流自启与开机自守。
+  ② fist-mbt：指挥官递归拆解链路（publish→claim→execute→submit→verify）已在 autoplan 池实测；需将「强制先经指挥官」固化为 fistcode 的启动/派发闸。
+  ③ T0r161 公网清理完成后，fistcode 侧仅保留 api-key 形态路由（laya 方式），不引入公网暴露。

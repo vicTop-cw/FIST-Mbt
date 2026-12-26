@@ -720,6 +720,10 @@ SPECIAL_CASES = [
     #    ⇒ 自动无参格不适用；只手写点名 `--selftest`（14 格：双模式解析 + pool/direct 两臂
     #    完整语义 + GCM 往返 + 坏信封点名 + 2 处变异对照，全程 tempfile 沙箱，零真仓读写）。
     case("pool_contact.py", "--selftest"),
+    # ── 2026-12-26 落库接线：`fist_msgpool_seekmoon.py`（SeekMoon 云机器供活/回执/PR 巡检闸）。
+    #    裸跑 patrol/send/read 走真 gitcode issue comment 流 ⇒ 自动无参格不适用；
+    #    子命令 `selftest` 合成 13 格（信封解析 6 / 队列筛选 2 / 禁改面 3 / 时间判据 2），零网络。
+    case("fist_msgpool_seekmoon.py", "selftest"),
     # ── R118：`audit_branch_delete.py`（分支删除硬门）落仓时漏接线——`run_guards --list` 现读
     #    「缺面清单：audit_branch_delete.py」，它连带 check_battery_count_doc / selftest-inventory
     #    两格一起红。本脚本裸跑要分支参数且会写 <git-dir>/fist/delete-audit.jsonl，只有 --selftest

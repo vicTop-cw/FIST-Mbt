@@ -1,0 +1,18 @@
+goal_id: cross-machine-pools
+title: 跨机四池真接线
+status: active
+derived_from:
+  - P11
+  - T0r89
+retired: null
+children:
+  plans:
+    - 2026-11-22-longrun-baton-p0
+  tasks: []
+priority: 高
+vision: 让本机与云机器的任务池、消息池、计划面互相可达，跨机接力不需要人工搬运。
+acceptance:
+  - scripts/crosspool_bridge.py 双向投递实测 rc=0，且日志含投递成功的对端 id
+  - 云机器 worker 以 fist agent serve 拉起后，与本机互操作在实测中有成功回执
+  - 池库存在跨机任务记录，task_query 能读到非本机 namespace 的条目
+notes: P12 首批目标之一，从既有依赖反推（P11/T0r89），非凭空列。

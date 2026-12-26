@@ -1,0 +1,32 @@
+# fist-mbt 元计划（P12）goal schema 骨架示例 —— **不是真目标，不参与对表**。
+#
+# 位置：fist-mbt/plan/meta/<goal_id>.yaml（公开侧，随主仓走）
+# 唯一读取方：scripts/_bughunt_patrol.py 的 load_meta() / draft_draft_goal()
+#   - load_meta() 硬校验字段：goal_id / title / status（缺一即 RuntimeError，不静默跳过）
+#   - 顶层必须是映射；goal_id 全目录唯一
+# ⚠️ 本文件是模板不是实例：`_schema.example.yaml` 文件名刻意**不以 goal_id 命名**、
+#    且 `status: retired` + `retired.reason: 示例模板（非真实目标）`
+#    ⇒ load_meta() 扫得到它（校验仍然约束它），但 meta_reconcile() 的 active 过滤
+#    会把它排除，**不会给模板自动起草 draft**（否则骨架自己产垃圾计划）。
+#
+# 硬规则：
+#   - 本目录只读（patrol 不改任何 meta 文件），唯一写动作是落 draft 计划；
+#   - 单向派生：元计划 → 计划 → 任务，执行层不得回写本目录；
+#   - acceptance 每条必须可判定（含可观测证据措辞），否则视为非法；
+#   - status=saturated / retired 的目标不参与覆盖对表（防无限膨胀）。
+
+goal_id: your-goal-id                 # 必填·稳定标识：小写连字符，全仓唯一（勿与文件名脱节）
+title: 一句话目标名                    # 必填·人读标题
+status: retired                       # 必填·active | saturated | retired（模板取 retired，防被当活目标）
+derived_from: []                      # 必填·上游依据（计划 slug / 任务 id / 决策），无则 []
+retired:                              # 可选·{reason, retired_at}；模板用它自陈「非真实目标」
+  reason: 示例模板（_schema.example.yaml），非真实目标
+  retired_at: 2026-11-26
+children:                             # 可选·派生出的子目标 / 计划 / 任务
+  plans: []
+  tasks: []
+priority: 中                          # 对齐池内 priority 口径：高 / 中 / 低
+vision: 一句话泛化目标（不做具体实现描述）
+acceptance:                           # 必填·逐条可判定，映射为门禁判据（模板给占位并注明用法）
+  - <可观测证据措辞的验收标准，例：scripts/xxx.py rc=0 且输出含 …>
+notes: 可选备注；新增目标时在此写理由（不膨胀红线）

@@ -296,3 +296,28 @@ scripts/_t0r152_gate_runner.cjs
 # `moon publish` 会公开（check_publish_payload P1 点名）。ignore 挡 publish
 # 载荷面，不删文件（运行时仍可用）。
 /agents/
+
+# ── 2026-12-26 治理（check_publish_payload P1 沉积件 152 件收口）：他仓/本机运行件 ───
+# 只挡跟踪面与 publish 载荷面，不删文件（同 .opencode/ / vsql-mbt/ 判例）。
+# 他仓/其他项目目录 + 一次性玩具脚本（非本仓资产）
+/Nodea/
+/Pentad/
+/lang-zone/
+/fibonacci.py
+# 本机账户轮换 / 定时巡检 / 网关包装件：硬编码本机绝对路径或依赖本机
+# 账号与 Windows 计划任务，不可在别机复现（同 explore_watchdog_* 判例）
+/scripts/auth_rotator.py
+/scripts/auth_rotator_hidden.vbs
+/scripts/bughunt_patrol_hidden.vbs
+/scripts/bughunt_patrol_wrapper.ps1
+/scripts/seekmoon_patrol_hidden.vbs
+/scripts/seekmoon_patrol_wrapper.ps1
+# 旧版网关副本（已被跟踪的 scripts/fist_gateway.py 取代）与其本机 supervisor
+/scripts/fist-gateway.py
+/scripts/fist-gateway-supervisor.ps1
+# 宿主技能副本对照探针：读本机 ~/.atomcode 与 ~/.codeartsdoer 路径，
+# 未登记 scripts/README.md 与电池执行面（单机诊断，非可复现判据）
+/scripts/check_host_skill_parity.py
+# test_plan_guards.py 自检现红（16 格挂 1 格 finalize-clean-same-level-idempotent）⇒
+# 未达执行面绿灯标准，不替它背书入库；留本机待修（修绿后再入库并补 README 登记）
+/scripts/test_plan_guards.py
