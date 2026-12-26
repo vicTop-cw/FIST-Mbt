@@ -615,6 +615,33 @@ def watch_loop(db_list, client, dry_run):
         obs.join()
 
 
+def selftest():
+    """电池自检格：纯函数级验证（零网络/零 spawn/零真派发）。"""
+    import re as _re
+    ok = True
+    # ① now_iso() 输出 ISO 形状
+    if not _re.match(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", now_iso()):
+        print(f"FAIL now_iso 形状异常: {now_iso()}")
+        ok = False
+    # ② _pool_route 对假 db 路径返回 (namespace, cwd) 双字符串元组
+    try:
+        ns, cwd = _pool_route("X:/fake/proj/.fist-mbt/data/x.db")
+        if not (isinstance(ns, str) and isinstance(cwd, str) and ns and cwd):
+            print(f"FAIL _pool_route 返回形状异常: {(ns, cwd)!r}")
+            ok = False
+    except Exception as e:
+        print(f"FAIL _pool_route 异常: {e}")
+        ok = False
+    # ③ 触发链标记常量非空（T4 续轮依赖）
+    if not (GOAL_REACHED_MARKER and MANUAL_TERMINATE_MARKER):
+        print("FAIL 触发链标记常量为空")
+        ok = False
+    if ok:
+        print("SELFTEST OK（event_consumer：now_iso/_pool_route/标记常量 3 格）")
+        return 0
+    return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="Event-driven task orchestration consumer (P1-P3: MCP real actions + watchdog)")
     parser.add_argument("--loop", action="store_true", help="poll loop mode (500ms interval)")
@@ -623,11 +650,15 @@ def main():
     # 多池监听（owner 指令：五项目触发式巡检）——--db 可重复指定多路径；缺省扫五项目池
     parser.add_argument("--db", action="append", default=None,
                         help="DB path (repeatable for multi-pool; default: scan all five project pools)")
+    parser.add_argument("--selftest", action="store_true", help="电池自检格（纯函数级，零网络）")
     args = parser.parse_args()
 
+    if args.selftest:
+        sys.exit(selftest())
+
     # 五项目池默认路径（FIST-Mbt 主池 + Nodea + vsql + rx + sigma + moon-acceptance）
-    _ai_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # FIST-Mbt 根
-    _ai_parent = os.path.dirname(_ai_root)  # E:/IDEProjects/AI
+    _ai_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 仓根
+    _ai_parent = os.path.dirname(_ai_root)  # AI 根（兄弟项目所在目录）
     default_dbs = [
         os.path.join(_ai_root, ".fist-mbt", "data", "fist-mbt.db"),          # FIST-Mbt 主池
         os.path.join(_ai_parent, "Nodea", ".fist-mbt", "data", "Nodea.db"),  # Nodea

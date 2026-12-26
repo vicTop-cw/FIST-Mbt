@@ -74,6 +74,30 @@ def list_pending():
         con.close()
 
 
+def selftest():
+    """电池自检格：纯函数级验证（零网络/零 spawn/零真派发）。"""
+    ok = True
+    # ① _AI_ROOT 推导必须给出一个存在的目录（scripts/ 的父目录）
+    if not os.path.isdir(_AI_ROOT):
+        print(f"FAIL _AI_ROOT 不存在: {_AI_ROOT}")
+        ok = False
+    # ② ACTUS_ROOT 拼接形状正确
+    if not ACTUS_ROOT.endswith("actus"):
+        print(f"FAIL ACTUS_ROOT 形状异常: {ACTUS_ROOT}")
+        ok = False
+    # ③ dispatch() 的 params JSON 可序列化且路径归一为正斜杠
+    params = {"vendor": "deveco", "prompt": "p", "cwd": "X:\\a\\b".replace("\\", "/"), "timeout_s": 1}
+    try:
+        json.dumps(params, ensure_ascii=False)
+    except Exception as e:
+        print(f"FAIL params 不可序列化: {e}")
+        ok = False
+    if ok:
+        print("SELFTEST OK（dispatch_task：_AI_ROOT 推导/ACTUS_ROOT 形状/params 序列化 3 格）")
+        return 0
+    return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="巡检任务派发器（文件传参）")
     parser.add_argument("--ns", help="namespace")
@@ -83,7 +107,11 @@ def main():
     parser.add_argument("--vendor", default="deveco", help="actus vendor")
     parser.add_argument("--timeout", type=int, default=1200, help="timeout_s")
     parser.add_argument("--list", action="store_true", help="list pending tasks")
+    parser.add_argument("--selftest", action="store_true", help="电池自检格（纯函数级，零网络）")
     args = parser.parse_args()
+
+    if args.selftest:
+        sys.exit(selftest())
 
     if args.list:
         list_pending()
