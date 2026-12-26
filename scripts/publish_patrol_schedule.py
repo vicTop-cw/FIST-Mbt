@@ -85,7 +85,9 @@ def build_payloads(schedule: dict) -> list:
         out.append({
             "tool": "publish",
             "args": {
-                "project_dir": ".",
+                # 巡检单必须落兄弟项目自己的池库（db 跟 project_dir 走，裁决 2）——
+                # 写死 "." 会把单落进本仓中央池，消费器监听的兄弟池永远收不到。
+                "project_dir": proj.get("project_dir", "."),
                 "description": project_description(proj),
                 "namespace": proj.get("namespace", ""),
                 "created_by": "human_steward",

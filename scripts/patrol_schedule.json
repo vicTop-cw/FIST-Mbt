@@ -23,6 +23,7 @@
     {
       "id": "vsql",
       "namespace": "vsql-mbt",
+      "project_dir": "E:/IDEProjects/AI/vsql-mbt",
       "title": "vsql 触发式巡检",
       "description": "vsql-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
       "trigger": "task_publish|agent_exit"
@@ -30,6 +31,7 @@
     {
       "id": "rx",
       "namespace": "rx-mbt",
+      "project_dir": "E:/IDEProjects/AI/rx-mbt",
       "title": "rx 触发式巡检",
       "description": "rx-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
       "trigger": "task_publish|agent_exit"
@@ -37,6 +39,7 @@
     {
       "id": "sigma",
       "namespace": "sigma-plan",
+      "project_dir": "E:/IDEProjects/AI/sigma-plan",
       "title": "sigma 触发式巡检",
       "description": "sigma-plan 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
       "trigger": "task_publish|agent_exit"
@@ -44,6 +47,7 @@
     {
       "id": "moon-acceptance",
       "namespace": "moon-acceptance",
+      "project_dir": "E:/IDEProjects/AI/moon-acceptance",
       "title": "moon-acceptance 触发式巡检",
       "description": "moon-acceptance 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
       "trigger": "task_publish|agent_exit"
