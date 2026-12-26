@@ -146,6 +146,15 @@ def _pool_route(db_path):
     project_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(db_path))))
     namespace = os.path.basename(project_dir)
     cwd = project_dir.replace("\\", "/")
+    # 中央 ns 独立库（T0r785⑤ 触发式巡检实测：ns 路由把巡检单落在
+    # FIST-Mbt/.fist-mbt/data/<ns>.db）——namespace 取库文件名，cwd 路由到兄弟项目根
+    #（存在时），使 actus 派发在正确项目内工作。主池 fist-mbt.db 与兄弟项目池走原推导。
+    db_stem = os.path.splitext(os.path.basename(os.path.abspath(db_path)))[0]
+    if namespace == "FIST-Mbt" and db_stem not in ("fist-mbt",):
+        sibling = os.path.join(os.path.dirname(project_dir), db_stem)
+        if os.path.isdir(sibling):
+            namespace = db_stem
+            cwd = sibling.replace("\\", "/")
     return namespace, cwd
 
 
@@ -498,7 +507,43 @@ def cleanup_event_log(db_path, keep_recent=EVENT_LOG_KEEP_RECENT, dry_run=False)
     return deleted
 
 
+def ensure_pool_schema(db_path):
+    """中央 ns 独立库惰性补建触发面（2026-12-26 接线实测缺口）。
+
+    ns 路由把巡检单落在 FIST-Mbt/.fist-mbt/data/<ns>.db，但发布路径建库时未带
+    event_log 表与触发器 ⇒ 消费器 poll 报「no such table: event_log」，触发链断。
+    本函数对缺表/缺触发器的池惰性补建（DDL 与主池逐字一致），幂等可重复调用。
+    """
+    con = sqlite3.connect(db_path)
+    try:
+        have = {r[0] for r in con.execute(
+            "select name from sqlite_master where type in ('table','trigger')")}
+        if "event_log" not in have:
+            con.execute("""CREATE TABLE event_log (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                task_id TEXT NOT NULL,
+                old_status TEXT DEFAULT '',
+                new_status TEXT DEFAULT '',
+                agent_pid TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                consumed INTEGER DEFAULT 0
+            )""")
+        if "trg_task_created" not in have:
+            con.execute("""CREATE TRIGGER trg_task_created AFTER INSERT ON tasks
+                BEGIN INSERT INTO event_log (event_type, task_id, old_status, new_status, agent_pid, created_at, consumed)
+                VALUES ('task_created', NEW.id, '', NEW.status, '', NEW.created_at, 0); END""")
+        if "trg_status_changed" not in have:
+            con.execute("""CREATE TRIGGER trg_status_changed AFTER UPDATE OF status, assignee ON tasks
+                BEGIN INSERT INTO event_log (event_type, task_id, old_status, new_status, agent_pid, created_at, consumed)
+                VALUES ('status_changed', NEW.id, OLD.status, NEW.status, NEW.assignee, datetime('now'), 0); END""")
+        con.commit()
+    finally:
+        con.close()
+
+
 def poll_once(db_path, client, dry_run):
+    ensure_pool_schema(db_path)
     con = sqlite3.connect(db_path)
     events = fetch_unconsumed(con)
     event_ids = []
@@ -636,8 +681,23 @@ def selftest():
     if not (GOAL_REACHED_MARKER and MANUAL_TERMINATE_MARKER):
         print("FAIL 触发链标记常量为空")
         ok = False
+    # ④ 中央 ns 独立库路由（T0r785⑤ 接线实测形态）：ns 取库文件名，cwd 路由兄弟项目根
+    import tempfile
+    with tempfile.TemporaryDirectory() as t4:
+        root4 = os.path.join(t4, "FIST-Mbt")
+        os.makedirs(os.path.join(root4, ".fist-mbt", "data"))
+        os.makedirs(os.path.join(t4, "vsql-mbt"))
+        ns4, cwd4 = _pool_route(os.path.join(root4, ".fist-mbt", "data", "vsql-mbt.db"))
+        if ns4 != "vsql-mbt" or not cwd4.replace("\\", "/").endswith("vsql-mbt"):
+            print(f"FAIL 中央 ns 库路由异常: ns={ns4} cwd={cwd4}")
+            ok = False
+        # 变异对照：兄弟项目目录不存在 ⇒ 回落主推导（ns=仓根名）
+        ns5, cwd5 = _pool_route(os.path.join(root4, ".fist-mbt", "data", "no-such.db"))
+        if ns5 != "FIST-Mbt":
+            print(f"FAIL 无兄弟目录时回落异常: ns={ns5}")
+            ok = False
     if ok:
-        print("SELFTEST OK（event_consumer：now_iso/_pool_route/标记常量 3 格）")
+        print("SELFTEST OK（event_consumer：now_iso/_pool_route/标记常量/中央库路由+回落 5 格）")
         return 0
     return 1
 
@@ -656,16 +716,18 @@ def main():
     if args.selftest:
         sys.exit(selftest())
 
-    # 五项目池默认路径（FIST-Mbt 主池 + Nodea + vsql + rx + sigma + moon-acceptance）
+    # 五项目池默认路径：FIST-Mbt 主池 + Nodea 兄弟池 + 四巡检项目中央 ns 独立库
+    # （2026-12-26 接线实测：ns 路由把巡检单落在 FIST-Mbt/.fist-mbt/data/<ns>.db，
+    # 兄弟项目池路径监听不到中央库里的触发式单——四项目条目改指中央 ns 库。）
     _ai_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 仓根
     _ai_parent = os.path.dirname(_ai_root)  # AI 根（兄弟项目所在目录）
     default_dbs = [
         os.path.join(_ai_root, ".fist-mbt", "data", "fist-mbt.db"),          # FIST-Mbt 主池
         os.path.join(_ai_parent, "Nodea", ".fist-mbt", "data", "Nodea.db"),  # Nodea
-        os.path.join(_ai_parent, "vsql-mbt", ".fist-mbt", "data", "vsql-mbt.db"),  # vsql-mbt
-        os.path.join(_ai_parent, "rx-mbt", ".fist-mbt", "data", "commander.db"),   # rx-mbt
-        os.path.join(_ai_parent, "sigma-plan", ".fist-mbt", "data", "fist-mbt.db"), # sigma-plan
-        os.path.join(_ai_parent, "moon-acceptance", ".fist-mbt", "data", "fist-mbt.db"), # moon-acceptance
+        os.path.join(_ai_root, ".fist-mbt", "data", "vsql-mbt.db"),          # vsql-mbt（中央 ns 库）
+        os.path.join(_ai_root, ".fist-mbt", "data", "rx-mbt.db"),            # rx-mbt（中央 ns 库）
+        os.path.join(_ai_root, ".fist-mbt", "data", "sigma-plan.db"),        # sigma-plan（中央 ns 库）
+        os.path.join(_ai_root, ".fist-mbt", "data", "moon-acceptance.db"),   # moon-acceptance（中央 ns 库）
     ]
     # 只保留存在的 DB（避免监听不存在的池报错）
     db_list = [p for p in (args.db or default_dbs) if os.path.isfile(p)]
