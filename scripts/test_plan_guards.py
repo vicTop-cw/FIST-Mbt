@@ -243,7 +243,7 @@ SHORT_MARK = "if dst.resolve() != src.resolve():"
 MARK_FILE_REWRITE = 'p["file"] = str(dst)'
 
 
-def impl_lines(ap, mark):
+def impl_lines(_ap, mark):
     """源码里 strip 后恰等于 mark 的行（^ 语义的行首锚定由 strip+全等替代，
     避开缩进漂移；同时天然排除注释——注释行 strip 后不会与代码全等）。"""
     src = io.open(TARGET, encoding="utf-8").read()

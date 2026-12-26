@@ -168,11 +168,18 @@ fi
 '''
 
 
-def build_launch_templates(exposure, port, tunnel):
+FIREWALL_TEMPLATES = {
+    "lan": """防火墙放行（三选一，任选其一即可）：
+  ufw:    sudo ufw allow {port}/tcp
+  firewalld: sudo firewall-cmd --permanent --add-port={port}/tcp && sudo firewall-cmd --reload
+  systemd(本机无防火墙时跳过)
+"""}
+
+def build_launch_templates(_exposure, port, tunnel):
     """三档启动模板（写入 md 使用说明）。"""
     tpls = {
         "local": ("local", f"./{{exe}} --bind 127.0.0.1:{port}", "本机 curl http://127.0.0.1:{port}/health"),
-        "lan": ("lan", f"./{{exe}} --bind 0.0.0.0:{port}", f"局域网 http://<内网IP>:{port}/health"),
+        "lan": ("lan", f"./{{exe}} --bind 0.0.0.0:{port}", f"局域网 http://<内网IP>:{port}/health\n\n{FIREWALL_TEMPLATES['lan'].format(port=port)}"),
         "global": ("global", f"./{{exe}} --bind 0.0.0.0:{port} --tunnel {tunnel or 'cloudflared'}", f"公网 https://<随机域>.trycloudflare.com/health"),
     }
     return tpls

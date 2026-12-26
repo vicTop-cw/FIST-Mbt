@@ -64,7 +64,7 @@ class MockMcpClient:
         self.responses = responses or {}
         self.calls = []
 
-    def call_tool(self, tool_name, arguments, timeout=15):
+    def call_tool(self, tool_name, arguments, _timeout=15):
         self.calls.append((tool_name, arguments))
         key = (tool_name, str(arguments))
         if key in self.responses:

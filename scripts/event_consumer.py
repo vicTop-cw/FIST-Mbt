@@ -237,7 +237,7 @@ def check_dispatch_outcomes():
     _save_json(DISPATCH_PENDING_FILE, pending)
 
 
-def dispatch_task_created(client, task_id, new_status, dry_run, db_path=None):
+def dispatch_task_created(_client, task_id, new_status, dry_run, db_path=None):
     """T1 任务新增 → 真触发拾取（触发式核心：真调 actus 派发 deveco claim，非仅打印提示）。
 
     owner 指令（2026-12-25「巡检全触发式非轮询」）：消费器是触发式派发器，不是提示器。
@@ -260,7 +260,7 @@ def dispatch_task_created(client, task_id, new_status, dry_run, db_path=None):
         print(f"[{ts}] TASK_CREATED {task_id} → 真触发拾取失败（actus 派发未发，agent 下轮自领兜底）")
 
 
-def _dispatch_via_actus(task_id, new_status, db_path=None):
+def _dispatch_via_actus(task_id, _new_status, db_path=None):
     """真调 actus ai.run 派发 deveco 拾取任务（触发式核心，缺口②修复正确路由 + vendor 冷却韧性）。
 
     返回 True=派发已发（actus 回执 ok），False=派发失败或 vendor 冷却中跳过。
@@ -353,7 +353,7 @@ GOAL_REACHED_MARKER = "GOAL_REACHED"
 MANUAL_TERMINATE_MARKER = "MANUAL_TERMINATE"
 
 
-def check_long_cycle_progress(client, task_id, new_status, dry_run):
+def check_long_cycle_progress(client, task_id, _new_status, dry_run):
     """P4：长周期任务闭环——子任务链自动驱动 + 终态检测。
 
     长周期任务模式：T0（根）→ T0.1 → T0.2 → ... → T0.n（子任务链，depends_on 串联）。
@@ -396,7 +396,7 @@ def check_long_cycle_progress(client, task_id, new_status, dry_run):
         print(f"[{ts}] LONG_CYCLE {task_id} 完成 → 链 exhausted（自然终态，无待领取子任务）")
 
 
-def trigger_next_round(client, task_id, dry_run, db_path=None):
+def trigger_next_round(_client, task_id, dry_run, db_path=None):
     """P2 T4 + 打磨4 + 第350发修复：agent 退出 → 真接下一轮巡检（事件驱动）。
 
     承诺2 落地：巡检类任务从「定时」升级为「agent 进程退出事件触发下一轮」。

@@ -115,7 +115,7 @@ def selftest():
 
     # G5 变异对照（判例-29/30）：把豁免逻辑改坏（放过一切 `_` 件）的判定器
     #    必须与真判定在违例夹具上分歧——只测「正常路径通过」的锁证明不了它在看。
-    def broken_judge(r):
+    def broken_judge(_r):
         return []  # 变异：豁免一切
     root5 = root2  # G2 已证 real_judge 在此红
     cells.append(("G5-mutation-diverges",

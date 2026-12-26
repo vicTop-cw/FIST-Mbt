@@ -209,7 +209,7 @@ def probe_quota(base: str, key: str) -> bool:
     return True
 
 
-def cmd_drop(base, key, plan_path: str, force: bool = False) -> None:
+def cmd_drop(_base, key, plan_path: str, force: bool = False) -> None:
     zone = plan_zone(plan_path)
     if not zone and not force:
         raise SystemExit(
@@ -290,7 +290,7 @@ def raise_exit(msg: str):
     raise SystemExit(msg)
 
 
-def cmd_abort(base, key, pid: str, reason: str) -> None:
+def cmd_abort(_base, key, pid: str, reason: str) -> None:
     plans = load_plans()
     p = plans.get(pid) or raise_exit(f"计划不存在：{pid}")
     if p["state"] in ("archived", "terminated"):
@@ -380,7 +380,7 @@ def cmd_sync() -> None:
     print(f"sync 完成：回填 {fixed} 条，归档 {closed} 个计划")
 
 
-def cmd_decisions(base, key, pid: str) -> None:
+def cmd_decisions(_base, key, pid: str) -> None:
     plans = load_plans()
     open_n = 0
     for plan_id, p in sorted(plans.items()):

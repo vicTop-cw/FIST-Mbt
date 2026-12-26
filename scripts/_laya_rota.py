@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """scripts/_laya_rota.py — 「一来一回换一个可用空闲服务」的确定性轮转策略（T0r127）。
 
-**规格来源**：`fist-mbt/plan/active/2026-11-25-fist-auto-model.md` 工作项四 + 裁决 A1~A4 + 红线。
+**规格来源**：`E:/IDEProjects/AI/fist-models/fist-mbt/plans/archived/2026-11-25-fist-auto-model.md`（2026-11-27 迁至 fist-models 仓）工作项四 + 裁决 A1~A4 + 红线。
 本模块只做**纯规则选路**（无网络、无 IO、无时钟副作用），因此验收五格可以离线钉死：
   ① 跳过 busy   ② 跳过 cooldown   ③ 空池安全返回   ④ 失败顺延   ⑤ 窗口到期重置
 
@@ -268,7 +268,7 @@ class CandidatePool:
         return None
 
     def on_success(self, cid: str, now_iso: str | None = None,
-                   tokens_in: int = 0, tokens_out: int = 0) -> None:
+                   _tokens_in: int = 0, _tokens_out: int = 0) -> None:
         """成功记账：清失败计数与冷却，开窗（若未开），`used += 1`。"""
         st = self.state.get(cid)
         if st is None:

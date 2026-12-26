@@ -620,7 +620,7 @@ def pr_chain(prs):
     return order, left
 
 
-def report_gate_failure(st, rv, msgs):
+def report_gate_failure(st, rv, _msgs):
     """门未过 ⇒ 回一条 blocked 给 seekmoon；**同一 (PR, sha) 只报一次**。
 
     去重键用 sha 而非 PR 号：分支前移后是另一份码，该重报；修好后再坏也该重报。

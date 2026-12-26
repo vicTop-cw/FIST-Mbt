@@ -51,8 +51,8 @@
     run      处理 inbox（默认全部；--file 指定单条）
     --selftest  自证（含两处变异对照，见文末）
 
-退出码：0=正常 / 1=操作失败或判据无法自证 / 2=argparse 拒绝（未知旗标、缺参数）/
-        4=脚本自身异常（**绝不冒用 1**）。
+退出码：0=正常 / 1=操作失败或判据无法自证 / 4=脚本自身异常（**绝不冒用 1**）。
+        （argparse 拒绝时库内部自行 sys.exit(2)，非本文件显式出口面，不列承诺。）
 """
 import argparse
 import hashlib
@@ -401,7 +401,7 @@ def _selftest():
             cell("bad-json-raises", True)
 
     # ---- 变异对照①：把翻倍去掉（退回「固定基数」旧形状），锁必须翻红 --------
-    def buggy_delay(attempt):
+    def buggy_delay(_attempt):
         return BACKOFF_BASE_MS
 
     cell("M1-doubling-lock-sensitive",
@@ -409,7 +409,7 @@ def _selftest():
          (buggy_delay(1), backoff_delay_ms(1)))
 
     # ---- 变异对照②：把「重试 3 次」写成「总共 1 次尝试」，锁必须翻红 --------
-    def buggy_attempts(retries):
+    def buggy_attempts(_retries):
         return 1
 
     with tempfile.TemporaryDirectory() as root:

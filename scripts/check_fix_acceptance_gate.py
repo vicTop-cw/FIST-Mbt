@@ -126,7 +126,7 @@ def _stale(check_ts: str, created_at: str) -> bool:
     return check_ts < created_at
 
 
-def judge_task(tid, desc, status, created_at, check_specs, segs, named):
+def judge_task(tid, desc, _status, created_at, check_specs, segs, named):
     """纯判据：一条任务的验收面读数 → (引用的 BUG 编号列表, 缺格列表)。
 
     `check_specs`: [(created_at, status, id)]，该任务的 check 读数（已过滤 spec_type='check'）。
@@ -204,7 +204,7 @@ def read_pool(db_path: str):
     return tasks, specs, []
 
 
-def build_surface(tasks, segs):
+def build_surface(tasks, _segs):
     """验收面 = 终态任务 ∩ 描述里点名了 BUG-n。返回 (accepted, referenced_not_done)。
 
     **只认正向关联**（任务描述里的 `BUG-n`）。刻意**不收**账本 `- task_id:` 反向关联，

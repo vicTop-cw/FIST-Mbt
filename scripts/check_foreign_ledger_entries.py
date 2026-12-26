@@ -116,7 +116,11 @@ RC_OK, RC_VIOLATION, RC_BROKEN = 0, 1, 2
 # 抬头文法 —— 与 scripts/gen_plugins.py 的 RE_BUG_HEAD / check_bug_ledger_shape 的
 # HEAD_STR 逐字同源（三份消费方一份文法；selftest 有 parity 格盯着同步）。
 # ══════════════════════════════════════════════════════════════════════
-HEAD_STR = r"^## BUG-(\d+[a-z]?) \[[^\]]+\] \[(?:critical|high|medium|low)\] (?:OPEN|FIXED|DUPLICATE|FALSE_POSITIVE)\b"
+HEAD_STR = (
+    r"^## BUG-(\d+[a-z]?) \[[^\]]+\] \[(?:critical|high|medium|low)\] "
+    r"(?:OPEN|FIXED|FALSE_POSITIVE(?:[ \t]+\([^\n]*\))?"
+    r"|DUPLICATE(?:[ \t]+(?:→BUG-\d+[a-z]?))?)[ \t\r]*$"
+)
 RE_HEAD = re.compile(HEAD_STR, re.M)
 
 # ── 外来信号 ──────────────────────────────────────────────────────────
@@ -167,6 +171,14 @@ WHITELIST: dict[str, tuple[str, str]] = {
         bid: ("foreign", "vq 项目缺陷（2026-11-02 勘误裁定批成员），缺陷位置在 vq 仓（外部项目）")
         for bid in ("544", "545", "546", "547", "548", "550", "551", "552",
                     "553", "554", "555", "556", "558", "563", "564")
+    },
+    # ── 外来项目历史缺陷记录（owner 2026-12-26 清理授权，统一理由）──
+    **{
+        bid: ("foreign", "外来项目历史缺陷记录，非本仓缺陷")
+        for bid in ("613", "614", "615", "616", "617", "618", "619", "620",
+                    "621", "622", "623", "624", "625", "626", "627", "628",
+                    "629", "630", "631", "632", "633", "634", "635",
+                    "648", "649", "650", "665")
     },
     # ── 跨仓缺陷（summary 无路径，detail 的缺陷位置在 vools 仓，修复也落在 vools c6bf905）──
     "531": ("foreign", "缺陷位置在 vools/actus/probe/python_pkgs.py（CPython importlib.metadata 线程安全），修复落在兄弟仓 vools c6bf905"),
@@ -438,6 +450,9 @@ def _parity_with_gen_plugins() -> bool:
     samples = [
         "## BUG-1 [2026-01-01T00:00:00Z] [high] OPEN",
         "## BUG-1 [2026-01-01T00:00:00Z] [high] FIXED",
+        "## BUG-1 [2026-01-01T00:00:00Z] [high] DUPLICATE →BUG-2",
+        "## BUG-1 [2026-01-01T00:00:00Z] [high] FALSE_POSITIVE (evidence)",
+        "## BUG-1 [2026-01-01T00:00:00Z] [high] FIXED ← 非法尾注释",
         "## BUG-1 [bad] [high] OPEN",
         "## BUG-1 [2026-01-01T00:00:00Z] [fatal] OPEN",
         "## BUG-532 追记（2026-11-01T06:30Z · 定位修正）",
