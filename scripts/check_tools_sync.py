@@ -22,7 +22,8 @@
 判据范围自述（J10：自述==实现，少写=声明滞后、多写=幻影判据）：
 R3b/R7 是唯一遍历 tracked_docs() 的两条规则，也是唯一受 BUG-139 历史豁免作用的规则。
 历史豁免（只作用于 R3b/R7）：
-  * 路径前缀 memory/、reports/、docs/superpowers/（HISTORY_DIRS，BUG-68 同口径）；
+  * 路径前缀 memory/、reports/、docs/superpowers/、fist-mbt/（HISTORY_DIRS，BUG-68 同口径；
+    fist-mbt/ 是 2026-12-25 工作树治理入库的嵌套历史报告/计划归档面）；
   * CHANGELOG.md 只取最顶部第一个 `## v...` 段（append-only 历史账的当前段），
     其下所有旧版本段视为历史跳过；读不到 `## v` 标题则整份按历史面跳过（保守）；
   * docs/improvement-plan-YYYYMMDD.md 系列只把日期最新那份当现状面，其余视为历史。
@@ -296,7 +297,7 @@ RE_TOOL_CLAIM = re.compile(
 RE_TRIPLE = re.compile(
     r"(\d+)\s*tools?\s*\+\s*(\d+)\s*resources?\s*\+\s*(\d+)\s*prompts?", re.I
 )
-HISTORY_DIRS = ("memory/", "reports/", "docs/superpowers/")
+HISTORY_DIRS = ("memory/", "reports/", "docs/superpowers/", "fist-mbt/")
 # BUG-139：下面两类也是「历史面」，不能整份当「当前态声明」比对（否则每次工具数增长
 # 都会撞上历史写的旧数，逼人伪造历史）——
 #   * CHANGELOG.md 是 append-only，只有最顶部第一个 `## v...` 段是最新/未发布段；
