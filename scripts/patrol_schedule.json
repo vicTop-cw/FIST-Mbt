@@ -36,9 +36,9 @@
     },
     {
       "id": "sigma",
-      "namespace": "sigma-mbt",
+      "namespace": "sigma-plan",
       "title": "sigma 触发式巡检",
-      "description": "sigma-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "description": "sigma-plan 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
       "trigger": "task_publish|agent_exit"
     },
     {
