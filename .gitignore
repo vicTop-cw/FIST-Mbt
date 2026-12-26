@@ -279,3 +279,20 @@ memory/archive/thinking.archive.md
 /.aider*
 /.qoder/
 /.workbuddy/
+/_fist_meta_prompts/
+scripts/_bughunt_patrol.py
+scripts/_t0r152_gate_runner.cjs
+
+# ── 2026-12-25 R2 治理（check_publish_payload P1 收口）：他仓误落件 ───
+# vsql-mbt/ 是兄弟项目 vsql-mbt 的账本目录（BUG-2 自述：vsql server cwd 错位
+# 把 memory/bugs.md 误落到本仓）。非本仓材料 ⇒ ignore（只挡跟踪面与 publish
+# 载荷面，不删文件——同 .opencode/ 判例）。check_publish_payload 红线：载荷面
+# =工作树−ignore，未跟踪又未 ignore 的文件会被 moon publish 公开。
+/vsql-mbt/
+
+# agents/ 是运行时 agent 服务部署目录（freebuff/codearts 的 data/ 含 apikey
+# 凭据形状文件 + start/status/stop.ps1 + temp/），从未跟踪、非本仓源码。
+# 最高危：agents/freebuff/data/*.apikey 是 16 位 hex 凭据，未 ignore 时
+# `moon publish` 会公开（check_publish_payload P1 点名）。ignore 挡 publish
+# 载荷面，不删文件（运行时仍可用）。
+/agents/

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FIST-Mbt · AI 自驱式开发的项目管理者</title>
+  <meta name="description" content="FIST-Mbt — 用纯 MoonBit 重写的 AI 指挥官任务编排底座，183 个 MCP 工具，自驱闭环 + 递归拆解">
+  <meta name="theme-color" content="#0d1117">
+  <link rel="icon" type="image/svg+xml" href="assets/fist-logo.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ NAV ============ -->
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="#" class="nav-brand">
+      <svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+        <path d="M10 36h44a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V40a4 4 0 0 1 4-4z"/>
+        <rect x="13" y="19" width="10" height="19" rx="4"/>
+        <rect x="24" y="17" width="10" height="21" rx="4"/>
+        <rect x="35" y="19" width="10" height="19" rx="4"/>
+        <rect x="46" y="22" width="9" height="16" rx="4"/>
+        <rect x="9" y="31" width="14" height="9" rx="4"/>
+      </svg>
+      FIST-Mbt
+    </a>
+    <div class="nav-links">
+      <a href="#features">特性</a>
+      <a href="#tools">工具</a>
+      <a href="#architecture">架构</a>
+      <a href="#quickstart">快速开始</a>
+      <a href="#resources">资源</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <svg class="hero-logo" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+    <path d="M10 36h44a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V40a4 4 0 0 1 4-4z"/>
+    <rect x="13" y="19" width="10" height="19" rx="4"/>
+    <rect x="24" y="17" width="10" height="21" rx="4"/>
+    <rect x="35" y="19" width="10" height="19" rx="4"/>
+    <rect x="46" y="22" width="9" height="16" rx="4"/>
+    <rect x="9" y="31" width="14" height="9" rx="4"/>
+  </svg>
+  <div class="hero-badge">v0.3.14 · Pure MoonBit · MCP Server</div>
+  <h1>AI 自驱式开发的<br><span>项目管理者</span></h1>
+  <p class="tagline">一等的打磨对象只有两件 — 自驱 与 递归拆解</p>
+  <p class="sub">FIST-Mbt 用纯 MoonBit 重写并 MCP 化的 AI 指挥官任务编排底座</p>
+  <div class="hero-cta">
+    <a href="https://github.com/vicTop-cw/FIST-Mbt" target="_blank" class="btn btn-primary">GitHub 仓库</a>
+    <a href="#quickstart" class="btn btn-secondary">快速开始</a>
+    <a href="https://github.com/vicTop-cw/FIST-Mbt/releases" target="_blank" class="btn btn-secondary">下载 Release</a>
+  </div>
+  <div class="hero-stats">
+    <div class="stat">
+      <div class="stat-num">183</div>
+      <div class="stat-label">MCP Tools</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">19</div>
+      <div class="stat-label">Tool Groups</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">2067</div>
+      <div class="stat-label">Tests Passed</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">Apache-2.0</div>
+      <div class="stat-label">License</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FEATURES ============ -->
+<section id="features" class="section">
+  <h2 class="section-title">核心特性</h2>
+  <p class="section-desc">不是又一个 agent 框架，而是「人类指挥、AI/定时器持续自推动」的自治系统</p>
+  <div class="features">
+    <div class="feature-card">
+      <div class="feature-icon">🔄</div>
+      <h3>自驱闭环</h3>
+      <p>publish → plan → claim → execute → submit → verify → archive 完整生命周期，自驱审视持续迭代</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🧩</div>
+      <h3>递归拆解</h3>
+      <p>task_plan_deep 将大任务自动拆成 DAG，PERT 关键路径 + 并发调度 + 松弛时间分析</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📦</div>
+      <h3>一源四态</h3>
+      <p>核心逻辑 MoonBit 单真源 → MCP 主形态 + CLI + Skill 文档 + 宿主插件态（生成投影，禁手改）</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🛡️</div>
+      <h3>Omega 强验证</h3>
+      <p>语料驱动的验收门 + output_validate L4 硬门 + 错误指纹三轮自动修复</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔍</div>
+      <h3>DGM 演化采样</h3>
+      <p>evolve 系列工具自动采样经验、提炼教训、生成 critic — 系统自己打磨自己</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔐</div>
+      <h3>物理多租户</h3>
+      <p>ns 级权限隔离 + 公钥签名挑战 + 审计日志，跨进程看门狗保障</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🌐</div>
+      <h3>JS + Native 双端</h3>
+      <p>MoonBit 强类型无运行时依赖，Windows / Linux / macOS 三平台交叉编译可复现</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🧪</div>
+      <h3>证据梯 L4+</h3>
+      <p>叙事与实证面分离 — 三组受控实验 + 十份真实项目驱动实例，原始报告一字可回溯</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TOOLS OVERVIEW ============ -->
+<section id="tools" class="section" style="background-color: var(--bg-elevated); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+  <h2 class="section-title">183 个 MCP 工具 · 19 组</h2>
+  <p class="section-desc">全部以 JSON-RPC 暴露给任意 MCP 客户端 — Claude Desktop / Trae / Cursor / AtomCode</p>
+  <div class="tools-grid">
+
+    <div class="tool-group">
+      <h4>生命周期 <span class="tool-count">14</span></h4>
+      <p>完整任务闭环</p>
+      <div class="tools-preview">publish · plan · claim · execute · submit · verify · reject · retry · pause · resume · reopen · archive · delete</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>查询 <span class="tool-count">2</span></h4>
+      <p>list / get</p>
+      <div class="tools-preview">list · get</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>运维·编排 <span class="tool-count">14</span></h4>
+      <p>看门狗、熔断、Saga</p>
+      <div class="tools-preview">task_plan_deep · heartbeat · heal · watchdog_tick · saga_* · circuit_* · tx_contract</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>自驱闭环 <span class="tool-count">9</span></h4>
+      <p>无人值守循环</p>
+      <div class="tools-preview">selfdrive_init · selfdrive_get · selfdrive_review_tick · selfdrive_publish_next · selfdrive_pick_next</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>运维·验证·规范 <span class="tool-count">28</span></h4>
+      <p>交付物 L4 硬门</p>
+      <div class="tools-preview">output_validate · issue_scan · run_check · project_standards · text_diff · cost_stats · progress_gate</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>模型路由 <span class="tool-count">5</span></h4>
+      <p>外部执行器路由</p>
+      <div class="tools-preview">model_route · model_router_status · executor_run</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>看板·DAG·规划 <span class="tool-count">33</span></h4>
+      <p>PERT + 关键路径</p>
+      <div class="tools-preview">dag_* · board_ascii · state_flow_ascii · lock_* · reserve_* · task_triage</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>多管家·文件绑定 <span class="tool-count">3</span></h4>
+      <p>并发文件协调</p>
+      <div class="tools-preview">file_bind · file_release · file_status</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>自我记忆·自进化 <span class="tool-count">11</span></h4>
+      <p>DGM 演化</p>
+      <div class="tools-preview">memory_* · evolve_distill · evolve_lesson · evolve_critic · evolve_sample</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>Marketplace <span class="tool-count">5</span></h4>
+      <p>执行器能力路由</p>
+      <div class="tools-preview">executor_register · executor_route · executor_auction · selfdrive_dispatch</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>审计·多租户 <span class="tool-count">9</span></h4>
+      <p>ns 级隔离 + 签名</p>
+      <div class="tools-preview">agent_acl_* · agent_register_key · audit_* · store_*</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>GitHub/GitCode <span class="tool-count">12</span></h4>
+      <p>缺陷外发同步</p>
+      <div class="tools-preview">github_env_check · github_flush_* · gitcode_env_check · gitcode_flush_*</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>开发模式 <span class="tool-count">2</span></h4>
+      <p>模式模板</p>
+      <div class="tools-preview">mode_list · mode_templates</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>Omega 强验证 <span class="tool-count">6</span></h4>
+      <p>语料驱动验收</p>
+      <div class="tools-preview">omega_spec_create · omega_spec_review · omega_result_verify · omega_verify</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>六顶帽·辩论 <span class="tool-count">7</span></h4>
+      <p>多方裁决</p>
+      <div class="tools-preview">debate_convene · debate_register · debate_verdict · hat_run · hat_debate</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>超级管家 <span class="tool-count">8</span></h4>
+      <p>高权限工具</p>
+      <div class="tools-preview">supervisor_status · supervisor_task_tree · supervisor_prompt_* · supervisor_reminder_tick</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>项目助理 <span class="tool-count">5</span></h4>
+      <p>assistant 工具组</p>
+      <div class="tools-preview">assistant_claim · assistant_status · assistant_sweep · assistant_heartbeat</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>嵌入式 MCPCf <span class="tool-count">7</span></h4>
+      <p>内部工具</p>
+      <div class="tools-preview">mcpcf.ops_init · mcpcf.circuit · mcpcf.report · mcpcf.run_batch · mcpcf.verify</div>
+    </div>
+
+    <div class="tool-group">
+      <h4>衍生 <span class="tool-count">3</span></h4>
+      <p>ATGC 相关</p>
+      <div class="tools-preview">atgc_old_compile · atgc_old_run · atgc_old_talk</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============ ARCHITECTURE ============ -->
+<section id="architecture" class="section">
+  <h2 class="section-title">架构</h2>
+  <p class="section-desc">分层设计 — Engine 状态机 + Store SQLite + Ops 自驱循环</p>
+  <div class="arch-wrap">
+<pre class="arch-ascii">┌─────────────────────────────────────────────────────────┐
+│                    MCP 客户端层                           │
+│  Claude Desktop  Trae  Cursor  AtomCode  自研 JSON-RPC    │
+└────────────────────┬────────────────────────────────────┘
+                     │ JSON-RPC
+┌────────────────────▼────────────────────────────────────┐
+│              FIST-Mbt MCP Server (MoonBit)               │
+│  ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌────────┐ │
+│  │ Engine   │  │ Decompose │  │  Store   │  │  Ops   │ │
+│  │ (状态机) │  │ (递归拆解) │  │ (SQLite) │  │ (自驱) │ │
+│  └──────────┘  └───────────┘  └──────────┘  └────────┘ │
+│  ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌────────┐ │
+│  │  DAG     │  │  Verify   │  │  Evolve  │  │ Omega  │ │
+│  │ (PERT)   │  │ (run+L4)  │  │ (DGM)    │  │ (强验) │ │
+│  └──────────┘  └───────────┘  └──────────┘  └────────┘ │
+└────────────────────┬────────────────────────────────────┘
+                     │ SQLite / FileSystem
+┌────────────────────▼────────────────────────────────────┐
+│  SQLite (任务状态/审计日志/档案库) + FileSystem (产物)      │
+└─────────────────────────────────────────────────────────┘</pre>
+  </div>
+</section>
+
+<!-- ============ QUICK START ============ -->
+<section id="quickstart" class="section" style="background-color: var(--bg-elevated); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+  <h2 class="section-title">快速开始</h2>
+  <p class="section-desc">3 步启动 FIST-Mbt MCP Server</p>
+
+  <div class="code-block">
+    <div class="code-header">
+      <span>Step 1 · 构建 + 测试</span>
+      <span>bash</span>
+    </div>
+<pre><span class="cmd">moon update</span>                              <span class="cm"># 首次刷新 registry</span>
+<span class="cmd">moon build --target js cmd/cli</span>     <span class="cm"># 构建 JS 目标</span>
+<span class="cmd">moon test --target js</span>              <span class="cm"># → Total tests: 2067, passed: 2067</span></pre>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header">
+      <span>Step 2 · 启动 MCP Server</span>
+      <span>bash</span>
+    </div>
+<pre><span class="cmd">python scripts/patch_esm_main.py</span>          <span class="cm"># ESM shim (sqlite JS 桩用 CJS)</span>
+<span class="cmd">node _build/js/debug/build/cmd/cli/cli.js serve</span>
+<span class="cm"># 看到 "FIST-Mbt MCP Server ready" 即为启动成功</span></pre>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header">
+      <span>Step 3 · CLI 通用网关</span>
+      <span>bash</span>
+    </div>
+<pre><span class="cmd">python scripts/fist.py list-tools</span>             <span class="cm"># 全量工具名清单</span>
+<span class="cmd">python scripts/fist.py call project_standards</span>  <span class="cm"># AI 开发规范</span>
+<span class="cmd">python scripts/fist.py call store_open --namespace scratch --scratch true</span></pre>
+  </div>
+</section>
+
+<!-- ============ RESOURCES ============ -->
+<section id="resources" class="section">
+  <h2 class="section-title">资源</h2>
+  <p class="section-desc">仓库、实证伴生仓、注册表与 License</p>
+  <div class="resources">
+    <div class="resource-card">
+      <h4>GitHub</h4>
+      <p>主仓库（镜像，由 GitCode 自动同步）</p>
+      <a href="https://github.com/vicTop-cw/FIST-Mbt" target="_blank">github.com/vicTop-cw/FIST-Mbt →</a>
+    </div>
+    <div class="resource-card">
+      <h4>GitCode</h4>
+      <p>源仓库（推送 GitCode 即可自动同步到 GitHub）</p>
+      <a href="https://gitcode.com/VictorTop/Fist-Mbt" target="_blank">gitcode.com/VictorTop/Fist-Mbt →</a>
+    </div>
+    <div class="resource-card">
+      <h4>MochaCakes</h4>
+      <p>MoonBit 包注册表发布</p>
+      <a href="https://mooncakes.io/" target="_blank">vicTop-cw/fist-mbt →</a>
+    </div>
+    <div class="resource-card">
+      <h4>fist-evidence</h4>
+      <p>三组受控实验 + 十份真实项目驱动实例，原始报告一字可回溯</p>
+      <a href="https://github.com/vicTop-cw/fist-evidence" target="_blank">github.com/vicTop-cw/fist-evidence →</a>
+    </div>
+    <div class="resource-card">
+      <h4>Releases</h4>
+      <p>公网 Release（JS / Native / Windows / Linux）</p>
+      <a href="https://github.com/vicTop-cw/FIST-Mbt/releases" target="_blank">github.com/.../releases →</a>
+    </div>
+    <div class="resource-card">
+      <h4>License</h4>
+      <p>Apache-2.0</p>
+      <a href="https://github.com/vicTop-cw/FIST-Mbt/blob/master/LICENSE" target="_blank">LICENSE →</a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer">
+  <div class="links">
+    <a href="https://github.com/vicTop-cw/FIST-Mbt" target="_blank">GitHub</a>
+    <a href="https://github.com/vicTop-cw/fist-evidence" target="_blank">Evidence</a>
+    <a href="https://gitcode.com/VictorTop/Fist-Mbt" target="_blank">GitCode</a>
+    <a href="https://mooncakes.io/" target="_blank">MochaCakes</a>
+  </div>
+  <div class="copyright">
+    FIST-Mbt v0.3.14 · Pure MoonBit · Apache-2.0 · Built with ❤️
+  </div>
+</footer>
+
+</body>
+</html>

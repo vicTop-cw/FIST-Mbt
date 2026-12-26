@@ -79,14 +79,31 @@ def _fn_body(text, header_re):
 
 
 def parse_mcpcf(text):
-    """从 mcpcf_embed.mbt 现读：库名（所有 `+ "\\xxx.db"` 拼接点必须一致）、
-    ops_data_dir 的覆盖键 / 基底键 / 基底后缀（MoonBit 转义解码后）/ 回退目录。"""
+    """从 mcpcf_embed.mbt 现读：库名（所有库名拼接点必须一致）、
+    ops_data_dir 的覆盖键 / 基底键 / 基底后缀（MoonBit 转义解码后）/ 回退目录。
+
+    库名形态兼容两种（T0r783 重构后现状是常量变量形，判据须同抓，否则失配 REFUSE）：
+    ① 字面量拼接 `+ "\\xxx.db"`（旧形）；
+    ② 常量变量 `let <name> : String = "xxx.db"` + `+ "\\" + <name>`（T0r783 新形）。
+    两种形态解析出的库名必须一致（同把尺），否则形状漂移自拒。"""
     if not text or not text.strip():
         return None
+    # 形态①：字面量拼接 `+ "\\xxx.db"`
     hits = re.findall(r'\+\s*"\\\\([^"\\]+\.db)"', text)
-    if not hits or len(set(hits)) != 1:
+    # 形态②：常量变量——`let <name> : String = "xxx.db"` 且被 `+ "\\" + <name>` 引用
+    const_hits = []
+    for m in re.finditer(r'let\s+(\w+)\s*:\s*String\s*=\s*"([^"\\]+\.db)"', text):
+        cname, cval = m.group(1), m.group(2)
+        # 该常量须真被拼接引用（`+ "\\" + <cname>` 或 `+ "\\" + <cname>`）
+        if re.search(r'\+\s*"\\\\ "\s*\+\s*' + re.escape(cname) + r'\b', text) or \
+           re.search(r'\+\s*"\\\\\s*"\s*\+\s*' + re.escape(cname) + r'\b', text) or \
+           re.search(r'"\s*\\\\"\s*\+\s*' + re.escape(cname) + r'\b', text):
+            const_hits.append(cval)
+    # 合并两形态的库名集合（须唯一）
+    all_names = set(hits) | set(const_hits)
+    if not all_names or len(all_names) != 1:
         return None
-    db_name = hits[0]
+    db_name = next(iter(all_names))
     body = _fn_body(text, r'fn\s+ops_data_dir\s*\(\s*\)\s*->\s*String\s*\{')
     if body is None:
         return None
@@ -107,14 +124,20 @@ def parse_mcpcf(text):
 
 
 def parse_multi(text):
-    """从 multi_store.mbt 现读：MultiStore::new 的 data_dir 默认值 + ns 库路径形状。"""
+    """从 multi_store.mbt 现读：MultiStore::new 的 data_dir 默认值 + ns 库路径形状。
+
+    形状兼容（判据滞后于代码演进时失配 REFUSE，须同抓现状）：
+    ① data_dir 默认值：`MultiStore::new(` 与 `data_dir~ : String = "xxx"` 可能跨行
+       （T0r783 后 new 签名多行），故用 `MultiStore::new[\\s\\S]{0,200}?data_dir~` 宽松匹配；
+    ② ns 库路径形状：现状有 `\\{self.data_dir}/\\{safe}.db`（line 141）与
+       `\\{dir}/\\{safe}.db`（line 104，dir 为局部变量）两形态，`\\w+` 通配变量名即可。"""
     if not text or not text.strip():
         return None
-    m = re.search(r'MultiStore::new\(data_dir~\s*:\s*String\s*=\s*"([^"]+)"', text)
+    m = re.search(r'MultiStore::new[\s\S]{0,200}?data_dir~\s*:\s*String\s*=\s*"([^"]+)"', text)
     if not m:
         return None
     data_dir = m.group(1)
-    m = re.search(r'let path = "\\\{self\.data_dir\}/\\\{(\w+)\}\.db"', text)
+    m = re.search(r'let path = "\\\{\w+(?:\.data_dir)?\}/\\\{(\w+)\}\.db"', text)
     if not m:
         return None
     return {"data_dir": data_dir, "ns_var": m.group(1)}
