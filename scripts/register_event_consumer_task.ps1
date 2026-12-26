@@ -10,7 +10,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = "E:\IDEProjects\AI\FIST-Mbt"
+# root 由脚本自身位置推导（scripts/ 的父目录），不硬编码本机盘符路径
+# （check_hardcoded_paths：当前面不得写出本机身份路径 E:\IDEProjects\AI\FIST-Mbt）。
+$root = Split-Path -Parent $PSScriptRoot
 $taskName = "FIST-Mbt-EventConsumer"
 $runner = "$root\scripts\event_consumer_runner.ps1"
 $pythonExe = (Get-Command python -ErrorAction SilentlyContinue).Source
