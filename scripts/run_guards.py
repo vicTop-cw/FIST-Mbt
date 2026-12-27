@@ -399,8 +399,14 @@ SPECIAL_CASES = [
     # （或写明不需锁，同 bug_fix R105 二选一）③ 抬头 FIXED + `### FIXED(... / BUG-n)` 小记。
     # 正则**经 importlib 复用 gen_plugins**（RE_BUG_HEAD/RE_BUG_STATUS/RE_FIXED_IDS），不另造第二份。
     # 入面只认任务描述里的 BUG-n 且状态终态；未完成只计数不判红（没做的单不该被判没闭环）。
-    # 现状读 PASS_EMPTY（池内唯一点名单 T0r123 仍待领取）⇒ rc=0，故**无 known-red 登记**。
-    case("check_fix_acceptance_gate.py"),
+    # 2026-12-27 起 rc=1（known-red）：唯一验收面单 T0r123 已归档但缺格①——其 check 记录
+    # 全是 run_check 服务端 spawn 故障产物（spawn EFTYPE / exit code 1 空输出，子进程从未
+    # 执行，T0r123 诊断实证）；原 check 命令未持久化（specs content 只存结果 JSON），
+    # 无法忠实重跑 ⇒ 显性登记：run_check 修复或记录解决后 rc=0 自动销账。blame=subject。
+    expected("check_fix_acceptance_gate.py", 1,
+             "T0r123 缺格①：check 记录全是 run_check spawn 故障产物（空输出，未执行），原命令未持久化无法忠实重跑",
+             kind="known-red", until={"kind": "rc", "value": 0, "script": "check_fix_acceptance_gate.py"},
+             blame="subject"),
     case("check_fix_acceptance_gate.py", "--selftest"),
     # —— BUG-565 后续动作：账本**外来条目**检测守卫 ——
     # 别的项目（vq 等）的 bug 误落本仓 memory/bugs.md；本尺只做检测与棘轮：
