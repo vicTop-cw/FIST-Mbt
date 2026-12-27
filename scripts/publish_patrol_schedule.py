@@ -72,6 +72,9 @@ def build_payloads(schedule: dict) -> list:
     """把编排翻成 publish 工具载荷列表（每条 = {tool,args}）。"""
     out = []
     for chain in schedule.get("chains") or []:
+        # owner 指令 2026-12-27：enabled=false 的链关停不建单（如 Nodea 巡检暂停）
+        if chain.get("enabled") is False:
+            continue
         out.append({
             "tool": "publish",
             "args": {
@@ -147,8 +150,14 @@ def selftest() -> int:
             assert p["args"]["created_by"] == "human_steward"
             assert p["args"]["description"].strip()
         checks += 1
-        # C4 载荷数 = 1 组合链 + 4 项目 = 5
-        assert len(payloads) == 5, len(payloads)
+        # C4 载荷数 = 4 项目（nodea 组合链 2026-12-27 关停不建单）
+        assert len(payloads) == 4, len(payloads)
+        # C4b 禁用链不进载荷：nodea enabled=false ⇒ 载荷里无 nodea ns（变异：改回 enabled ⇒ 出现）
+        assert all(p["args"]["namespace"] != "nodea" for p in payloads), "禁用链不应建单"
+        bad2 = json.loads(json.dumps(sched))
+        bad2["chains"][0]["enabled"] = True
+        assert any(p["args"]["namespace"] == "nodea" for p in build_payloads(bad2)), \
+            "enabled=true 变异后 nodea 应恢复建单"
         checks += 1
         # C5 变异对照：把 ns 改成 default ⇒ 上面的准入断言应失败（证明 C3 承重）
         bad = json.loads(json.dumps(payloads))

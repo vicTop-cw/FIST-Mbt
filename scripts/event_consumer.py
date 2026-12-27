@@ -716,14 +716,15 @@ def main():
     if args.selftest:
         sys.exit(selftest())
 
-    # 五项目池默认路径：FIST-Mbt 主池 + Nodea 兄弟池 + 四巡检项目中央 ns 独立库
+    # 五项目池默认路径：FIST-Mbt 主池 + 四巡检项目中央 ns 独立库
     # （2026-12-26 接线实测：ns 路由把巡检单落在 FIST-Mbt/.fist-mbt/data/<ns>.db，
     # 兄弟项目池路径监听不到中央库里的触发式单——四项目条目改指中央 ns 库。）
+    # Nodea 池 2026-12-27 owner 指令巡检暂时关停，不监听（恢复时把
+    # _ai_parent/Nodea/.fist-mbt/data/Nodea.db 加回本清单）。
     _ai_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 仓根
     _ai_parent = os.path.dirname(_ai_root)  # AI 根（兄弟项目所在目录）
     default_dbs = [
         os.path.join(_ai_root, ".fist-mbt", "data", "fist-mbt.db"),          # FIST-Mbt 主池
-        os.path.join(_ai_parent, "Nodea", ".fist-mbt", "data", "Nodea.db"),  # Nodea
         os.path.join(_ai_root, ".fist-mbt", "data", "vsql-mbt.db"),          # vsql-mbt（中央 ns 库）
         os.path.join(_ai_root, ".fist-mbt", "data", "rx-mbt.db"),            # rx-mbt（中央 ns 库）
         os.path.join(_ai_root, ".fist-mbt", "data", "sigma-plan.db"),        # sigma-plan（中央 ns 库）

@@ -6,6 +6,8 @@
     {
       "id": "nodea",
       "namespace": "nodea",
+      "enabled": false,
+      "suspended_reason": "owner 指令 2026-12-27：Nodea 巡检暂时关停，专注 vsql/rx/sigma/moon-acceptance 四 moonbit 项目触发式巡检；恢复时改回 enabled=true",
       "title": "Nodea 巡检组合链",
       "rounds": 10,
       "project_dir": ".",
