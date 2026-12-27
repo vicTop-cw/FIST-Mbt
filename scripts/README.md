@@ -871,5 +871,6 @@
 - `event_consumer_startup.bat` — 事件消费器用户级开机自启（shell:startup，免管理员；隐藏窗口经 wscript）。
 - `register_event_consumer_task.ps1` — 事件消费器 Windows 计划任务注册器（隐藏窗口 runner 的注册；ASCII-only，BUG-88）。
 - `test_event_consumer.py` — 事件消费器单测（pytest，23 例；`test_` 前缀在 run_guards.EXEMPT_RULES 天然豁免不进电池宇宙）。覆盖 dry-run 路径 / 分派逻辑 / MockMcpClient / 真客户端优雅失败。用法：`python scripts/test_event_consumer.py`。
+- `test_plan_guards.py` — 计划区（autoplan）守卫单测：zone 归属四格 / parse 三格 / drop 五门 / finalize 归位（含 SameFileError 幂等与变异对照）16 格。用法：`python scripts/test_plan_guards.py --selftest`（rc 0/1/2）。
 - `scripts/fist-auto-candidates.json` — fist-auto 候选池（OFM 18900 free+loomy，`选路名>上游名` 映射）；`fist_gateway --complete-backend-file` 加载 + `--complete-model-prefix fist-auto-` 后 `/v1/models` 暴露 `fist-auto-<选择器>`。
 

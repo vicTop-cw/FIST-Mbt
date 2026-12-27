@@ -307,6 +307,11 @@ def _dispatch_via_actus(task_id, _new_status, db_path=None):
     env = dict(os.environ)
     env["ACTUS_REPO_ROOT"] = actus_root
     env["PYTHONIOENCODING"] = "utf-8"
+    # R2 诊断实证（2026-12-27）：agent 连接的 fist-mbt server 若无 FIST_DB_PATH，会路由到
+    # 全局安装自己的数据目录（其 ns 库里是旧归档单，agent 回执「claim 要求状态[待领取]，
+    # 当前是[已归档]」）⇒ claim 打不到项目中央库。注入 FIST_DB_PATH（BUG-90/122 同族：
+    # DB 改道 env 是标准机制）⇒ agent 侧 server 的 ns 路由解析到中央 data 目录。
+    env["FIST_DB_PATH"] = os.path.join(_ai_root_ec, ".fist-mbt", "data", "fist-mbt.db")
     try:
         # 异步非阻塞：Popen 拉起 actus（DEVNULL 输出，不 wait——消费器不卡派发）
         cmd = [actus_exe, "run", "--yes", "ai.run", json.dumps(params, ensure_ascii=False)]

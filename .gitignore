@@ -297,6 +297,11 @@ scripts/_t0r152_gate_runner.cjs
 # 载荷面，不删文件（运行时仍可用）。
 /agents/
 
+# actus/_meta/ 是 actus CLI 的运行时记录（runs/*.json / events.jsonl / status.json），
+# 诊断命令（actus run ai.run / fist_mbt.verify）在本仓 cwd 执行时自动生成。
+# 运行时状态非仓内容 ⇒ ignore（check_publish_payload：未跟踪又未 ignore 会被 publish 公开）。
+/actus/
+
 # ── 2026-12-26 治理（check_publish_payload P1 沉积件 152 件收口）：他仓/本机运行件 ───
 # 只挡跟踪面与 publish 载荷面，不删文件（同 .opencode/ / vsql-mbt/ 判例）。
 # 他仓/其他项目目录 + 一次性玩具脚本（非本仓资产）
