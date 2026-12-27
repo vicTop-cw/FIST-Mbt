@@ -653,7 +653,7 @@ def selftest() -> int:
 
     def _r5_def_right():
         """同一函数：行号对 ⇒ 不报（反证：判据真在区分，不是恒红）。"""
-        _c, bad, _m = check_r5_def("`server.mbt:107`", "unused_value")
+        _c, bad, _m = check_r5_def("`server.mbt:112`", "unused_value")
         return bad == 0
     case("def-line-correct-not-reported", _r5_def_right, True)
 
