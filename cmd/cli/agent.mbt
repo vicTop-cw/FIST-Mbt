@@ -222,9 +222,9 @@ pub fn AgentState::to_json_text(self : AgentState) -> String {
 /// 返回 None，让调用方按「读不到」处理。
 pub fn AgentState::from_json_text(text : String) -> AgentState? {
   let j = @json.parse(text) catch { _ => return None }
-  match j.as_object() {
-    None => None
-    Some(m) =>
+  match j {
+    // rc3 适配：core 移除 Json::as_object()，改用 Object 变体模式匹配
+    Json::Object(m) =>
       match m.get("status") {
         Some(Json::String(_)) => {
           let st = match m.get("status") {
@@ -242,6 +242,7 @@ pub fn AgentState::from_json_text(text : String) -> AgentState? {
         }
         _ => None
       }
+    _ => None
   }
 }
 
