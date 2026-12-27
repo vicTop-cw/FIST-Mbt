@@ -295,9 +295,13 @@ def _dispatch_via_actus(task_id, _new_status, db_path=None):
     if vendor_in_cooldown(vendor):
         print(f"[{now_iso()}] [SKIP] {task_id} (ns={namespace}) vendor={vendor} 冷却中 → 不派发（任务留池，冷却到期自动重试）")
         return False
-    # 派发 prompt：带正确 namespace + DB 路径，deveco 精准 claim 该项目池任务
-    prompt = (f"用 fist-mbt MCP 工具 claim 任务 {task_id}（namespace={namespace}，状态待领取）后执行巡检组合链。"
-              f"触发式派发：任务 publish→触发器→event_log→消费器→本派发→deveco claim→执行。")
+    # 派发 prompt：带正确 namespace + DB 路径，deveco 精准 claim 该项目池任务。
+    # R3 诊断实证（agent 回执）：不显式指定 agent 时 agent 以自己的会话身份 claim
+    # （指纹与 ACL 授权行 dd933e89f3bf546c 不一致）⇒ ACL 默认拒绝写。prompt 钉死
+    # agent=deveco（ACL 已授权身份）+ 原文回报 claim 失败原因（便于下一轮诊断）。
+    prompt = (f"用 fist-mbt MCP 工具 claim 任务 {task_id}（namespace={namespace}，状态待领取），"
+              f"claim 的 agent 参数必须填 deveco。后执行巡检组合链。"
+              f"若 claim 失败，把完整错误原文放进回复里。")
     params = {
         "vendor": vendor,
         "prompt": prompt,
