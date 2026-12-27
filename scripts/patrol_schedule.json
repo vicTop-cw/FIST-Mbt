@@ -1,7 +1,7 @@
 {
-  "version": 1,
-  "stamped": "2026-12-25",
-  "note": "T0r785 ④⑤ 触发式巡检编排：④ Nodea 组合链（一轮=完整组合链，完成→trigger_next_round 驱动下一轮）；⑤ 其它 moonbit 项目触发式巡检（任务 publish / agent 退出事件驱动，定时仅兜底）。本文件是单一真源，publish_patrol_schedule.py 据此构造建单载荷（默认 dry-run，--execute 才真发）。",
+  "version": 2,
+  "stamped": "2026-12-27",
+  "note": "触发式巡检编排 v2（2026-12-27 目标刷新：MoonBit 工具链 rc3 升级后全量回归 + 年度赛验收导向）。触发机制：任务 publish / agent 退出事件驱动，定时仅兜底。本文件是单一真源，publish_patrol_schedule.py 据此构造建单载荷（默认 dry-run，--execute 才真发）。",
   "chains": [
     {
       "id": "nodea",
@@ -27,7 +27,7 @@
       "namespace": "vsql-mbt",
       "project_dir": "E:/IDEProjects/AI/vsql-mbt",
       "title": "vsql 触发式巡检",
-      "description": "vsql-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "description": "vsql-mbt 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 594/594，跌破即修）；② 年度赛验收清单终检（快照 2026-12-31：README 可复现/示例端到端/CI 三轴/mooncakes 对齐）；③ 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
     },
     {
@@ -35,7 +35,7 @@
       "namespace": "rx-mbt",
       "project_dir": "E:/IDEProjects/AI/rx-mbt",
       "title": "rx 触发式巡检",
-      "description": "rx-mbt 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "description": "rx-mbt 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 969 例，跌破即修）；② 寻虫-修复-推进（rx/rhop 消息与响应式面优先）；③ 分支/工作树保持单 main 干净态。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
     },
     {
@@ -43,7 +43,7 @@
       "namespace": "sigma-plan",
       "project_dir": "E:/IDEProjects/AI/sigma-plan",
       "title": "sigma 触发式巡检",
-      "description": "sigma-plan 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "description": "sigma-plan 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 1038/1038，跌破即修）；② 寻虫-修复-验证-推进。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
     },
     {
@@ -51,7 +51,15 @@
       "namespace": "moon-acceptance",
       "project_dir": "E:/IDEProjects/AI/moon-acceptance",
       "title": "moon-acceptance 触发式巡检",
-      "description": "moon-acceptance 巡检（触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底）",
+      "description": "moon-acceptance 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 200/200，跌破即修）；② 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
+      "trigger": "task_publish|agent_exit"
+    },
+    {
+      "id": "qrflux",
+      "namespace": "qrflux",
+      "project_dir": "E:/IDEProjects/AI/QRFlux",
+      "title": "QRFlux 触发式巡检",
+      "description": "QRFlux 巡检（2026-12-27 新增；项目本质：纯 MoonBit 二维码无损文件传输）。**稳定优先**，目标按优先级：① 全量回归保基线——moon test --target js 1460/1460（README 徽章口径），任何跌破先修再进；② 编解码稳定性专项——encode→decode 往返一致性、污损/降质图像容错、大文件分块重组不丢不乱，每类补容错锁；③ 工具链 rc3 适配验证（基线在 rc2 时代建立，rc3 下重跑核对）；④ 环境整备——根目录 qrflux_test_* / *.txt 草稿清入 temp/ 或删除、CI 三轴（check/build/test）缺失则补齐；⑤ 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
     }
   ]

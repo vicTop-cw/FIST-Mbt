@@ -139,9 +139,9 @@ def selftest() -> int:
         assert chain["steps"] == ["寻虫", "修复", "推进", "推进", "推进",
                                   "寻虫", "修复", "验证", "清整", "推进"], chain["steps"]
         checks += 1
-        # C2 其它项目覆盖 vsql/rx/sigma/moon-acceptance
+        # C2 其它项目覆盖 vsql/rx/sigma/moon-acceptance/qrflux
         ids = {p["id"] for p in (sched.get("projects") or [])}
-        assert ids == {"vsql", "rx", "sigma", "moon-acceptance"}, ids
+        assert ids == {"vsql", "rx", "sigma", "moon-acceptance", "qrflux"}, ids
         checks += 1
         # C3 每条载荷 namespace 非空非 default、created_by=human_steward、描述非空
         for p in payloads:
@@ -150,8 +150,8 @@ def selftest() -> int:
             assert p["args"]["created_by"] == "human_steward"
             assert p["args"]["description"].strip()
         checks += 1
-        # C4 载荷数 = 4 项目（nodea 组合链 2026-12-27 关停不建单）
-        assert len(payloads) == 4, len(payloads)
+        # C4 载荷数 = 5 项目（nodea 组合链 2026-12-27 关停不建单；qrflux 2026-12-27 新增）
+        assert len(payloads) == 5, len(payloads)
         # C4b 禁用链不进载荷：nodea enabled=false ⇒ 载荷里无 nodea ns（变异：改回 enabled ⇒ 出现）
         assert all(p["args"]["namespace"] != "nodea" for p in payloads), "禁用链不应建单"
         bad2 = json.loads(json.dumps(sched))
