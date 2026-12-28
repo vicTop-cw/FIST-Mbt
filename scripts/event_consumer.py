@@ -295,6 +295,18 @@ def _dispatch_via_actus(task_id, _new_status, db_path=None):
     if vendor_in_cooldown(vendor):
         print(f"[{now_iso()}] [SKIP] {task_id} (ns={namespace}) vendor={vendor} 冷却中 → 不派发（任务留池，冷却到期自动重试）")
         return False
+    # 防复发（2026-12-28）：任务非待领取（已暂停/已完成/已归档/不存在）不派发——
+    # 事件可能因状态迁移残留（如暂停前已入队的 task_created），派了也 claim 不到。
+    if db_path:
+        try:
+            _con = sqlite3.connect(db_path)
+            _row = _con.execute("select status from tasks where id=?", (task_id,)).fetchone()
+            _con.close()
+            if _row is None or _row[0] != "待领取":
+                print(f"[{now_iso()}] [SKIP] {task_id} (ns={namespace}) 状态={_row[0] if _row else '不存在'} ≠ 待领取 → 不派发")
+                return False
+        except Exception:
+            pass  # 状态读不到不阻塞派发（保持旧行为，由 claim 侧 ACL/状态机兜底）
     # 派发 prompt：带正确 namespace + DB 路径，deveco 精准 claim 该项目池任务。
     # R3 诊断实证（agent 回执）：不显式指定 agent 时 agent 以自己的会话身份 claim
     # （指纹与 ACL 授权行 dd933e89f3bf546c 不一致）⇒ ACL 默认拒绝写。prompt 钉死
@@ -738,6 +750,7 @@ def main():
         os.path.join(_ai_root, ".fist-mbt", "data", "rx-mbt.db"),            # rx-mbt（中央 ns 库）
         os.path.join(_ai_root, ".fist-mbt", "data", "sigma-plan.db"),        # sigma-plan（中央 ns 库）
         os.path.join(_ai_root, ".fist-mbt", "data", "moon-acceptance.db"),   # moon-acceptance（中央 ns 库）
+        os.path.join(_ai_root, ".fist-mbt", "data", "qrflux.db"),            # qrflux（中央 ns 库，2026-12-27 新增）
     ]
     # 只保留存在的 DB（避免监听不存在的池报错）
     db_list = [p for p in (args.db or default_dbs) if os.path.isfile(p)]
