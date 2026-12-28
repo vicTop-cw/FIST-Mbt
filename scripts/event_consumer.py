@@ -751,6 +751,8 @@ def main():
         os.path.join(_ai_root, ".fist-mbt", "data", "sigma-plan.db"),        # sigma-plan（中央 ns 库）
         os.path.join(_ai_root, ".fist-mbt", "data", "moon-acceptance.db"),   # moon-acceptance（中央 ns 库）
         os.path.join(_ai_root, ".fist-mbt", "data", "qrflux.db"),            # qrflux（中央 ns 库，2026-12-27 新增）
+        os.path.join(_ai_root, ".fist-mbt", "data", "mcp-watcher.db"),       # mcp-watcher（中央 ns 库，2026-12-28 新增）
+        os.path.join(_ai_root, ".fist-mbt", "data", "mcpconftest.db"),       # mcpconftest（中央 ns 库，2026-12-28 新增）
     ]
     # 只保留存在的 DB（避免监听不存在的池报错）
     db_list = [p for p in (args.db or default_dbs) if os.path.isfile(p)]
