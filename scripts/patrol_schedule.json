@@ -26,6 +26,8 @@
       "id": "vsql",
       "namespace": "vsql-mbt",
       "project_dir": "E:/IDEProjects/AI/vsql-mbt",
+      "enabled": false,
+      "suspended_reason": "owner 指令 2026-12-29：vsql-mbt 稳定期——mooncakes 已发布、验收就绪，退出巡检；恢复条件=新增功能或工具链需适配时改回 enabled=true",
       "title": "vsql 触发式巡检",
       "description": "vsql-mbt 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 594/594，跌破即修）；② 年度赛验收清单终检（快照 2026-12-31：README 可复现/示例端到端/CI 三轴/mooncakes 对齐）；③ 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
@@ -34,6 +36,8 @@
       "id": "rx",
       "namespace": "rx-mbt",
       "project_dir": "E:/IDEProjects/AI/rx-mbt",
+      "enabled": false,
+      "suspended_reason": "owner 指令 2026-12-28：rx-mbt 进入稳定期——mooncakes 0.5.1 已发布，无新功能开发，移出巡检；恢复条件=新增功能或工具链需适配时改回 enabled=true",
       "title": "rx 触发式巡检",
       "description": "rx-mbt 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 969 例，跌破即修）；② 寻虫-修复-推进（rx/rhop 消息与响应式面优先）；③ 分支/工作树保持单 main 干净态。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
@@ -51,7 +55,7 @@
       "namespace": "moon-acceptance",
       "project_dir": "E:/IDEProjects/AI/moon-acceptance",
       "title": "moon-acceptance 触发式巡检",
-      "description": "moon-acceptance 巡检（2026-12-27 目标刷新）：① 工具链 rc3 适配后全量回归（基线 moon test --target js 200/200，跌破即修）；② 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
+      "description": "moon-acceptance 巡检（2026-12-29 目标刷新：**1 月卫星参赛项目，主攻**）。目标按优先级：① 全量回归保基线——moon test --target js 200/200，任何跌破先修再进；② 工具链 rc3 适配验证（基线 rc2 时代建立，rc3 下重跑核对）；③ 参赛材料完备——README/示例/许可证/CI 按年度赛 9 条验收指南逐项核对补缺；④ 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
     },
     {
@@ -60,6 +64,22 @@
       "project_dir": "E:/IDEProjects/AI/QRFlux",
       "title": "QRFlux 触发式巡检",
       "description": "QRFlux 巡检（2026-12-27 新增；项目本质：纯 MoonBit 二维码无损文件传输）。**稳定优先**，目标按优先级：① 全量回归保基线——moon test --target js 1460/1460（README 徽章口径），任何跌破先修再进；② 编解码稳定性专项——encode→decode 往返一致性、污损/降质图像容错、大文件分块重组不丢不乱，每类补容错锁；③ 工具链 rc3 适配验证（基线在 rc2 时代建立，rc3 下重跑核对）；④ 环境整备——根目录 qrflux_test_* / *.txt 草稿清入 temp/ 或删除、CI 三轴（check/build/test）缺失则补齐；⑤ 寻虫-修复-验证。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
+      "trigger": "task_publish|agent_exit"
+    },
+    {
+      "id": "mcp-watcher",
+      "namespace": "mcp-watcher",
+      "project_dir": "E:/IDEProjects/AI/mcp-watcher",
+      "title": "mcp-watcher 触发式巡检",
+      "description": "mcp-watcher 巡检（2026-12-28 新增；AI 工作区自治运行时，常驻守护 + 声明式规则热更新）。**稳定优先**，目标按优先级：① 全量回归保基线——moon test --target js 290/290，任何跌破先修再进；② 工具链 rc3 适配验证；③ CI �齐——.github/workflows 当前为空，补 check/build/test 三轴；④ 工作树治理——34 个脏文件甄别入库或清理；⑤ 寻虫-修复-验证（守护常驻与热更新链路优先）。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
+      "trigger": "task_publish|agent_exit"
+    },
+    {
+      "id": "mcpconftest",
+      "namespace": "mcpconftest",
+      "project_dir": "E:/IDEProjects/AI/mcpconftest",
+      "title": "mcpconftest 触发式巡检",
+      "description": "mcpconftest 巡检（2026-12-28 新增；v0.10.0）。**稳定优先**，目标按优先级：① 全量回归保基线——moon test --target js 40/40，任何跌破先修再进；② 工具链 rc3 适配验证；③ 寻虫-修复-验证-推进。触发式：任务 publish→派单 / agent 退出→T4 续轮；定时仅兜底。",
       "trigger": "task_publish|agent_exit"
     }
   ]
