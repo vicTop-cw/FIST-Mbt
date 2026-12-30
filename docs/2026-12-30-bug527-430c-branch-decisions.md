@@ -50,3 +50,28 @@ strict 前置实证（`docs/known-boundaries.md` §2.1）：
 ## 五、本轮无代码改动声明
 
 BUG-527 issue 为外部动作；本决策单为新增文档。FIST-Mbt 源码零变更（工作树 95 脏面仍属并发会话）。
+
+## 六、逐支核对表（裁决 R 执行，2026-12-30 第二批备料）
+
+证据口径：`ahead/behind=main 侧 rev-list 计数`；**独有 patch = `git cherry main <b>` 计 `+` 行**
+（patch 等价判定，比 ahead 数真实——各支 ahead 数百是旧共同祖先的距离，真实独有工作量见此列）；
+远端=本地同名分支在 origin/gitcode 的存在数。
+
+| 分支 | ahead | behind | 独有patch | 远端 | 末次 | 建议 |
+|---|---|---|---|---|---|---|
+| backup/2026-10-21-bad-merge | 1094 | 2262 | **1049** | 0 | 10-21 | **必保**（合并事故备份带千级独有内容）→ 归档 tag |
+| docs/native-green-report | 443 | 2262 | 5 | 0 | 10-23 | 归档 tag 后删 |
+| docs/remote-drift-remediation-plan | 450 | 2262 | 5 | 0 | 10-23 | 归档 tag 后删 |
+| fix/diff-scope-detached-recover | 519 | 2262 | 6 | **1** | 10-24 | **候删**（远端已有副本，本地删零损失）|
+| fix/display-rank-boundary | 239 | 2262 | 6 | **1** | 10-23 | **候删**（同上）|
+| fix/e2e-upgrade-mirror-escape | 504 | 2262 | 5 | **1** | 10-24 | **候删**（同上）|
+| fix/guard-dedupe-and-orphan-naming-r47 | 530 | 2262 | 5 | **1** | 10-24 | **候删**（同上）|
+| fix/pr-automator-windows-json | 449 | 2262 | 5 | 0 | 10-24 | 归档 tag 后删 |
+| fix/three-trunk-reds-r48 | 534 | 2262 | 5 | **1** | 10-24 | **候删**（远端已有副本）|
+| fix/whisperer-selftest-offline | 448 | 2262 | 5 | 0 | 10-23 | 归档 tag 后删 |
+| lightwt/delta-branch-audit | 545 | 2262 | 5 | 0 | 10-24 | 归档 tag 后删 |
+| tmp/remote-master | 1 | 2262 | 1 | 0 | 11-26 | 留 1 支（对双支同 commit e95ddda39，删 backup 支零损失）|
+| tmp/remote-master-backup | 1 | 2262 | 1 | 0 | 11-26 | **候删**（与 tmp/remote-master 逐字节同 commit）|
+
+**汇总**：候删零损失批 6 支（5 支远端已存 + tmp-backup 重复对）；归档 tag 后删批 6 支；必保 1 支（backup bad-merge）。
+执行仍待 owner 对候删批点头（删除属破坏性动作，本轮只交清单不动手）。
