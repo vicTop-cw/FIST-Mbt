@@ -74,4 +74,11 @@ BUG-527 issue 为外部动作；本决策单为新增文档。FIST-Mbt 源码零
 | tmp/remote-master-backup | 1 | 2262 | 1 | 0 | 11-26 | **候删**（与 tmp/remote-master 逐字节同 commit）|
 
 **汇总**：候删零损失批 6 支（5 支远端已存 + tmp-backup 重复对）；归档 tag 后删批 6 支；必保 1 支（backup bad-merge）。
-执行仍待 owner 对候删批点头（删除属破坏性动作，本轮只交清单不动手）。
+## 七、执行回执（owner 批准「删 6 支候删批」，同日执行）
+
+已删 6 支（tip SHA 留档）：fix/diff-scope-detached-recover@666f5cc36 / fix/display-rank-boundary@08c5e9e6d /
+fix/e2e-upgrade-mirror-escape@88c7ffabd / fix/guard-dedupe-and-orphan-naming-r47@f52831660 /
+fix/three-trunk-reds-r48@6dbb7addc / tmp/remote-master-backup@e95ddda39（与 tmp/remote-master 同 commit）。
+其中 5 支 fix/* 远端仍有副本（零损失口径成立）；删后分支面 15→9：
+主干 main/master + backup bad-merge + docs×2 + fix×2（pr-automator/whisperer）+ lightwt + tmp/remote-master。
+剩余 6 支（归档 tag 批 + backup 必保）待 owner 后续裁决。
