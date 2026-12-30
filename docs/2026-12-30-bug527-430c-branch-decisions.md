@@ -90,5 +90,5 @@ fix/three-trunk-reds-r48@6dbb7addc / tmp/remote-master-backup@e95ddda39（与 tm
   archive/docs-remote-drift-remediation-plan / archive/fix-pr-automator-windows-json /
   archive/fix-whisperer-selftest-offline / archive/lightwt-delta-branch-audit / archive/tmp-remote-master
 - **7 支分支已删**（tip SHA 见第六节表），分支面 **15→2**（main / master）
-- **tag 推送**：gitcode（VictorTop/Fist-Mbt）**rc=0 七枚全落**；github 三连败（认证提示形态 1 次 + 连接超时/重置 2 次，token 经 API 200 实证有效）——**github 侧 tag 推送挂起**，网络恢复后补推同批 refs/tags
+- **tag 推送**：gitcode（VictorTop/Fist-Mbt）**rc=0 七枚全落**；github 首轮三连败后**同日补推 rc=0 七枚全落**——两远端镜像齐，归档闭环
 - 教训复钉：管道 `| tail` 吞 git 退出码产假绿（本轮首推假报 PUSH_GITHUB_OK），已改 rc 直采 + 日志落盘复核；上游 #2859 仍 open 零回复
