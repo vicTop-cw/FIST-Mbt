@@ -1,6 +1,6 @@
 import {
   "vicTop-cw/fist-mbt/src/store",
   "vicTop-cw/fist-mbt/src/constraint",
-}
+} for "test"
 
 supported_targets = "js+native"
