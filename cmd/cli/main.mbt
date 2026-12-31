@@ -11,7 +11,7 @@ fn user_first_arg(args : Array[String]) -> String {
 }
 
 ///|
-#cfg(any(target="native", target="llvm"))
+#cfg(target="native")
 fn user_first_arg(args : Array[String]) -> String {
   // native 目标 argv[0] 是 exe 路径，真实子命令从 argv[1] 开始
   if args.length() >= 2 {
@@ -22,7 +22,7 @@ fn user_first_arg(args : Array[String]) -> String {
 }
 
 ///|
-#cfg(not(any(target="js", target="native", target="llvm")))
+#cfg(not(any(target="js", target="native")))
 fn user_first_arg(args : Array[String]) -> String {
   if args.length() >= 3 {
     args[2]
@@ -102,7 +102,7 @@ fn user_arg(args : Array[String], i : Int32) -> String {
 }
 
 ///|
-#cfg(any(target="native", target="llvm"))
+#cfg(target="native")
 fn user_arg(args : Array[String], i : Int32) -> String {
   // native 目标 @env.args()[0] 为 exe 路径，ua[i]=args[i+1]
   if args.length() > i + 1 {
@@ -116,7 +116,7 @@ fn user_arg(args : Array[String], i : Int32) -> String {
 /// 兜底臂（与 user_first_arg 同口径）。缺这一臂时 js/native 之外的目标
 /// （wasm / interp）直接编译断——而 `user_first_arg` 早就有这一臂，
 /// 两半不对称本身就是下一颗雷。
-#cfg(not(any(target="js", target="native", target="llvm")))
+#cfg(not(any(target="js", target="native")))
 fn user_arg(args : Array[String], i : Int32) -> String {
   if args.length() > i + 2 {
     args[i + 2]

@@ -31,11 +31,11 @@ fn fb_test_bind(
 
 ///|
 test "fb_roundtrip_reopen_persists" {
-  let path = bug462_unique_db("fb_roundtrip")
+  let path = @store.bug462_unique_db("fb_roundtrip")
   let ns = "fb-roundtrip"
   let pd = "/proj/fb"
   // 进程 A：事务写一笔绑定
-  match SqliteStore::open(path) {
+  match @store.SqliteStore::open(path) {
     Some(st) => {
       let b = fb_test_bind(ns, pd, "src/a.mbt", "agent-A")
       let ok = st.fb_txn(ns, pd, fn(_ledger) {
@@ -50,7 +50,7 @@ test "fb_roundtrip_reopen_persists" {
     None => assert_true(false)
   }
   // 进程 B：重开（跨进程代理）——绑定仍在
-  match SqliteStore::open(path) {
+  match @store.SqliteStore::open(path) {
     Some(st) => {
       let rows = st.fb_list_rows(ns, pd)
       assert_eq(rows.length(), 1)
@@ -65,10 +65,10 @@ test "fb_roundtrip_reopen_persists" {
 
 ///|
 test "fb_replace_all_semantics" {
-  let path = bug462_unique_db("fb_replace")
+  let path = @store.bug462_unique_db("fb_replace")
   let ns = "fb-replace"
   let pd = "/proj/fb2"
-  match SqliteStore::open(path) {
+  match @store.SqliteStore::open(path) {
     Some(st) => {
       // 第一笔：两条绑定
       let b1 = fb_test_bind(ns, pd, "src/a.mbt", "agent-A")
@@ -100,9 +100,9 @@ test "fb_replace_all_semantics" {
 
 ///|
 test "fb_ns_isolation" {
-  let path = bug462_unique_db("fb_ns")
+  let path = @store.bug462_unique_db("fb_ns")
   let pd = "/proj/fb3"
-  match SqliteStore::open(path) {
+  match @store.SqliteStore::open(path) {
     Some(st) => {
       let b = fb_test_bind("ns-x", pd, "src/a.mbt", "agent-A")
       let ok = st.fb_txn("ns-x", pd, fn(_ledger) {
@@ -129,10 +129,10 @@ test "fb_ns_isolation" {
 /// ③ 回滚语义——失败前的 DELETE 效果不残留，行集合回到调用前状态。
 /// 变异对照（判例-29/30）：删掉任一 ROLLBACK 的 execute()，本锁必须变红。
 test "fb_dup_insert_rollback_bug652" {
-  let path = bug462_unique_db("fb_dup652")
+  let path = @store.bug462_unique_db("fb_dup652")
   let ns = "fb-dup652"
   let pd = "/proj/fbdup652"
-  match SqliteStore::open(path) {
+  match @store.SqliteStore::open(path) {
     Some(st) => {
       // seed 一条（「调用前状态」）
       let s = fb_test_bind(ns, pd, "src/a.mbt", "agent-A")

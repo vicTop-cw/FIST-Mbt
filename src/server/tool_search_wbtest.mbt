@@ -4,7 +4,7 @@
 
 ///|
 fn ts_push(name : String, desc : String, params : Array[String]) -> Unit {
-  let props : Map[String, Json] = {}
+  let props : Map[String, Json] = Map([])
   for p in params {
     props[p] = string_prop("测试参数")
   }

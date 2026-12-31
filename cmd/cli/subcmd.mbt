@@ -114,17 +114,17 @@ fn cli_exit(code : Int32) -> Unit {
 }
 
 ///|
-#cfg(any(target="native", target="llvm"))
+#cfg(target="native")
 extern "c" fn native_exit(code : Int32) = "exit"
 
 ///|
-#cfg(any(target="native", target="llvm"))
+#cfg(target="native")
 fn cli_exit(code : Int32) -> Unit {
   native_exit(code)
 }
 
 ///|
-#cfg(not(any(target="js", target="native", target="llvm")))
+#cfg(not(any(target="js", target="native")))
 fn cli_exit(code : Int32) -> Unit {
   abort("该运行时无法设置退出码，本应回 \{code}")
 }

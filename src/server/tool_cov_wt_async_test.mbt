@@ -35,7 +35,7 @@ fn tw_manifest(
   path : String,
   branch : String,
 ) -> Bool {
-  let j = wt_entry_json(
+  let j = @server.wt_entry_json(
     wt_task, path, branch, "HEAD", "sha_base", "sha_created", 1763596800, 120,
   )
   let dir = project_dir + "/.fist-mbt/data"
