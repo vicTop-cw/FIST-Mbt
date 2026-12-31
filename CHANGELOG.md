@@ -13,6 +13,43 @@ AIGC:
 
 本项目变更记录（参赛期间每日至少 1 条，保证提交可追踪）。
 
+## v0.3.17 (事件驱动编排全链落地 + 工具发现面 + longrun 核心实现) - 2026-12-14
+
+### Added
+
+- **事件驱动编排全链落地**：消费器 MCP 真动作 + PID 生命周期 + watchdog 近实时 + 长周期闭环
+  （`b8630b48c`：消费器从轮询升级为 MCP 调用，PID 跟踪与近实时 watchdog，长周期任务自动闭环）
+- **actus 动作层生成器**：提案落档 + owner 三点裁决收口（`3b124d517`：动作层生成器落地，提案流程闭合）
+- **tool_search 工具发现面**：v0.3.17 发布前收口（`bebb885a4`：工具发现面补齐，用户可动态搜索可用工具）
+
+### Changed
+
+- **moon 工具链地板升级**：0.1.20261126 → **0.1.20261207**（owner 指令，`b089af2fb`）
+  12 月发布的稳定版，API 面向后兼容（本仓 2185 笔提交零适配变更）
+- **BUG-2 修复**：`issue_scan` caller cwd basis（dir resolves against FIST_CALLER_CWD）
+  + `bug_fix` bug_ids dual-form parsing（array or comma string）（`d23835142`）
+- **账本销账批次**：OPEN 8→6（销账 BUG-589/591/651 三条，`50113e5cf`/`d41b4ef1c`）
+- **BUG-527 追记**：上游 issue 已提交 moonbitlang/moon#2710（4A 落地，`784e5f129`）
+
+### Fixed
+
+- **longrun 核心实现补交**：修复 0.3.17 tag 树编译失败（`01d1ce2a7`：WIP 源文件漏提交导致三臂全红，补交后重锚 tag 重跑）
+- **git_pool_bridge 执行面补齐**：--selftest 四格 + 电池登记 + 锚点同批（`b98e13b87`）
+
+### 验证（moon 0.1.20261207）
+
+- `moon check`：0 errors
+- `moon test --target js`（权威门槛）：**2185/2185**（tag 树补交后重锚全绿）
+- GitHub Release：asset=`fist-mbt-js-v0.3.17.zip`, 879895 bytes, published=2026-12-14T03:53:47Z
+- mooncakes：0.3.17 同号同码（registry Latest 已确认）
+- tag 树曾因 longrun WIP 源码漏提交三臂全红，补交后重锚 tag 重跑全绿
+
+### 发布说明
+
+- **双远端同步**：GitHub（vicTop-cw/FIST-Mbt）+ GitCode（VictorTop/Fist-Mbt）
+- **tag 锚点**：`v0.3.17`（本地 + 双远端已推送）
+- **单枚 js 产物**：asset 仅含 js 目标产物（native 产物受 BUG-527 上游缺陷阻塞，待 moon#2710 回复）
+
 ## v0.3.16 (MoonBit 1.0rc 工具链适配 + store 测试幂等修复) - 2026-11-27
 
 ### Changed
