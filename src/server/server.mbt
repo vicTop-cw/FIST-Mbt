@@ -9069,9 +9069,7 @@ pub async fn run_server() -> Unit {
             "transport": Json::string(rec.transport),
             "exposure": Json::string(rec.exposure),
             "status": Json::string(rec.status),
-            "api_key_configured": Json::boolean(
-              not(rec.api_key_hash.is_empty()),
-            ),
+            "api_key_configured": Json::boolean(!rec.api_key_hash.is_empty()),
             "lan_verified_at": Json::string(rec.lan_verified_at),
             "session_listen_addr": Json::string(rec.session_listen_addr),
             "session_pid": Json::string(rec.session_pid.to_string()),
@@ -9102,9 +9100,7 @@ pub async fn run_server() -> Unit {
               "transport": Json::string(rec.transport),
               "exposure": Json::string(rec.exposure),
               "status": Json::string(rec.status),
-              "api_key_configured": Json::boolean(
-                not(rec.api_key_hash.is_empty()),
-              ),
+              "api_key_configured": Json::boolean(!rec.api_key_hash.is_empty()),
               "lan_verified_at": Json::string(rec.lan_verified_at),
               "session_listen_addr": Json::string(rec.session_listen_addr),
               "session_pid": Json::string(rec.session_pid.to_string()),

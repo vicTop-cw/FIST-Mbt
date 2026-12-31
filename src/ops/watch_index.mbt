@@ -17,7 +17,7 @@
 pub fn norm_dir(path : String) -> String {
   let s = path.replace_all(old="\\", new="/")
   if s.length() > 1 && s.has_suffix("/") {
-    s.substring(start=0, end=s.length() - 1)
+    s[:s.length() - 1].to_owned()
   } else {
     s
   }

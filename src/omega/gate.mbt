@@ -81,7 +81,7 @@ fn to_elem_set(v : Json) -> Set[String] {
   match v {
     Array(a) =>
       for x in a {
-        s.add(canonical_json(x))
+        s.insert(canonical_json(x))
       }
     String(str) =>
       for ch in str {

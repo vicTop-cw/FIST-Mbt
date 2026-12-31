@@ -14,7 +14,7 @@ fn ancestor_dirs(abs : String) -> Array[String] {
   let segs : Array[String] = []
   for s in abs.split("/") {
     if s.length() > 0 {
-      segs.push(s.to_string())
+      segs.push(s.to_owned())
     }
   }
   // Unix 绝对路径的段前需要 "/"；盘符路径（"E:..."）的首段自身已是根前缀

@@ -52,7 +52,7 @@ pub fn[T : @rhop.RhopCipher] rhop_poll_once(
     if seen.val.contains(full) {
       continue
     }
-    seen.val.add(full)
+    seen.val.insert(full)
     let text = @fs.read_file_to_string(full) catch { _ => "" }
     if text == "" {
       continue

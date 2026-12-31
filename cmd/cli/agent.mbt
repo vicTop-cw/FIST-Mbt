@@ -166,7 +166,7 @@ pub fn agent_db_dir(env_value : String?) -> String {
 pub fn agent_service_dir() -> String {
   let from_db = agent_db_dir(@env.get_env_var("FIST_DB_PATH"))
   let dir = if from_db.is_empty() { AGENT_DATA_FALLBACK_DIR } else { from_db }
-  if dir.ends_with("/") {
+  if dir.has_suffix("/") {
     dir + AGENT_SERVICE_DIR
   } else {
     dir + "/" + AGENT_SERVICE_DIR

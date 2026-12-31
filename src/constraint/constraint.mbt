@@ -123,7 +123,7 @@ pub fn eval_disjoint_scopes(
         reasons: ["scope declared twice in one action: " + s],
       }
     }
-    seen.add(s)
+    seen.insert(s)
   }
   Verdict::{ allowed: true, reasons: [], }
 }
@@ -140,7 +140,7 @@ pub fn eval_no_overlap(state : WorldState, action : PlannedAction) -> Verdict {
     if seen.contains(s) {
       continue
     }
-    seen.add(s)
+    seen.insert(s)
     match find_active(state, s) {
       None => () // 空闲，无冲突
       Some(r) => {
