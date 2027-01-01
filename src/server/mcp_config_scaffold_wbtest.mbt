@@ -412,8 +412,14 @@ test "d4_scaffold_output_keys_within_mcp_standard" {
   mcs_test_must(json_str.contains("\"command\""), "缺 command 键")
   mcs_test_must(json_str.contains("\"args\""), "缺 args 键")
   mcs_test_must(json_str.contains("\"cwd\""), "缺 cwd 键")
-  mcs_test_must(json_str.contains("\"toolCallTimeoutMs\""), "缺 toolCallTimeoutMs 键")
-  mcs_test_must(json_str.contains("\"failOnStartupError\""), "缺 failOnStartupError 键")
+  mcs_test_must(
+    json_str.contains("\"toolCallTimeoutMs\""),
+    "缺 toolCallTimeoutMs 键",
+  )
+  mcs_test_must(
+    json_str.contains("\"failOnStartupError\""),
+    "缺 failOnStartupError 键",
+  )
   mcs_test_must(json_str.contains("\"reconnect\""), "缺 reconnect 键")
   mcs_test_must(json_str.contains("\"env\""), "缺 env 键")
   // 顶层 mcpServers 包裹（MCP 标准结构）
