@@ -113,7 +113,8 @@ fn render_markdown(
       Err(_) => r.element_id
     }
     // R150：`replace` 只替首个换行 ⇒ 表格单元格里残留 `\n` 会断行。改 `replace_all`。
-    let ev = r.evidence.replace_all(old="\n", new=" ")
+    // R2xx：证据里出现 `|`（代码/表格片段很常见）同样会多切出列 ⇒ 统一走 cell_escape。
+    let ev = cell_escape(r.evidence)
     s = s +
       "| " +
       el +
@@ -149,7 +150,7 @@ fn render_markdown(
         " | " +
         d.severity.to_string() +
         " | " +
-        d.detail +
+        cell_escape(d.detail) +
         " |\n"
     }
   }
@@ -172,6 +173,16 @@ fn render_markdown(
     config.policy.debate_enabled.to_string() +
     "。\n"
   s
+}
+
+///|
+/// Markdown 表格单元格转义：换行/回车折成空格（否则断行），`|` 转成 `\|`（否则多切出列）。
+/// 自由文本列（证据、分歧说明）一律经它，避免 LLM 产出把整张表撑坏。
+fn cell_escape(s : String) -> String {
+  s
+  .replace_all(old="\r", new=" ")
+  .replace_all(old="\n", new=" ")
+  .replace_all(old="|", new="\\|")
 }
 
 ///|

@@ -39,8 +39,9 @@ test "iso↔secs 边界：非法 iso 归 -1、负秒数归空串" {
   assert_eq(iso_to_secs(""), -1)
   assert_eq(iso_to_secs("not-a-date"), -1)
   assert_eq(
-    iso_to_secs("2038-01-01T00:00:00Z"),
-    -1,
-    msg="y>2037 不支持，必须 -1 而非溢出",
+    iso_to_secs("2038-01-01T00:00:00Z") > 0,
+    true,
+    msg="T0r782 起 2038 也是合法 epoch 秒（Int64 承载，旧 2037 顶已消除）",
   )
+  assert_eq(iso_to_secs("10000-01-01T00:00:00Z"), -1)
 }
