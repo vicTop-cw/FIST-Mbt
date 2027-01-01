@@ -1,6 +1,6 @@
 {
   "name": "@victop/fist-mbt",
-  "version": "0.3.17",
+  "version": "0.3.18",
   "private": true,
   "type": "module",
   "description": "FIST-Mbt MCP server integration — task orchestration and self-driving loops",
@@ -15,6 +15,6 @@
   },
   "meta": {
     "title": "FIST-Mbt",
-    "description": "FIST 指挥官任务编排与自驱流水线：MCP 工具集 + 记忆沉淀闭环，v0.3.17"
+    "description": "FIST 指挥官任务编排与自驱流水线：MCP 工具集 + 记忆沉淀闭环，v0.3.18"
   }
 }

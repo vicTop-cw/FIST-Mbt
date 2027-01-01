@@ -1,4 +1,4 @@
-# FIST-Mbt 参赛交付说明（评审速览）
+﻿# FIST-Mbt 参赛交付说明（评审速览）
 
 > 定位：**纯 MoonBit 实现的 MCP Server**——AI 指挥官式任务编排，同时是"更好的 AI 项目管理工具"。
 > 一次自检即验证核心链路，其余为逐项证据索引。2026-09-26 状态。
@@ -8,14 +8,14 @@
 # ① 构建 + 拉起 MCP server 并自检（需 Node ≥ 24）
 moon build --target js cmd/cli
 python scripts/mcp_smoke.py
-# 期望输出：PASS tools/list → 199 个 MCP 工具 / PASS issue_scan / PASS publish / PASS get → MCP-SMOKE PASS
+# 期望输出：PASS tools/list → 206 个 MCP 工具 / PASS issue_scan / PASS publish / PASS get → MCP-SMOKE PASS
 ```
 
 ## 二、硬指标（快照）
 | 项 | 值 |
 |---|---|
-| MCP 工具 | **199**（+ 3 resources + 2 prompts）—— 真源：`python scripts/check_tools_sync.py` 实测 `server.mbt` 注册数 |
-| 测试 | **`moon test --target js` 2067/2067**（2026-11-11 Windows 本机实测；累计面含四模式流水线自我迭代 Round 1~3 收口；native 轨见 AGENTS.md「已知边界」） |
+| MCP 工具 | **206**（+ 3 resources + 2 prompts）—— 真源：`python scripts/check_tools_sync.py` 实测 `server.mbt` 注册数 |
+| 测试 | **`moon test --target js` 2241/2241**（2027-01-01 Windows 本机实测；累计面含群聊 GUI M1+M2 全链收口；native 轨见 AGENTS.md「已知边界」） |
 | 回归 | 0（既有语义不破坏，增强默认关闭零回归） |
 | 依赖 | 全公开，`moon update` 即可构建，无私有包/登录/vendor |
 | Env | Node ≥ 24；`moon info && moon fmt` 后测试（AGENTS.md / 环境要求） |
@@ -50,7 +50,7 @@ python scripts/mcp_smoke.py
 | 1 项目地图 | `fist://map` + docs/agent-map + 调研纪要 | `map_verify.py` |
 | 2 失败回流 | `evolve_lesson` | `lesson_verify.py` |
 | 3 DAG 显式 | `dag_depend` + to_json 修复 | `dag_depend_verify.py` |
-| 4 双端复现 | WSL 199/199 复核 | —（实机） |
+| 4 双端复现 | WSL 200/200 复核 | —（实机） |
 | 5 临时隔离 | `store_open(scratch)` | `scratch_verify.py` |
 | 6 回流闭环演示 | lesson 归档→dead_ends 可见 | `lesson_chain_selfdrive.py` |
 | 7 Omega自动落lesson | auto-lesson + 进程内可见 | `omega_lesson_verify.py` |

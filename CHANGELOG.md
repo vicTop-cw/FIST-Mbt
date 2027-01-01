@@ -13,6 +13,41 @@ AIGC:
 
 本项目变更记录（参赛期间每日至少 1 条，保证提交可追踪）。
 
+## v0.3.18 (群聊 GUI M1+M2 全链落地 + 巡检编排扩面 + 警告治理三轮收口) - 2027-01-01
+
+### Added
+
+- **群聊 GUI M1（群模型与消息域）**：chat_groups/chat_messages 两表 + @ 才回裁决
+  （边界完整匹配）+ chat_group_create/member_add/send/history 四工具，200→204（`b2de5ef2f`）
+- **群聊 GUI M2（消息→结构化任务转换层）**：chat_to_task 模板路由三态
+  （唯一命中 Hit / 未命中 NeedLLM / 多命中 Ambiguous）+ chat_struct_validate 校验层
+  + chat_pending_struct 第三表（LLM 兜底失败留显式态，绝不静默降级成空任务）
+  + chat_struct_resolve 回填工具，204→206（`55c13e040`）
+- **QRFlux 触发式巡检接入**：第五巡检项目（稳定优先目标）（`d1ecb16e5`）
+- **消费器扩至八池监听 + 派发前状态校验**：已暂停/已完成单不再误派（`149a1970c`）
+
+### Changed
+
+- **巡检编排聚焦调整**：vsql 退出稳定期 + moon-acceptance 参赛主攻（owner 指令 2026-12-29，`d4b04b15d`）
+- **MoonBit 工具链 rc3 适配**：Json::as_object 改 Object 变体模式匹配（`c4db787a8`）
+- **警告治理三轮组合链**：23 处清理 + deprecated 迁移 9 处 + moon.pkg 冗余导入 4 处，
+  警告 96→56（`fbd3fab3a`/`f6ccd713c`/`4a4761d7d`）
+- **hat 三族核心函数白盒测试补覆盖**：converge/build_plan/element_task 覆盖率 17%→50%+（`15f5b8104`）
+- **ci.yml 撤销 fmt 门弱化**（owner 裁决 2026-12-31，`dc41122f7`）
+- **分支/tag 治理**：7 支 tag 归档后删 + 分支面 15→2（owner 裁决执行，`6b650fc03`/`b609da8f0`）
+
+### 验证（moon 0.1.20261207）
+
+- `moon test --target js`（权威门槛）：**2241/2241**（2027-01-01 全量实测，含 M1+M2 新 32 格）
+- 格式门 `check_fmt_gate.py`：PASS
+- 插件态：`gen_plugins.py` 重投影 OK（206 工具 / v0.3.18）
+
+### 发布说明
+
+- **双远端同步**：GitHub（vicTop-cw/FIST-Mbt）+ GitCode（VictorTop/Fist-Mbt）
+- **tag 锚点**：`v0.3.18`（本地 + 双远端）
+- **单枚 js 产物**：asset 仅含 js 目标产物（native 产物受 BUG-527 上游缺陷阻塞，待 moon#2710 回复）
+
 ## v0.3.17 (事件驱动编排全链落地 + 工具发现面 + longrun 核心实现) - 2026-12-14
 
 ### Added
