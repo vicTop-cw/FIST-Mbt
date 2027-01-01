@@ -34,7 +34,7 @@ import {
   // 确保「使用发布版开发」无歧义（2026-12-24 发布版审计）。
   "moonbitlang/x@0.5.9",
   "cc06b/mooncry@0.13.1",
-  "vicTop-cw/RX-MBT@0.5.1",
+  "vicTop-cw/RX-MBT@0.5.2",
   "vicTop-cw/mcp-watcher@0.2.7",
   // vsql-w3-spike: vsql-mbt 本地 mooncakes 缓存依赖（.mooncakes/vicTop-cw/vsql-mbt，gitignore；
   // 供 spike/vsql_preflight 在任务发布前跑 preflight 门。完整模块另需 x@0.5.9/async，FIST-Mbt 上下文锁 x@0.5.5，

@@ -34,6 +34,7 @@ import io
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -130,8 +131,31 @@ def read_roles(doc_path):
     return roles[PREFIX_ANCHOR], roles[SUFFIX_ANCHOR], shared, []
 
 
+def _git_ignored(dir_path, rel_paths):
+    """git check-ignore 批量过滤（本地命令不联网）。git 缺失/失败时回退空集=全扫描（旧口径）。"""
+    if not rel_paths:
+        return set()
+    try:
+        proc = subprocess.run(
+            ["git", "-C", dir_path, "check-ignore", "--stdin"],
+            # 必须字节模式：Windows 文本模式把 \n 转成 \r\input，check-ignore 读到带 \r
+            # 的文件名一律不命中 ⇒ 滤不动、静默回退全扫（实测踩过）。
+            input=("\n".join(rel_paths) + "\n").encode(),
+            capture_output=True, timeout=20,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    if proc.returncode not in (0, 1):
+        return set()
+    return {ln for ln in proc.stdout.decode(errors="replace").splitlines() if ln}
+
+
 def universe(dir_path):
-    """现读 `scripts/` 顶层与子目录的 .py 文件名（不做 git 依赖，电池里离线可跑）。"""
+    """现读 `scripts/` 顶层与子目录的 .py 文件名（git 本地过滤 ignore 面；git 缺失回退全扫）。
+
+    为什么过滤 ignore 面：CI checkout 树不落地 gitignore 文件，本机却会 —— 不滤的话
+    本机宇宙比 CI 多出 ignore 工具（如 fist-gateway.py），N2 读数在两平台分叉，
+    R119 登记口径就永远对不齐。git 本地命令不联网，「电池离线可跑」不受影响。"""
     top, sub = [], []
     if not os.path.isdir(dir_path):
         return top, sub
@@ -145,6 +169,10 @@ def universe(dir_path):
         for fn in sorted(fns):
             if fn.endswith(".py"):
                 sub.append(os.path.relpath(os.path.join(dp, fn), dir_path).replace("\\", "/"))
+    ignored = _git_ignored(dir_path, top + sub)
+    if ignored:
+        top = [fn for fn in top if fn not in ignored]
+        sub = [fn for fn in sub if fn not in ignored]
     return top, sub
 
 
