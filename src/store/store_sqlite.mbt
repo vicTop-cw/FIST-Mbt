@@ -657,6 +657,12 @@ fn SqliteStore::create_schema(self : SqliteStore) -> Bool {
     // 此前建表语句只在 clear() 里 —— fresh 库 open 不建表，agent_service 工具族
     // 首调即 `no such table: agent_service`（白盒判据 agent_service_wbtest 实证）。
     "CREATE TABLE IF NOT EXISTS agent_service (service_id TEXT PRIMARY KEY, owner_agent TEXT NOT NULL DEFAULT '', capabilities TEXT NOT NULL DEFAULT '[]', transport TEXT NOT NULL DEFAULT 'mcp', exposure TEXT NOT NULL DEFAULT 'local', status TEXT NOT NULL DEFAULT 'registered', session_listen_addr TEXT NOT NULL DEFAULT '', session_token TEXT NOT NULL DEFAULT '', session_pid INTEGER NOT NULL DEFAULT 0, session_last_heartbeat TEXT NOT NULL DEFAULT '', api_key_hash TEXT NOT NULL DEFAULT '', lan_verified_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')",
+    // 聊天群（2026-12-31 定案 M1）：群登记行；members 为 JSON 数组（service_id / 用户名）。
+    // 写入点：store_chat.mbt 的 chat_group_upsert（check_store_tables_wired 口径）。
+    "CREATE TABLE IF NOT EXISTS chat_groups (group_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', members TEXT NOT NULL DEFAULT '[]', created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')",
+    // 聊天消息账本（定案 M1）：@ 才回裁决在写入路径定（mentions=解析出的 @ 目标，
+    // delivered=mentions 非空即 1；msg_id 自增 = history 的翻页游标）。
+    "CREATE TABLE IF NOT EXISTS chat_messages (msg_id INTEGER PRIMARY KEY AUTOINCREMENT, group_id TEXT NOT NULL, sender TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', mentions TEXT NOT NULL DEFAULT '[]', delivered INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT '')",
   ]
   match self.db {
     None => false

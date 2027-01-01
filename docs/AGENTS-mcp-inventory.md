@@ -7,7 +7,7 @@
 
 ## MCP Server
 
-本项目通过 `.mcp.json` 暴露 `fist-mbt` MCP Server（**199 个 MCP 工具** + 3 resources + 2 prompts）：
+本项目通过 `.mcp.json` 暴露 `fist-mbt` MCP Server（**204 个 MCP 工具** + 3 resources + 2 prompts）：
 
 ### 生命周期（14）
 | 工具 | 说明 |
@@ -265,7 +265,7 @@
 | `assistant_resign` | 助理主动退位（status=resigned；锁不阻塞，靠 TTL + 清扫拍兜底） |
 | `assistant_heartbeat` | 助理心跳：刷新自己的 `heartbeat_at`（未注册者显式报错） |
 
-### 超级管家专属工具（8，`src/server/supervisor_tools.mbt` 真源）
+### 超级管家专属工具（9，`src/server/supervisor_tools.mbt` 真源）
 | 工具 | 说明 |
 |---|---|
 | `supervisor_status` | 全项目/按 ns 的任务全景：by_status / by_ns / active / 进度百分比。超级管家（human_steward 对外入口）查看项目状态的唯一入口 |
@@ -276,6 +276,7 @@
 | `supervisor_prompt_consume` | 取走一条引导并标记已消费（`guidance_id` 必填）。重复调用不重复返回（幂等） |
 | `supervisor_task_upsert` | 更新目标项目任务列表：`items[]` 带 `task_id` 则更新描述/优先级/依赖，无则追加新任务（复用 `engine.publish` 的 human_steward 硬门）。per-item created/updated/failed 逐项回执 |
 | `supervisor_reminder_tick` | 提醒者（Reminder）轮询一拍：扫描 plan 目标 vs task_tree 实际的偏离（目标未拆解/节点长期 pending/产出物缺失），产出待投递提醒。跑法见 `docs/2026-10-12-fist-mbt-reminder-role-plan.md` |
+| `supervisor_inspect` | 质量门巡检（T0r781）：真跑 fmt 门 / 电池 / 守卫族全量（可选 tests），产出**可执行修复清单**——每条红项带复现命令、证据尾、风险分级（按爆炸半径 high/medium/low）与回滚预案；超预算的门记 skipped 且**不算绿**。门清单由 `scripts/run_butler_inspect.py` 从 `run_guards.py --list` 反解，不抄第二份注册表 |
 
 ### 嵌入式 MCPCf 内部工具（7，`src/server/mcpcf_embed.mbt` 真源，链式 `s.tool` 注册）
 | 工具 | 说明 |
@@ -297,6 +298,14 @@
 | `agent_service_status` | 查询常驻状态/心跳/暴露端点/API-key 哈希 |
 | `agent_service_list` | 服务矩阵清单 |
 | `agent_service_revoke` | 撤销注册（须先 stop） |
+
+### 聊天群（4，`src/server/server.mbt` 真源，群聊 GUI 定案 M1）
+| 工具 | 说明 |
+|---|---|
+| `chat_group_create` | 登记聊天群（chat_groups 表；name 经 safe_ns 消毒作 group_id；已存在拒绝重建；members 可选初始成员数组） |
+| `chat_group_member_add` | 往群加成员（幂等：已在群原样回执；members JSON 列容错解析，损坏列可经追加重建） |
+| `chat_group_send` | 发一条群消息（落 chat_messages 账本 + @ 才回裁决：服务端解析 `@<成员>`，须群内成员且边界完整匹配防前缀/邮箱误报；mentions 非空 ⇒ delivered=1，无 @ ⇒ 静默 delivered=0） |
+| `chat_group_history` | 读群消息（msg_id 升序翻页；since_id 游标续读 + limit 单页上限 1~500 默认 50；返回 next_since_id 供续读） |
 
 ### 长程接力 · checkpoint / baton / resume / guard（4，T0r53 P0 + T0r54/T0r56 P1，提案方案 C · D1=A / D2=C / D3=A）
 

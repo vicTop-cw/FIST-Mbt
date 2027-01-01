@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "vicTop-cw/fist-mbt/src/router"
 
 import {
@@ -47,9 +47,9 @@ pub fn hex_encode(Bytes) -> String
 
 pub fn is_model_unhealthy(String, Array[String]) -> Bool
 
-pub fn iso_domain_upper_secs() -> Int32
+pub fn iso_domain_upper_secs() -> Int64
 
-pub fn iso_to_secs(String) -> Int32
+pub fn iso_to_secs(String) -> Int64
 
 pub fn ofm_reserve_max_tokens(Int32, Int32) -> Result[Int32, String]
 
@@ -71,7 +71,7 @@ pub fn resolve_ofm_endpoint(String, String) -> String
 
 pub fn router_restore(@json.Json, config? : @json.Json) -> (ModelRouter, Array[String])
 
-pub fn secs_to_iso(Int32) -> String
+pub fn secs_to_iso(Int64) -> String
 
 pub fn should_retry_on_invalid_json(OfmChatResponse) -> Bool
 
@@ -91,7 +91,7 @@ pub let star_release_default_pubkey_hex : String
 
 pub fn window_deadline_iso(String, Int32) -> String
 
-pub fn window_elapsed_secs(String, String) -> Int32
+pub fn window_elapsed_secs(String, String) -> Int64
 
 pub fn window_expired(String, String, Int32) -> Bool
 

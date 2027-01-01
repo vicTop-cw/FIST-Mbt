@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "vicTop-cw/fist-mbt/src/engine"
 
 import {
@@ -54,6 +54,8 @@ pub fn budget_check_json(@json.Json) -> @json.Json
 pub fn ch_desc(String, String, String) -> String
 
 pub fn challenge_strategies() -> Array[String]
+
+pub fn chat_resolve_mentions(String, Array[String]) -> Array[String]
 
 pub fn check_scope_permission(String, String) -> ScopeVerdict
 
@@ -117,11 +119,11 @@ pub fn omega_result_id(String, Int32) -> String
 
 pub fn omega_spec_id(String, Int32) -> String
 
-pub fn phi_accrual(Array[Int32], Int32, threshold? : Int32) -> @json.Json
+pub fn phi_accrual(Array[Int32], Int64, threshold? : Int32) -> @json.Json
 
 pub fn phi_coerce_seconds(Double) -> Int32?
 
-pub fn phi_domain_error(Array[Int32], Int32) -> String
+pub fn phi_domain_error(Array[Int32], Int64) -> String
 
 pub fn plan_route(String, n_files? : Int32) -> @json.Json
 
@@ -226,6 +228,11 @@ pub fn FistEngine::challenge_cleanup_on_issue(Self, String) -> Int32
 pub fn FistEngine::challenge_pending_count(Self, String, ns? : String) -> Int32
 pub fn FistEngine::challenge_persisted(Self) -> Bool
 pub fn FistEngine::challenge_table_stats(Self) -> (Int32, Int32, Int32)
+pub fn FistEngine::chat_group_get(Self, String) -> @store.ChatGroupRecord?
+pub fn FistEngine::chat_group_list(Self) -> Array[@store.ChatGroupRecord]
+pub fn FistEngine::chat_group_upsert(Self, group_id~ : String, title~ : String, members~ : String, created_by~ : String, created_at~ : String, updated_at~ : String) -> Result[Unit, String]
+pub fn FistEngine::chat_message_insert(Self, group_id~ : String, sender~ : String, content~ : String, mentions~ : String, delivered~ : Int32, created_at~ : String) -> Result[Int32, String]
+pub fn FistEngine::chat_message_list(Self, group_id~ : String, since_id~ : Int32, limit~ : Int32) -> Array[@store.ChatMessageRecord]
 pub fn FistEngine::children_index(Self) -> Map[String, Array[String]]
 pub fn FistEngine::children_of(Self, String) -> Array[@core.Task]
 pub fn FistEngine::circuit_fail(Self, ns? : String, circuit~ : String, now_secs~ : Int64, window_secs? : Int32, threshold? : Int32, recovery_secs? : Int32) -> @json.Json

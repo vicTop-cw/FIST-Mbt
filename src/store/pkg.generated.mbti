@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "vicTop-cw/fist-mbt/src/store"
 
 import {
@@ -104,6 +104,25 @@ pub fn AssistantReg::new(agent~ : String, mode~ : String, is_primary~ : Bool, re
 pub fn AssistantReg::not_equal(Self, Self) -> Bool
 pub fn AssistantReg::to_json(Self) -> @json.Json
 pub fn AssistantReg::to_repr(Self) -> @debug.Repr
+
+pub struct ChatGroupRecord {
+  group_id : String
+  title : String
+  members : String
+  created_by : String
+  created_at : String
+  updated_at : String
+}
+
+pub struct ChatMessageRecord {
+  msg_id : Int32
+  group_id : String
+  sender : String
+  content : String
+  mentions : String
+  delivered : Int32
+  created_at : String
+}
 
 pub struct ExecutionRecord {
   id : String
@@ -297,6 +316,11 @@ pub fn SqliteStore::challenge_consumed_count(Self) -> Int32
 pub fn SqliteStore::challenge_issue(Self, String, String, String, String) -> Result[Unit, String]
 pub fn SqliteStore::challenge_pending_count(Self, String, String) -> Int32
 pub fn SqliteStore::challenge_total_count(Self) -> Int32
+pub fn SqliteStore::chat_group_get(Self, String) -> ChatGroupRecord?
+pub fn SqliteStore::chat_group_list(Self) -> Array[ChatGroupRecord]
+pub fn SqliteStore::chat_group_upsert(Self, group_id~ : String, title~ : String, members~ : String, created_by~ : String, created_at~ : String, updated_at~ : String) -> Result[Unit, String]
+pub fn SqliteStore::chat_message_insert(Self, group_id~ : String, sender~ : String, content~ : String, mentions~ : String, delivered~ : Int32, created_at~ : String) -> Result[Int32, String]
+pub fn SqliteStore::chat_message_list(Self, group_id~ : String, since_id~ : Int32, limit~ : Int32) -> Array[ChatMessageRecord]
 pub fn SqliteStore::clear(Self) -> Unit
 pub fn SqliteStore::close(Self) -> Unit
 pub fn SqliteStore::count_executions(Self, String) -> (Int32, Int32)

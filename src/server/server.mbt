@@ -9171,6 +9171,261 @@ pub async fn run_server() -> Unit {
       }
     },
   )
+  // ── 聊天群（2026-12-31 定案 M1：群登记 + 成员 + 消息 + 历史）────────────
+  // @ 才回裁决（定案裁决 3）在 send 落库路径定：chat_resolve_mentions 解析
+  // @<成员>（成员须在群内、边界完整匹配），mentions 非空 ⇒ delivered=1，
+  // 无 @ ⇒ 静默（delivered=0，响应面由编排层 M3 取，server 不 spawn）。
+  // 全局广播/熔断通知不适用此限（走对应通道直接触达）。
+  s1 = instrumented_tool(
+    s1,
+    "chat_group_create",
+    "**聊天群定案 M1 create**：登记聊天群（chat_groups 表；已存在则拒绝——加成员用 chat_group_member_add）。参数：name(必填，作 group_id，仅 [A-Za-z0-9_-])、title(可选，默认取群名)、members(可选初始成员数组)、by(可选发起方，默认 human_steward)。返回 {group_id, title, members_count, message}。",
+    chat_group_create_schema(),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let name = get_str(args, "name", default="")
+      if name.is_empty() {
+        return Err(@mcp_types.ToolError("chat_group_create: name 必填"))
+      }
+      let group_id = match @store.MultiStore::safe_ns(name) {
+        None =>
+          return Err(
+            @mcp_types.ToolError(
+              "chat_group_create: name 仅允许 [A-Za-z0-9_-] 字符",
+            ),
+          )
+        Some(sv) => sv
+      }
+      let title = get_str(args, "title", default=name)
+      let by = get_str(args, "by", default="human_steward")
+      if engine.chat_group_get(group_id) is Some(_) {
+        return Err(
+          @mcp_types.ToolError(
+            "chat_group_create: 群已存在：" +
+            group_id +
+            "（加成员用 chat_group_member_add）",
+          ),
+        )
+      }
+      let member_arr = strlist(get_array(args, "members"))
+      let now = now_default()
+      match
+        engine.chat_group_upsert(
+          group_id~,
+          title~,
+          members=ab_to_json(member_arr),
+          created_by=by,
+          created_at=now,
+          updated_at=now,
+        ) {
+        Err(msg) => Err(@mcp_types.ToolError("chat_group_create: " + msg))
+        Ok(_) =>
+          Ok(
+            @mcp.ToolResult::text(
+              Json::object({
+                "group_id": Json::string(group_id),
+                "title": Json::string(title),
+                "members_count": Json::number(member_arr.length().to_double()),
+                "message": Json::string(
+                  "群已登记（加成员 chat_group_member_add；发言 chat_group_send：@<成员> 点名，无 @ 静默）",
+                ),
+              }).stringify(),
+            ),
+          )
+      }
+    },
+  )
+  s1 = instrumented_tool(
+    s1,
+    "chat_group_member_add",
+    "**聊天群定案 M1 member_add**：往群加成员（幂等：已在群则原样回执）。参数：group_id(必填)、member(必填，service_id / 用户名)、by(可选)。返回 {group_id, member, members_count, added, message}。",
+    chat_group_member_add_schema(),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let group_id = get_str(args, "group_id", default="")
+      let member = get_str(args, "member", default="")
+      if group_id.is_empty() || member.is_empty() {
+        return Err(
+          @mcp_types.ToolError(
+            "chat_group_member_add: group_id 与 member 必填",
+          ),
+        )
+      }
+      let rec = match engine.chat_group_get(group_id) {
+        None =>
+          return Err(
+            @mcp_types.ToolError(
+              "chat_group_member_add: 群不存在：" +
+              group_id +
+              "（先 chat_group_create）",
+            ),
+          )
+        Some(r) => r
+      }
+      let members_arr = chat_members_parse(rec.members)
+      let added = !members_arr.contains(member)
+      if added {
+        members_arr.push(member)
+      }
+      let now = now_default()
+      match
+        engine.chat_group_upsert(
+          group_id~,
+          title=rec.title,
+          members=ab_to_json(members_arr),
+          created_by=rec.created_by,
+          created_at=rec.created_at,
+          updated_at=now,
+        ) {
+        Err(msg) => Err(@mcp_types.ToolError("chat_group_member_add: " + msg))
+        Ok(_) =>
+          Ok(
+            @mcp.ToolResult::text(
+              Json::object({
+                "group_id": Json::string(group_id),
+                "member": Json::string(member),
+                "members_count": Json::number(members_arr.length().to_double()),
+                "added": Json::boolean(added),
+                "message": Json::string(
+                  if added {
+                    "成员已入群"
+                  } else {
+                    "成员已在群（幂等）"
+                  },
+                ),
+              }).stringify(),
+            ),
+          )
+      }
+    },
+  )
+  s1 = instrumented_tool(
+    s1,
+    "chat_group_send",
+    "**聊天群定案 M1 send**：发一条群消息（落 chat_messages 账本 + @ 才回裁决）。服务端解析正文中的 @<成员>（须为群内成员；边界完整匹配，防 @svc-1 误命中 @svc-12 / 邮箱误报）；mentions 非空 ⇒ delivered=1，无 @ ⇒ 静默（delivered=0，编排层不派发响应）。参数：group_id(必填)、sender(必填，user:<名> / agent:<service_id>)、content(必填)。返回 {msg_id, group_id, sender, mentions, targeted, delivered, silent, message}。",
+    chat_group_send_schema(),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let group_id = get_str(args, "group_id", default="")
+      let sender = get_str(args, "sender", default="")
+      let content = get_str(args, "content", default="")
+      if group_id.is_empty() || sender.is_empty() || content.is_empty() {
+        return Err(
+          @mcp_types.ToolError(
+            "chat_group_send: group_id / sender / content 必填",
+          ),
+        )
+      }
+      let rec = match engine.chat_group_get(group_id) {
+        None =>
+          return Err(
+            @mcp_types.ToolError(
+              "chat_group_send: 群不存在：" +
+              group_id +
+              "（先 chat_group_create）",
+            ),
+          )
+        Some(r) => r
+      }
+      let mentions = @engine.chat_resolve_mentions(
+        content,
+        chat_members_parse(rec.members),
+      )
+      let delivered = chat_delivered(mentions)
+      let now = now_default()
+      match
+        engine.chat_message_insert(
+          group_id~,
+          sender~,
+          content~,
+          mentions=ab_to_json(mentions),
+          delivered~,
+          created_at=now,
+        ) {
+        Err(msg) => Err(@mcp_types.ToolError("chat_group_send: " + msg))
+        Ok(msg_id) => {
+          let items : Array[Json] = []
+          for m in mentions {
+            items.push(Json::string(m))
+          }
+          Ok(
+            @mcp.ToolResult::text(
+              Json::object({
+                "msg_id": Json::number(msg_id.to_double()),
+                "group_id": Json::string(group_id),
+                "sender": Json::string(sender),
+                "mentions": Json::array(items),
+                "targeted": Json::number(mentions.length().to_double()),
+                "delivered": Json::number(delivered.to_double()),
+                "silent": Json::boolean(delivered == 0),
+                "message": Json::string(
+                  if delivered == 0 {
+                    "已落库（无 @ 静默：不触发任何成员响应）"
+                  } else {
+                    "已落库并点名"
+                  },
+                ),
+              }).stringify(),
+            ),
+          )
+        }
+      }
+    },
+  )
+  s1 = instrumented_tool(
+    s1,
+    "chat_group_history",
+    "**聊天群定案 M1 history**：读群消息（msg_id 升序翻页；since_id 游标续读，与 ops_commissar 的 since_seq 同形态）。参数：group_id(必填)、since_id(可选，默认 0=从头)、limit(可选，默认 50，1~500)。返回 {group_id, count, next_since_id, messages:[{msg_id, sender, content, mentions, delivered, created_at}]}。",
+    chat_group_history_schema(),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let group_id = get_str(args, "group_id", default="")
+      if group_id.is_empty() {
+        return Err(@mcp_types.ToolError("chat_group_history: group_id 必填"))
+      }
+      if engine.chat_group_get(group_id) is None {
+        return Err(
+          @mcp_types.ToolError("chat_group_history: 群不存在：" + group_id),
+        )
+      }
+      let since_id = get_int(args, "since_id", default=0)
+      let mut limit = get_int(args, "limit", default=50)
+      if limit < 1 {
+        limit = 1
+      }
+      if limit > 500 {
+        limit = 500
+      }
+      let msgs = engine.chat_message_list(group_id~, since_id~, limit~)
+      let items : Array[Json] = []
+      let mut max_id : Int32 = since_id
+      for m in msgs {
+        if m.msg_id > max_id {
+          max_id = m.msg_id
+        }
+        let mlist : Array[Json] = []
+        for s in chat_members_parse(m.mentions) {
+          mlist.push(Json::string(s))
+        }
+        items.push(
+          Json::object({
+            "msg_id": Json::number(m.msg_id.to_double()),
+            "sender": Json::string(m.sender),
+            "content": Json::string(m.content),
+            "mentions": Json::array(mlist),
+            "delivered": Json::number(m.delivered.to_double()),
+            "created_at": Json::string(m.created_at),
+          }),
+        )
+      }
+      Ok(
+        @mcp.ToolResult::text(
+          Json::object({
+            "group_id": Json::string(group_id),
+            "count": Json::number(items.length().to_double()),
+            "next_since_id": Json::number(max_id.to_double()),
+            "messages": Json::array(items),
+          }).stringify(),
+        ),
+      )
+    },
+  )
   // ── BUG-430 / S3 第四段：公钥登记（让 agent 真的能通过挑战认证）──────────
   s1 = instrumented_tool(
     s1,

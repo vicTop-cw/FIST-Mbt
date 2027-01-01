@@ -1,4 +1,4 @@
-# Project Agents.md Guide
+﻿# Project Agents.md Guide
 
 > ⚠️ **本文件有字节预算（R211 发现 / R212 已修）**：harness 对工作区指令的注入上限是 **65,244 字节**，
 > 超出部分**任何 agent 都读不到**（R211 实测曾有 10 个章节不可见，含 `## 路径约定`）。
@@ -292,7 +292,7 @@ S3 九段全落地 + BUG-466 取票窗口 + 本段软强制后，**该条件技�
 > `----- BEGIN MOON TEST RESULT -----`。⇒ 坏的是垫片转发，不是 moon、不是本仓、更不是测试代码。
 > **常驻入口**：`python scripts/moon_test_env.py [moon test 的参数…]`——按目录内容剔垫片、校验真 `.exe`、
 > 跑测试并核对汇总行；rc 契约 0/1/2（2=判据无法自证）；Windows 上另自动发现 `~/.moon-shim/shim.exe` 并设
-> `MOONC_OVERRIDE`，绕开 moonc 的 `\\?\` 路径 ICE（工具链缺陷，见账本 BUG-380）。实测清理后全仓 **2067/2067 passed, rc=0**（2026-11-11 复测读数；BUG-380 修复当轮的原始读数随测随老，见账本该条）。
+> `MOONC_OVERRIDE`，绕开 moonc 的 `\\?\` 路径 ICE（工具链缺陷，见账本 BUG-380）。实测清理后全仓 **2204/2204 passed, rc=0**（2026-12-25 复测读数；BUG-380 修复当轮的原始读数随测随老，见账本该条）。
 > **MCP 执行面同源（R126）**：`run_check` 走 server 的 js `spawn` 原语，server 被宿主直连 `node cli.js serve` 拉起时
 > 不经过任何 Python 入口——原语层同样自动发现 `~/.moon-shim/shim.exe` 并注入 `MOONC_OVERRIDE`（显式 env 优先、
 > 非 Windows 透传）；`run_check`/`executor_run`/`ocr_scan` 共用这一层，判据不再把工具链 ICE 记成任务失败。
@@ -312,7 +312,7 @@ S3 九段全落地 + BUG-466 取票窗口 + 本段软强制后，**该条件技�
 > CI nightly（Linux）两条 native 臂是唯一在绿的 native 面。出路②（上游 issue，文本已备）维持唯一主行动，
 > 账本 BUG-527 持续跟踪。
 > Linux 下可执行包统一链接系统 SQLite；Windows 下按下列要求配置 sqlite3.h/sqlite3.lib 与 MSVC 环境即可。
-> **JS 后端**：`moon test --target js` = **2067/2067**（2026-11-11 Windows 本机实测；Linux(WSL) 干净树复测的上一次是 2026-11-02，**本轮未复跑 WSL**。累计面含四模式流水线自我迭代 Round 1~3 收口 + 黑客松拒收六项整改（BUG-501~507） + 一源四态 cl7 + 模型路由与外部执行器合并 + 多管家/supervisor 工具 + web 面板 M0 + 五语言接入示例 + CAF 属性测试与边界探针 + BUG-333 默认降噪锁等后续追加）。
+> **JS 后端**：`moon test --target js` = **2204/2204**（2026-12-25 Windows 本机实测；Linux(WSL) 干净树复测的上一次是 2026-11-02，**本轮未复跑 WSL**。累计面含四模式流水线自我迭代 Round 1~3 收口 + 黑客松拒收六项整改（BUG-501~507） + 一源四态 cl7 + 模型路由与外部执行器合并 + 多管家/supervisor 工具 + web 面板 M0 + 五语言接入示例 + CAF 属性测试与边界探针 + BUG-333 默认降噪锁等后续追加）。
 > **Native 后端**：2026-10-01 在 WSL(Linux ubuntu-22.04) 实测 `moon test --target native -j 1` = **572/572**（工作树带既往构建残留时）；
 > 同一 commit 的 `git archive HEAD` **干净树**上同一条命令必崩，根因见账本 BUG-133（依赖的 native FFI），
 > 崩没崩由 `scripts/blackbox/e2e_native_heap_probe.py` 说话，不据任何旧数宣称双端同版全绿。
@@ -414,7 +414,7 @@ Prompts: `fist:check_in`, `fist:verify`
 
 ## MCP 工具清单（已搬出，本文件只留指针）
 
-> 本仓 MCP Server 共 **199 个 MCP 工具**（+3 resources +2 prompts）。完整清单
+> 本仓 MCP Server 共 **204 个 MCP 工具**（+3 resources +2 prompts）。完整清单
 > （生命周期 / 查询 / 运维 / 自驱 / 记忆与进化 / Marketplace / 审计权限 /
 > 多租户 / Omega 强验证 / 开发模式与模板 / GitHub·GitCode 同步 / 模型路由·外部执行器 /
 > 六顶帽 / 项目助理 / 超级管家 / MCPCf 内部工具 / Agent 服务）**共约 274 行**，已搬到

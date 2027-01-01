@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "vicTop-cw/fist-mbt/src/ops"
 
 import {
@@ -96,9 +96,11 @@ pub fn index_covers(String, String) -> Bool
 
 pub fn index_mode() -> String
 
+pub fn is_annotated_sql(String) -> Bool
+
 pub fn is_meta_prompt_name(String) -> Bool
 
-pub fn iso_to_secs(String) -> Int32
+pub fn iso_to_secs(String) -> Int64
 
 pub fn iso_to_secs_i64(String) -> Int64
 
@@ -138,6 +140,8 @@ pub fn pipeline_tick(@engine.FistEngine, String, String, ns? : String, timeout_s
 
 pub fn preset_loop(String) -> Result[(Array[String], String), String]
 
+pub fn publish_gate_check(String) -> VsqlGateResult?
+
 pub fn read_meta_prompt(String) -> String?
 
 pub fn reuse_or_create(String, Array[String]) -> (Bool, String, String)
@@ -171,6 +175,8 @@ pub fn templates_root() -> String
 pub fn valid_verdict(HatVerdict) -> Result[Unit, String]
 
 pub fn validate_loop_steps(Array[String]) -> String?
+
+pub fn vsql_preflight_gate(String) -> VsqlGateResult
 
 pub fn watchdog_tick(@engine.FistEngine, String, timeout_sec? : Int32, ns? : String, next_description? : String, next_created_by? : String, meta_prompt_path? : String, cold_start? : Bool, project_dir? : String, omega_strong_verify? : Bool, omega_split_n? : Int32, omega_spec? : @json.Json?, selfdrive_project_dir? : String, selfdrive_review_every? : Int32, autodispatch? : Bool, autodispatch_want? : String, phi_gate? : Bool, phi_threshold? : Int32, mode? : String) -> Result[@json.Json, String]
 
@@ -355,6 +361,14 @@ pub fn Role::from_string(String) -> Self?
 pub fn Role::not_equal(Self, Self) -> Bool
 pub fn Role::to_repr(Self) -> @debug.Repr
 pub fn Role::to_string(Self) -> String
+
+pub struct VsqlGateResult {
+  ok : Bool
+  text : String
+  errors : Int32
+  warnings : Int32
+}
+pub fn VsqlGateResult::VsqlGateResult(Bool, String, Int32, Int32) -> Self
 
 // Type aliases
 
