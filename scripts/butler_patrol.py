@@ -188,6 +188,69 @@ def reset_candidates(con) -> int:
     return len(rows)
 
 
+def watchdog_scan(bugs_path=None) -> int:
+    """watchdog 巡检确定性读数面（零 LLM 手搓读取，扫全部池库）。
+
+    根因（2027-01-01 取证）：watchdog 巡检 prompt 写死早已收口的 BUG-652/657/658/659
+    并让 LLM 手搓 git status / bugs.md / 单池查询 ⇒ 连续 497 发逐字复读「池面清洁」，
+    却漏扫 autoplan.db（3 条待验收单 T0r158/T0r172/T0r173 无人认领）。
+    本函数把读数收编为确定性代码：扫 DATA 下全部任务池库（排除 _ 前缀与测试夹具面），
+    报告非终态任务与 bugs.md OPEN 抬头。退出码：有行动项 ⇒ 1，清洁 ⇒ 0。
+    bugs_path 参数化 ⇒ selftest 可注入合成夹具（零真仓依赖）。
+    """
+    nonterm = ("待领取", "已领取", "执行中", "待验收", "拆分中", "已打回", "已暂停")
+    placeholders = ",".join("?" * len(nonterm))
+    rows_out = []
+    scanned = 0
+    for db in sorted(DATA.glob("*.db")):
+        name = db.name
+        if name.startswith("_") or name == "nonexistent.db":
+            continue
+        try:
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        except sqlite3.Error:
+            continue
+        try:
+            tables = {r[0] for r in con.execute(
+                "select name from sqlite_master where type='table'")}
+            if "tasks" not in tables:
+                continue
+            scanned += 1
+            found = list(con.execute(
+                f"select status, count(*) from tasks "
+                f"where status in ({placeholders}) group by status",
+                nonterm))
+            if found:
+                rows_out.append((name, found))
+        except sqlite3.Error:
+            continue
+        finally:
+            con.close()
+    print(f"== watchdog 读数面：扫描 {scanned} 份任务池库 ==")
+    for name, found in rows_out:
+        dist = "、".join(f"{s}×{c}" for s, c in found)
+        print(f"  [行动项] {name}: {dist}")
+    # bugs.md OPEN 抬头（确定性读，不靠 LLM 翻文件）
+    bugs = Path(bugs_path) if bugs_path else ROOT / "memory" / "bugs.md"
+    open_ids = []
+    if bugs.is_file():
+        cur_open = False
+        for line in bugs.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("## BUG-"):
+                cur_open = line.rstrip().endswith("OPEN")
+                if cur_open:
+                    open_ids.append(line.split()[1].rstrip("[]"))
+            elif line.startswith("### ") and "FIXED" in line and cur_open:
+                cur_open = False
+    if open_ids:
+        print(f"  [行动项] memory/bugs.md OPEN {len(open_ids)} 条: "
+              f"{','.join(open_ids[:8])}{'…' if len(open_ids) > 8 else ''}")
+    if not rows_out and not open_ids:
+        print("  池面与账本均清洁，无行动项")
+        return 0
+    return 1
+
+
 def acquire_lock(path) -> bool:
     """文件锁：O_EXCL 独占创建；已有锁未陈旧则让路，陈锁接管。"""
     try:
@@ -229,8 +292,9 @@ def make_pool_con():
 
 def selftest() -> None:
     """判据自证（零网络）：缺失收件箱/死端口 + 三拍读数 + 复位口径 + 文件锁。"""
-    global INBOX
+    global INBOX, DATA
     saved = INBOX
+    saved_data = DATA
     INBOX = DATA / "__no_such_inbox__.jsonl"
     try:
         n = inbox_tail()
@@ -301,7 +365,43 @@ def selftest() -> None:
     release_lock(lock)
     assert not lock.exists(), "释放后锁文件应消失"
     con.close()
-    print("selftest OK：缺失收件箱/死端口/三拍读数/复位口径/注册表推导/文件锁 6 格自证成立")
+
+    # watchdog 读数面：DATA 指向 temp 合成目录（真池库不被扫描 ⇒ 零真仓依赖），
+    # bugs.md 同样注入合成夹具（真 bugs.md 含 OPEN 会让「清洁」格误红）。
+    # 变异对照三档：①无池库+无 OPEN bugs ⇒ 清洁 rc=0；②注入待验收池 ⇒ 行动项 rc=1；
+    # ③注入 OPEN 抬头 bugs ⇒ 行动项 rc=1——只断言清洁路径证明不了它真在看（判例-29）。
+    # （global DATA 已在函数首行声明）
+    DATA = ROOT / "temp" / "butler_patrol_wd_selftest"
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        clean_bugs = DATA / "clean_bugs.md"
+        clean_bugs.write_text("## BUG-900 [t] [low] FIXED\n- detail: x\n",
+                             encoding="utf-8")
+        assert watchdog_scan(bugs_path=clean_bugs) == 0, \
+            "无池库+无 OPEN bugs 应判清洁 rc=0"
+        wdb = DATA / "wd_selftest.db"
+        wcon = sqlite3.connect(str(wdb))
+        wcon.execute(f"create table tasks ({POOL_COLS})")
+        wcon.execute(
+            f"insert into tasks (id, ns, status, assignee, deliverable, updated_at) "
+            f"values ('T-wd', 'autoplan', '待验收', 'svc-x', '验收候选', "
+            f"datetime('now'))")
+        wcon.commit()
+        wcon.close()
+        assert watchdog_scan(bugs_path=clean_bugs) == 1, \
+            "注入待验收池应判行动项 rc=1"
+        wdb.unlink()
+        open_bugs = DATA / "open_bugs.md"
+        open_bugs.write_text("## BUG-901 [t] [medium] OPEN\n- detail: y\n",
+                             encoding="utf-8")
+        assert watchdog_scan(bugs_path=open_bugs) == 1, \
+            "注入 OPEN 抬头 bugs 应判行动项 rc=1"
+    finally:
+        DATA = saved_data
+        import shutil
+        shutil.rmtree(DATA, ignore_errors=True)
+    print("selftest OK：缺失收件箱/死端口/三拍读数/复位口径/注册表推导/文件锁/"
+          "watchdog 读数 7 格自证成立")
 
 
 def main() -> None:
@@ -311,12 +411,16 @@ def main() -> None:
                     help="追加质量门巡检（fmt/电池/守卫族），红项并入退出码")
     ap.add_argument("--budget-secs", type=int, default=600,
                     help="门巡检全局预算秒（配合 --with-gates，默认 600）")
+    ap.add_argument("--watchdog", action="store_true",
+                    help="watchdog 巡检确定性读数面（扫全部池库+bugs OPEN，退出码 0=清洁/1=有行动项）")
     ap.add_argument("extra", nargs="*",
                     help="追加清单外服务（端口:id，如 18645:svc-webai）")
     a = ap.parse_args()
     if a.selftest:
         selftest()
         return
+    if a.watchdog:
+        sys.exit(watchdog_scan())
     extra = [x.split(":") for x in a.extra if ":" in x]
     if not acquire_lock(LOCK):
         print("== 巡检跳过：另一份巡检在跑（文件锁持有中）==")
