@@ -6,7 +6,7 @@
 
 [![Made with MoonBit](https://img.shields.io/badge/MoonBit-0.1.20261207-blue)](https://www.moonbitlang.com)
 [![License](https://img.shields.io/badge/License-Apache--2.0-green)](./LICENSE)
-[![Tests](https://img.shields.io/badge/tests-2204%2F2204-brightgreen)](./src)
+[![Tests](https://img.shields.io/badge/tests-2241%2F2241-brightgreen)](./src)
 [![CI](https://github.com/vicTop-cw/FIST-Mbt/actions/workflows/ci.yml/badge.svg)](https://github.com/vicTop-cw/FIST-Mbt/actions) (js ×2 + native)
 
 **FIST-Mbt** is an **AI commander task-orchestration foundation** rewritten in **pure MoonBit** and exposed as an **MCP Server** — not another agent framework, but an autonomous system that keeps itself moving: the full lifecycle `publish → claim → plan → execute → submit → verify → archive`, plus self-driving review loops, DGM evolution sampling, Omega strong verification, and cross-process watchdog — all surfaced as **198 MCP tools** to any MCP client (Claude Desktop / Cursor / a custom JSON-RPC client).
