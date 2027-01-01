@@ -13,22 +13,25 @@
 test "laya_python_cmd 诊断：env 读取 → 路径拼接 → path_exists → 返回" {
   let local_opt = @env.get_env_var("LOCALAPPDATA")
   println("diag[1] LOCALAPPDATA 可读: \{local_opt is Some(_)}")
-  let local = match local_opt {
-    Some(v) => v
-    None => {
-      println("diag[2] LOCALAPPDATA 缺失 ⇒ 探测走 PATH 兜底")
-      abort("diag: LOCALAPPDATA 缺失")
+  match local_opt {
+    Some(v) => {
+      // Windows 面全链诊断：官方安装路径探测 → 与 laya_python_cmd 优先级对表
+      let cand = v + "\\Programs\\Python\\Python313\\python.exe"
+      println("diag[2] cand=\{cand}")
+      let exists = @fs.path_exists(cand)
+      println("diag[3] path_exists(\{cand}) = \{exists}")
+      println("diag[4] laya_python_cmd() = \{laya_python_cmd()}")
+      if exists {
+        assert_eq(laya_python_cmd(), cand)
+      } else {
+        assert_eq(laya_python_cmd(), "python")
+      }
     }
-  }
-  let cand = local + "\\Programs\\Python\\Python313\\python.exe"
-  println("diag[2] cand=\{cand}")
-  let exists = @fs.path_exists(cand)
-  println("diag[3] path_exists(\{cand}) = \{exists}")
-  println("diag[4] laya_python_cmd() = \{laya_python_cmd()}")
-  if exists {
-    assert_eq(laya_python_cmd(), cand)
-  } else {
-    assert_eq(laya_python_cmd(), "python")
+    None => {
+      // 非 Windows（CI Linux）：LOCALAPPDATA 必缺 ⇒ 断言 PATH 兜底语义本身
+      println("diag[2] LOCALAPPDATA 缺失 ⇒ 断言 PATH 兜底行为")
+      assert_eq(laya_python_cmd(), "python")
+    }
   }
 }
 
