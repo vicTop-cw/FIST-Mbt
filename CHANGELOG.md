@@ -47,6 +47,9 @@ AIGC:
 - **双远端同步**：GitHub（vicTop-cw/FIST-Mbt）+ GitCode（VictorTop/Fist-Mbt）
 - **tag 锚点**：`v0.3.18`（本地 + 双远端）
 - **单枚 js 产物**：asset 仅含 js 目标产物（native 产物受 BUG-527 上游缺陷阻塞，待 moon#2710 回复）
+- **GitHub Release**：published=2027-01-01T07:57:35Z，asset=fist-mbt-js-v0.3.18.zip（989381 bytes，release run 53109793722 绿）
+- **mooncakes**：0.3.18 同号同码（registry Latest 实测确认）
+- **CI 既有红面（非本版引入）**：三臂红（native Test / js-ubuntu R119 读数守卫 / js-windows Test）为延续面（15 连红横跨 2026-12-30 起多人提交，与 v0.3.18 提交内容无关）；发布链 release.yml 独立绿
 
 ## v0.3.17 (事件驱动编排全链落地 + 工具发现面 + longrun 核心实现) - 2026-12-14
 
