@@ -236,7 +236,7 @@ QUICKSTART_DOCS = ["README.md", "README_EN.md"]
 #
 # ⚠️ **只许下调**：删豁免（因为文档已改对）时把本值同步改小。
 #    **要上调必须写明理由**：这个数为什么**必须**是历史数（不是「我懒得改文档」）。
-EXEMPT_CEILING = 33
+EXEMPT_CEILING = 32
 EXEMPT = [
     ("docs/deliverable.md", "233", "R43 交付行的当轮实测数（交付清单逐行是各轮记录）"),
     ("docs/polish-plan.md", "148", "标题自述「初稿」的规划快照，描述的是当时的底子"),
@@ -331,9 +331,10 @@ EXEMPT = [
     ("docs/known-boundaries.md", "2067",
      "L95/L126 是 2026-10 冲刺期的**历史叙述快照**（「这些是最后冲刺阶段要补的硬伤」语境）——"
      "改写历史叙述等于伪造当时状态（判例-39 同型）"),
-    ("docs/AGENTS-mcp-inventory.md", "10",
-     "L92 `count_total=10+N` 是工具描述里的**自定义规则计数公式**（10=基础规则数）——判据窄口径误捕获面；"
-     "RX_TOTAL 前导排除只挡 `count_total=` 不挡裸 `total=10`（判据自述已预告此面，收窄正则留 owner）"),
+    # docs/AGENTS-mcp-inventory.md 的 `count_total=10+N` 不登记豁免：RX_TOTAL 前导排除
+    # 只挡 `count_total=` 不挡裸 `total=10` ⇒ 它**任何文档里都不命中**（实测 collect_claims=[]），
+    # 登记了必被 R4 判「豁免失效」。它是工具描述计数公式、根本不是测试总数声明，
+    # 正解是收窄正则（判据自述已预告「收窄正则留 owner」）而非养一条死豁免。
 ]
 
 # 历史记录类别：整路径豁免（按日期追加，改写即伪造历史）
@@ -850,6 +851,18 @@ def selftest() -> int:
         # 措辞要带测试语义关键词（窄口径 A 要求 `N/N` 同行出现「测试/全绿/通过/passed」），
         # 否则 collect_claims 根本收不到 ⇒ 声明白写、R4 恒红（实测踩过一次）。
         "scripts/README.md": "判例-25 的病历原文：快照停在测试 **1455/1455** 全绿，而现状 1457，判据却 PASS；另 `check_mcp_stdio_purity` 条目记 R33 那轮 `moon test` 1835/1835/0 全绿（病历读数）",
+        # 2027-01-01（run 1157 链 Test-count guard 收口）：本轮新登记的 6 条局部/跨仓豁免
+        # 必须在夹具里各有声明（R4 设计如此，见上各轮注释），否则 baseline-clean 恒红。
+        # 措辞按窄口径设计：warning-ledger 97 是 warnings 面量纲——`N/N` 必须紧跟测试语义词，
+        # 中间隔「= 100.0%（」会让 collect_claims 收不到（实测：「97/97 = 100.0%（…」→[]，
+        # 「97/97 测试面…」→[('97','N/N')]）；PLAN 655/83 是单包/跨仓读数（N/N 形）；
+        # known-boundaries 2067 是历史叙述（N 全绿 形）。
+        # docs/AGENTS-mcp-inventory 的 count_total=10 不写夹具：它任何文档都不命中（前导排除），
+        # 豁免已随 R4 死条目一并删除（见 EXEMPT 表注释）。
+        "docs/warning-ledger.md": "moon check 测试 warnings 面合计 97/97（check_warning_ledger 现算核对）",
+        "PLAN_DEP_REUSE_20261223.md": "门禁：moon test src/server 包级全绿（655/655 全绿，包级读数非全量总数）",
+        "PLAN_TRIGGER_ORCHESTRATION_20261224.md": "基线：vsql 包测试 83/83 全绿（跨仓读数，非本仓全量总数）",
+        "docs/known-boundaries.md": "moon test 全绿（2067 全绿）——2026-10 冲刺期历史叙述快照，红的是工程纪律面守卫",
         "docs/other.md": "无关文字：测试 105/104 是引文，1986/1997 是年份",
         "memory/2026-09-26.md": "当日记录写 406/406（历史面豁免）",
         "reports/2026-09-26-x.md": "报告写 406/406（历史面豁免）",
