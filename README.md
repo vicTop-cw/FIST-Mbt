@@ -24,7 +24,7 @@
 - **Native 目标**：系统 SQLite 开发库（`sqlite3.h` + `sqlite3.lib`）。一键装载：`pwsh ./scripts/native-env.ps1`；Windows 需 VS Build Tools，细节见 AGENTS.md「native 目标构建环境要求」。
 - **Windows 上跑 `moon test --target js`**：若 PATH 上的 `node` 是 `node.cmd` / `.bat` 垫片，测试参数经 `cmd.exe` 转发会吞掉引号（BUG-380）⇒ 用 `python scripts/moon_test_env.py --target js`（自动剔除垫片并注入 `MOONC_OVERRIDE`，同时绕开 moonc 的 `\\?\` 路径 ICE）。
 
-> **JS 后端**：`moon test --target js` = **2204/2204**（2026-12-25 本机实测；权威稳定门槛 = JS 后端）。
+> **JS 后端**：`moon test --target js` = **2241/2241**（2027-01-01 本机实测；权威稳定门槛 = JS 后端）。
 > **Native 后端**：2026-10-01 在 WSL ubuntu-22.04 实测 `moon test --target native -j 1` = **572/572**（与 JS 同数，工作树含上几轮构建残留时）；
 > 同一 commit 的 `git archive HEAD` **干净树**上同一条命令必崩（native 测试二进制被信号打死），根因在依赖的 native FFI，
 > 见账本 BUG-133 与判据 `scripts/blackbox/e2e_native_heap_probe.py`；上一版这句写的是「native 未复跑」，就此作废。边界条款见 `AI-DEVELOPMENT-STANDARD.md` §7「已知边界」与 [`docs/known-boundaries.md`](docs/known-boundaries.md)（面向评审的完整自曝面）。
@@ -48,7 +48,7 @@ FIST-Mbt 的每个功能都有**四种调用形态**，核心逻辑**只写一�
 1. ✅ MCP 工具注册了？ → `server.mbt` instrumented_tool 块
 2. ✅ CLI 封装到位？ → `scripts/fist.py call <tool>` 或独立 `scripts/xxx.py`
 3. ✅ Skill 文档写了？ → `docs/xxx-skill.md`
-4. ✅ `moon test` 全绿？ → 2204/2204 零回归（`--target js`，2026-12-25 本机实测）
+4. ✅ `moon test` 全绿？ → 2241/2241 零回归（`--target js`，2027-01-01 本机实测）
 5. ✅ 交付物过 `output_validate` L4 硬门？ → verdict=pass
 6. ✅ README / AGENTS.md 计数同步？ → 工具数、测试数
 7. ✅ 插件态已重生成且与真源一致？ → `python scripts/gen_plugins.py && python scripts/check_plugin_sync.py`（cl7）

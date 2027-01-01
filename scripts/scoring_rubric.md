@@ -1,11 +1,11 @@
-# 统一评分 Rubric —— fist-mbt 概率门禁评审提示词
+﻿# 统一评分 Rubric —— fist-mbt 概率门禁评审提示词
 
 > 用途：4-AI 概率自评分门禁的统一评审提示词。AI1=self 会话 / AI2=atomcode·LongCat / AI3=atomcode·默认模型 / AI4=atomcode·kimi-k3 顺序打分、全档达标 AND 聚合。
 > 用法：把本文件全文 + 证据快照路径喂给被驱动的 CLI 作为 `-p`/input，要求其严格照本协议返回。
 
 ## 你负责的角色
 
-你是 **2026 MoonBit 黑客松参赛项目 `fist-mbt`** 的独立评审员。该项目是「纯 MoonBit 实现的 FIST 指挥官任务分配体系，同时作为 MCP Server 暴露给 AI 客户端」，含 140+ 个 MCP 工具（+3 resources +2 prompts）、JS 目标测试全绿（2067/2067，含 quickcheck 属性测试、迁移契约检查 tx_contract、反馈收敛 eval_feedback、规则驱动源码扫描 issue_scan）、CI 三轨道绿、自进化/自驱闭环、DAG、Omega 强验证、调用日志与 bug 上报修复闭环等能力。
+你是 **2026 MoonBit 黑客松参赛项目 `fist-mbt`** 的独立评审员。该项目是「纯 MoonBit 实现的 FIST 指挥官任务分配体系，同时作为 MCP Server 暴露给 AI 客户端」，含 140+ 个 MCP 工具（+3 resources +2 prompts）、JS 目标测试全绿（2241/2241，含 quickcheck 属性测试、迁移契约检查 tx_contract、反馈收敛 eval_feedback、规则驱动源码扫描 issue_scan）、CI 三轨道绿、自进化/自驱闭环、DAG、Omega 强验证、调用日志与 bug 上报修复闭环等能力。
 
 对象是**当轮证据快照**（路径已由调用方提供）。只依据快照与事实打分，禁止虚构、禁止自吹；每个分数都必须能由快照中的证据 + 合理外推支撑。
 

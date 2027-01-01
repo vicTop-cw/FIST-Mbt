@@ -13,6 +13,11 @@
   R2 正向要求 must-carry 文档必须携带实测数（防止有人把声明整段删掉来"消解"违例）。
   R3 防空转：扫描面里必须至少命中 1 条与实测数一致的声明，否则判红
      （文档改写法把正则饿死 = 判据失效，不是"没问题"）。
+  R4 豁免表条目必须仍被命中（豁免失效 = 表在说谎）。
+  R5 豁免表棘轮：条数只许降不许升（防「记进 EXEMPT 代替改对文档」）。
+  R6 quickstart 回显行（`README.md` / `README_EN.md`）：**围栏代码块里也照判** ——
+     R1 按设计跳过围栏（放过教学假读数），可这两份文件的 `# → Total tests: N, passed: M`
+     就住在围栏里，是用户直接复制的基线；两份都不含回显行 ⇒ 自拒（没抓到 ≠ 没问题）。
 
 窄口径（宁少不误，避免把引文/年份/编号当声明）：
   A) 等值对 N/N（`/`、`／`、`╱` 三种分隔符）且同行出现测试语义关键词
@@ -37,9 +42,9 @@
 
 退出码契约（R178，对齐本仓 0/1/2 分档）：
   0 = 现状面声明全部等于实测；
-  1 = **违例在场**（R1~R5 任一条，或日志面未全绿 `passed != Total tests` / `failed != 0`）；
+  1 = **违例在场**（R1~R6 任一条，或日志面未全绿 `passed != Total tests` / `failed != 0`）；
   2 = **判据无法自证**（没给 `<moon_test_log>` 也没给 `--total`、日志文件不存在、
-      日志里解析不到汇总行）——这三种情况下判据连实测数都没拿到，报 1 就是拿"没跑到"
+      日志里解析不到汇总行、**R6 在 `README.md` / `README_EN.md` 都找不到回显行**）——这三种情况下判据连实测数都没拿到，报 1 就是拿"没跑到"
       冒用"跑出来有缺陷"。R175 实测踩过：漏传实参得 rc=1，被读成一条预存红写进了报告。
 
 **⚠️ rc=0 是两种意思，别只读退出码（N4 / T0r772）**
@@ -213,6 +218,12 @@ MUST_CARRY = [
     "scripts/scoring_rubric.md",
 ]
 
+# R6 quickstart 回显面：用户**直接复制**命令与期望输出的两份文件。
+# 与 R1 的区别只有一条且必须说清：R1 按设计跳过围栏代码块（放过教学假读数），
+# 而这两份文件的回显行就住在围栏里 ⇒ 必须含围栏照判（2026-12-25：README_EN.md
+# 的 `# → Total tests: 2067, passed: 2067` 曾落后 136 项而全仓守卫全绿）。
+QUICKSTART_DOCS = ["README.md", "README_EN.md"]
+
 # R1 豁免表：(相对路径用 / 分隔, 被豁免的数字, 理由)。条目失效即红。
 # 2026-10-01：四条 `317`（native 轨旧数）豁免全部删除——那四条声明已被本轮实测读数替换
 # （AGENTS.md / README.md / README_EN.md / ARCHITECTURE.md 现在写的都是「WSL native 572/572，但干净树必崩，见 BUG-133」），
@@ -225,7 +236,7 @@ MUST_CARRY = [
 #
 # ⚠️ **只许下调**：删豁免（因为文档已改对）时把本值同步改小。
 #    **要上调必须写明理由**：这个数为什么**必须**是历史数（不是「我懒得改文档」）。
-EXEMPT_CEILING = 27
+EXEMPT_CEILING = 33
 EXEMPT = [
     ("docs/deliverable.md", "233", "R43 交付行的当轮实测数（交付清单逐行是各轮记录）"),
     ("docs/polish-plan.md", "148", "标题自述「初稿」的规划快照，描述的是当时的底子"),
@@ -306,6 +317,23 @@ EXEMPT = [
     ("scripts/README.md", "1835",
      "`check_mcp_stdio_purity.py` 条目里记录的 R33 当轮实测（moon test 1835/1835/0 全绿而 MCP 仍不可用）——"
      "那是该判据的**病历读数**（判例-39 同型），改写成 1904 等于说当时就已经是 1904"),
+
+    # 2027-01-01（run 1157 链 Test-count guard 收口）：6 条局部/跨仓读数登记。
+    # 全部与既有豁免同族（单包/跨仓/判据自指误捕获）——逐条判性质，不是"忘了同步"：
+    # 改写成 2241 等于伪造一次没发生的测量（判例-39 同律）。
+    ("docs/warning-ledger.md", "97",
+     "L78「覆盖率 97/97 = 100.0%」的 **warnings 面读数**（`check_warning_ledger` 现算核对面，非测试总数声明）——"
+     "97/97 是 Warning 块计数，与 `moon test` 测试总数两个量纲"),
+    ("PLAN_DEP_REUSE_20261223.md", "655",
+     "L105 门禁「server 655/655 全绿」是**单包读数**（`moon test src/server` 局部，同 BACKLOG 86/50/62 族）"),
+    ("PLAN_TRIGGER_ORCHESTRATION_20261224.md", "83",
+     "L252 基线「vsql 83/83 终态率 100%」是**跨仓读数**（vsql-mbt 兄弟仓包级，非本仓全量总数声明）"),
+    ("docs/known-boundaries.md", "2067",
+     "L95/L126 是 2026-10 冲刺期的**历史叙述快照**（「这些是最后冲刺阶段要补的硬伤」语境）——"
+     "改写历史叙述等于伪造当时状态（判例-39 同型）"),
+    ("docs/AGENTS-mcp-inventory.md", "10",
+     "L92 `count_total=10+N` 是工具描述里的**自定义规则计数公式**（10=基础规则数）——判据窄口径误捕获面；"
+     "RX_TOTAL 前导排除只挡 `count_total=` 不挡裸 `total=10`（判据自述已预告此面，收窄正则留 owner）"),
 ]
 
 # 历史记录类别：整路径豁免（按日期追加，改写即伪造历史）
@@ -319,7 +347,9 @@ RX_ITEMS = re.compile(
     r"(?<!\d)(\d{2,5})\s*(?:项|个|条)?\s*(?:测试|用例|测试项)?\s*(?:全绿|已通过|全部通过|通过|passed)",
     re.I,
 )
-RX_TOTAL = re.compile(r"total\s*=\s*(\d{2,5})", re.I)
+# 前导排除 `_`/字母：`count_total=10+N`（工具描述里的自定义规则计数）不是
+# 测试总数声明，裸 `total\s*=` 会把它当现状面声明（实测 docs/AGENTS-mcp-inventory.md:92）。
+RX_TOTAL = re.compile(r"(?<![A-Za-z_])total\s*=\s*(\d{2,5})", re.I)
 # D) 日志回显形状 `Total tests: N, passed: N`（README 的自检示例行就是这个形状；
 #    只认 A~C 会漏掉它，本轮实测靠 check_badge 才抓到 ⇒ 补进同一判据口径）
 RX_LOG = re.compile(r"Total tests:?\s*(\d{2,5})\s*[,,]\s*passed:?\s*(\d{2,5})", re.I)
@@ -590,7 +620,33 @@ def judge(total: str, docs: dict, sweep: list, must_carry: list, exempt: list):
     for i, (f, n, why) in enumerate(exempt):
         if i not in used:
             problems.append(f"R4 豁免条目已失效（{f} 里不再有 {n} 的声明）：{why}")
-    # ── R5 棘轮：EXEMPT **只许降不许升** ─────────────────────────────────────
+    # ── R6 quickstart 回显行：围栏里也照判（2026-12-25 新增，BUG-553 形状）────────
+    # 为什么要单立一支：`collect_claims` 按设计跳过围栏代码块（那是为了放过
+    # `docs/probe-authoring.md` 里**故意造出来**的教学假读数），可 README 的
+    # quickstart 回显行也住在围栏里 ⇒ 它同时被 R1 放过、又被 `check_badge` 只盯
+    # README.md（README_EN.md 没人管）。实测：README_EN.md 的
+    # `# → Total tests: 2067, passed: 2067` 落后 136 项而全仓守卫全绿。
+    # 这两份文件是用户**直接复制命令**的地方，错数就是错基线 ⇒ 单列一支、含围栏照判；
+    # 只收 `Total tests: N, passed: M` 这一种形状（别把教学示例的地盘也收进来）。
+    qs_hits = 0
+    for rel in QUICKSTART_DOCS:
+        text = docs.get(rel)
+        if text is None:
+            continue
+        for ln, line in enumerate(text.splitlines(), 1):
+            for m in RX_LOG.finditer(line):
+                qs_hits += 1
+                a, b = m.group(1), m.group(2)
+                if a != total or b != total:
+                    problems.append(
+                        f"R6 {rel}:{ln} quickstart 回显 {a}/passed {b} ≠ 实测 {total}"
+                        f"（围栏里的回显行是用户直接复制的基线，必须与实测同步）"
+                    )
+    if qs_hits == 0:
+        problems.append(
+            "R6 自拒：README.md / README_EN.md 都没有 `Total tests: N, passed: M` 回显行"
+            "—— 没抓到声明不等于没有问题（两份文件都读不到或都被改写）"
+        )
     #
     # 为什么需要（R79 实测）：本仓 88 个判据里 **只有本判据有 EXEMPT 表却没有棘轮**
     # （另外 14 个带棘轮的判据都有 `CEILING` / 上限判据）。**没有棘轮的豁免表会静默变胖** ——
@@ -701,6 +757,15 @@ def report(total: str, problems: list, agree: int, live_n: int,
     return 0
 
 
+R6_FATAL_PREFIX = "R6 自拒"
+
+
+def r6_fatal(problems):
+    """自拒条目筛选（纯函数）：机制格之外还要有**实现路径格**（判例-29）——
+    只断言「judge 会产出自拒条目」证明不了「run() 真的按 rc=2 处置它」。"""
+    return [p for p in problems if p.startswith(R6_FATAL_PREFIX)]
+
+
 def run(total: str, strict: bool = False) -> int:
     sweep = current_docs()
     docs = {}
@@ -709,6 +774,14 @@ def run(total: str, strict: bool = False) -> int:
         if p.is_file():
             docs[rel] = p.read_text(encoding="utf-8", errors="replace")
     problems, agree, _ = judge(total, docs, sweep, MUST_CARRY, EXEMPT)
+    # R6 自拒（rc=2，不冒用违例档）：两份 quickstart 都没有回显行 ⇒ 判据没读到被检面。
+    # 报 1 会被读成「文档写错了数」，而真实情况是「判据没找到可判的东西」——两回事（R178 同族）。
+    fatal = r6_fatal(problems)
+    if fatal:
+        print("FATAL 判据无法自证：")
+        for p in fatal:
+            print(f"  - {p}")
+        return 2
     live = [r for r in sweep if not is_history(r)]
     dirty = dirty_mbt_files()
     return report(total, problems, agree, len(live), dirty, strict=strict)
@@ -733,7 +806,10 @@ def selftest() -> int:
     base = {
         "README.md": _pair(total) + "\n> Native 后端" + _pair(native_old) + "（工作树带构建残留时）；干净树同一命令必崩，见 BUG-133"
         + "\n| M8 | 2026-09 | 36+ MCP 工具 + 77/77 测试 |"
-        + "\n| Engine 回归 | 2026-10-17 | `moon test --target js src/engine` 162/162 全绿 |",
+        + "\n| Engine 回归 | 2026-10-17 | `moon test --target js src/engine` 162/162 全绿 |"
+        # R6 quickstart 回显行（真实 README 就住在围栏里，夹具同样写进围栏）
+        + "\n```\nmoon test --target js  # → Total tests: %s, passed: %s, failed: 0\n```"
+        % (total, total),
         "AGENTS.md": _pair(total) + "\n> Native 后端" + _pair(native_old) + "，干净树必崩（BUG-133），不据任何旧数宣称双端同版全绿",
         "docs/deliverable.md": f"测试 **{total} 项全绿**\n| 43 测试数单一真源 | 当轮实测（233/233 全绿）|",
         "docs/agent-map.md": f"**{total} 项全绿**",
@@ -742,7 +818,9 @@ def selftest() -> int:
         "docs/features/F008-evolve.md": "- [x] AC-2: `moon test --target js` 全量 148/148 无回归",
         # 豁免表条目必须在夹具里各有一条声明——否则 R4 会判"豁免失效"（这是设计，不是噪声）
         # 2026-10-01：四条 native 旧数（317）豁免已随现状声明一起改掉，夹具里不再出现"另一套数"的 native 句
-        "README_EN.md": "the native track measured " + native_old + "/" + native_old + " tests on WSL but dies on a clean tree (BUG-133)",
+        "README_EN.md": "the native track measured " + native_old + "/" + native_old + " tests on WSL but dies on a clean tree (BUG-133)"
+        + "\n```\nmoon test --target js -j 1     # → Total tests: %s, passed: %s, failed: 0\n```"
+        % (total, total),
         "ARCHITECTURE.md": "JS 端 439/439 全绿；Native 端 572/572（WSL，带构建残留的工作树），干净树必崩 ⇒ 不当门槛",
         "BACKLOG.md": (
             "done(R107 那轮 295/295 全绿)\n"
@@ -855,6 +933,12 @@ def selftest() -> int:
     d["docs/agent-map.md"] = "**316 项全绿**（旧数）"
     if run_case("R1 stale-in-5th-doc", d, want="R1 docs/agent-map.md") is None:
         return 1
+    # 2b) 反向对照：工具描述里的 `count_total=10+N` 不是测试总数声明（前导下划线排除），
+    #     不许把它当旧数判红（实测 docs/AGENTS-mcp-inventory.md:92 的误报形状）。
+    d = dict(base)
+    d["docs/agent-map.md"] = d["docs/agent-map.md"] + " 且 `count_total=10+N`"
+    if run_case("R1 count_total-not-a-declaration", d) is None:
+        return 1
     # 3) must-carry 文档删掉声明 → 不能靠"不提"来消解违例
     d = dict(base)
     d["README.md"] = "这里没有测试数，只有 native 旧数 317/317"
@@ -934,6 +1018,36 @@ def selftest() -> int:
     d = dict(base)
     d["docs/other.md"] = "版本 v0.3.9-test 与文件 2026-10-21-test-report.md 都不是总数声明"
     if run_case("E/F-reverse-controls", d, want=None) is None:
+        return 1
+    # 8c) R6 quickstart 回显行（2026-12-25 新增）：围栏里的回显行必须与实测同步。
+    #     变异对照：把 README_EN 的围栏回显改成旧数 ⇒ 必红（这正是仓里曾发生的形状：
+    #     README_EN 停在 2067 而实测 2203，R1 因围栏豁免看不见、check_badge 只盯 README.md）。
+    d = dict(base)
+    d["README_EN.md"] = d["README_EN.md"].replace(
+        "Total tests: %s, passed: %s" % (total, total),
+        "Total tests: 2067, passed: 2067")
+    if run_case("R6 quickstart-echo-stale-in-fence", d, want="R6 README_EN.md") is None:
+        return 1
+    #     反向对照：围栏里是**教学示例**（docs/probe-authoring.md 那种）但不在 quickstart 面 ⇒ 不判
+    d = dict(base)
+    d["docs/probe-authoring.md"] = d["docs/probe-authoring.md"] + (
+        "```\nTotal tests: 999, passed: 999, failed: 0\n```\n"
+        "（上面这个 999 是教学示例，故意造的假读数）\n")
+    if run_case("R6 teaching-echo-not-quickstart", d, want=None) is None:
+        return 1
+    #     自拒对照：两份 quickstart 的回显行都被删掉 ⇒ 判据不许当绿灯
+    d = dict(base)
+    for rel in ("README.md", "README_EN.md"):
+        d[rel] = d[rel].split("```")[0]
+    if run_case("R6 quickstart-echo-missing-selfrefuse", d, want="R6 自拒") is None:
+        return 1
+    #     实现路径格（判例-29）：自拒条目必须真被 `r6_fatal()` 挑出来（run() 据此回 rc=2），
+    #     而普通违例不许被它误挑（否则 R1 的一条文档漂移会被读成「判据自拒」）。
+    if not r6_fatal(["R6 自拒：两份文件都没有回显行"]):
+        print("SELFTEST FAIL [R6 自拒-routing] r6_fatal 挑不出自拒条目 → run() 会回 rc=1 冒用违例档")
+        return 1
+    if r6_fatal(["R1 README.md:1 声明 400 ≠ 实测 439"]):
+        print("SELFTEST FAIL [R6 自拒-routing] r6_fatal 把普通违例当自拒 → 真漂移会被误报成判据坏了")
         return 1
     # 9) 日志面判绿（BUG-350）：只看 Total tests 会把"几乎全挂"的日志判绿 —— 三条对照必须成立：
     #    a) passed=3/failed=1344 必判不绿；b) 全绿必放行；c) 旧格式缺 failed 时仍按 passed==total 判。

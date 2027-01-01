@@ -239,6 +239,8 @@ jobs:
 
       - name: Test-count single-source guard (全量现状面测试总数==实测 + 豁免有效性)
         shell: bash
+        # position-why: 本格读的是 :185 `Test (js)` tee 出来的 /tmp/moon_test.log，必须排在那一步之后；
+        #              它落在 Migrate 之后是这条数据依赖的连带，不是位置纪律失守（BUG-508 施工记录）。
         run: python3 scripts/check_test_sync.py /tmp/moon_test.log
 
       - name: Test-count guard selftest (BUG-50：判据必须先证明自己会红)
