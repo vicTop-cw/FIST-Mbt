@@ -663,6 +663,11 @@ fn SqliteStore::create_schema(self : SqliteStore) -> Bool {
     // 聊天消息账本（定案 M1）：@ 才回裁决在写入路径定（mentions=解析出的 @ 目标，
     // delivered=mentions 非空即 1；msg_id 自增 = history 的翻页游标）。
     "CREATE TABLE IF NOT EXISTS chat_messages (msg_id INTEGER PRIMARY KEY AUTOINCREMENT, group_id TEXT NOT NULL, sender TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', mentions TEXT NOT NULL DEFAULT '[]', delivered INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT '')",
+    // 聊天待结构化队列（定案 M2）：chat_to_task 未命中模板 ⇒ NeedLLM 显式留痕（status=pending），
+    // 编排层 LLM 抽取回填后 chat_struct_resolve 标 structured / 弃置 discarded——
+    // 「LLM 兜底失败 → 显式待结构化态留群账本，绝不静默降级成空任务」的持久载体。
+    // 写入点：store_chat.mbt 的 chat_pending_insert（check_store_tables_wired 口径）。
+    "CREATE TABLE IF NOT EXISTS chat_pending_struct (pending_id INTEGER PRIMARY KEY AUTOINCREMENT, group_id TEXT NOT NULL, msg_id INTEGER NOT NULL DEFAULT 0, hint TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', task_title TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '')",
   ]
   match self.db {
     None => false

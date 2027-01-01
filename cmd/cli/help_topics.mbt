@@ -10,7 +10,7 @@ pub fn list_topics() -> String {
   let v = FIST_VERSION
   "FIST-Mbt Help  v" +
   v +
-  "  (204 MCP tools)\n" +
+  "  (206 MCP tools)\n" +
   "\n" +
   "Usage: fist help <topic>\n" +
   "Topics: overview / cli / tools / mcp / plugins / install\n" +
@@ -25,7 +25,7 @@ pub fn help_overview() -> String {
   " ===\n" +
   "\n" +
   "Pure MoonBit AI commander orchestration, exposed as MCP Server.\n" +
-  "204 MCP tools / 3 resources / 2 prompts.\n" +
+  "206 MCP tools / 3 resources / 2 prompts.\n" +
   "\n" +
   "Lifecycle: publish -> plan -> claim -> execute -> submit -> verify -> archive\n" +
   "Self-drive: selfdrive_init -> review -> publish_next -> triage\n" +
@@ -57,7 +57,7 @@ pub fn help_tools() -> String {
   let v = FIST_VERSION
   "=== " +
   v +
-  "  204 MCP tools (20 groups) ===\n" +
+  "  206 MCP tools (20 groups) ===\n" +
   "\n" +
   "  [Lifecycle 14] publish publish_parallel plan claim execute submit verify reject retry pause resume reopen_task archive delete\n" +
   "  [Query 5] list get task_events task_query task_stats\n" +

@@ -124,6 +124,17 @@ pub struct ChatMessageRecord {
   created_at : String
 }
 
+pub struct ChatPendingStructRecord {
+  pending_id : Int32
+  group_id : String
+  msg_id : Int32
+  hint : String
+  status : String
+  task_title : String
+  created_at : String
+  resolved_at : String
+}
+
 pub struct ExecutionRecord {
   id : String
   task_id : String
@@ -321,6 +332,10 @@ pub fn SqliteStore::chat_group_list(Self) -> Array[ChatGroupRecord]
 pub fn SqliteStore::chat_group_upsert(Self, group_id~ : String, title~ : String, members~ : String, created_by~ : String, created_at~ : String, updated_at~ : String) -> Result[Unit, String]
 pub fn SqliteStore::chat_message_insert(Self, group_id~ : String, sender~ : String, content~ : String, mentions~ : String, delivered~ : Int32, created_at~ : String) -> Result[Int32, String]
 pub fn SqliteStore::chat_message_list(Self, group_id~ : String, since_id~ : Int32, limit~ : Int32) -> Array[ChatMessageRecord]
+pub fn SqliteStore::chat_pending_get(Self, Int32) -> ChatPendingStructRecord?
+pub fn SqliteStore::chat_pending_insert(Self, group_id~ : String, msg_id~ : Int32, hint~ : String, created_at~ : String) -> Result[Int32, String]
+pub fn SqliteStore::chat_pending_list(Self, status~ : String) -> Array[ChatPendingStructRecord]
+pub fn SqliteStore::chat_pending_mark(Self, pending_id~ : Int32, status~ : String, task_title~ : String, resolved_at~ : String) -> Result[Unit, String]
 pub fn SqliteStore::clear(Self) -> Unit
 pub fn SqliteStore::close(Self) -> Unit
 pub fn SqliteStore::count_executions(Self, String) -> (Int32, Int32)

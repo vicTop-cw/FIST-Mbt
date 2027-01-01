@@ -7,7 +7,7 @@
 
 ## MCP Server
 
-本项目通过 `.mcp.json` 暴露 `fist-mbt` MCP Server（**204 个 MCP 工具** + 3 resources + 2 prompts）：
+本项目通过 `.mcp.json` 暴露 `fist-mbt` MCP Server（**206 个 MCP 工具** + 3 resources + 2 prompts）：
 
 ### 生命周期（14）
 | 工具 | 说明 |
@@ -299,13 +299,15 @@
 | `agent_service_list` | 服务矩阵清单 |
 | `agent_service_revoke` | 撤销注册（须先 stop） |
 
-### 聊天群（4，`src/server/server.mbt` 真源，群聊 GUI 定案 M1）
+### 聊天群（6，`src/server/server.mbt` 真源，群聊 GUI 定案 M1+M2）
 | 工具 | 说明 |
 |---|---|
 | `chat_group_create` | 登记聊天群（chat_groups 表；name 经 safe_ns 消毒作 group_id；已存在拒绝重建；members 可选初始成员数组） |
 | `chat_group_member_add` | 往群加成员（幂等：已在群原样回执；members JSON 列容错解析，损坏列可经追加重建） |
 | `chat_group_send` | 发一条群消息（落 chat_messages 账本 + @ 才回裁决：服务端解析 `@<成员>`，须群内成员且边界完整匹配防前缀/邮箱误报；mentions 非空 ⇒ delivered=1，无 @ ⇒ 静默 delivered=0） |
 | `chat_group_history` | 读群消息（msg_id 升序翻页；since_id 游标续读 + limit 单页上限 1~500 默认 50；返回 next_since_id 供续读） |
+| `chat_to_task` | 聊天消息→结构化任务转换（模板路由三态：唯一模板命中⇒确定性任务草稿 hit；未命中⇒写 chat_pending_struct 留痕并返回 need_llm+pending_id，编排层执行 LLM 兜底后走 chat_struct_resolve 回填；多模板命中⇒ambiguous 列表。templates 参数注入覆盖，缺省用内置通用模板——业务模板不硬编码进引擎） |
+| `chat_struct_resolve` | 待结构化留痕的 LLM 抽取回填（入池前格式校验层：title 非空非占位符/priority ∈ low/medium/high/ns 过 safe_ns；过⇒标 structured 返回任务草稿 JSON，不过⇒回执 invalid 留痕保持 pending） |
 
 ### 长程接力 · checkpoint / baton / resume / guard（4，T0r53 P0 + T0r54/T0r56 P1，提案方案 C · D1=A / D2=C / D3=A）
 

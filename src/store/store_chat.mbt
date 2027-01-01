@@ -273,3 +273,190 @@ pub fn SqliteStore::chat_message_list(
     }
   }
 }
+
+///|
+/// `chat_pending_struct` 表的一行（定案 M2：待结构化队列）。
+/// `hint` 为 LLM 抽取提示；`task_title` 在回填成功后记录草稿标题（未回填为空串）；
+/// `status` ∈ pending / structured / discarded——LLM 兜底失败的显式留痕态。
+pub struct ChatPendingStructRecord {
+  pending_id : Int32
+  group_id : String
+  msg_id : Int32
+  hint : String
+  status : String
+  task_title : String
+  created_at : String
+  resolved_at : String
+}
+
+///|
+/// 登记一条待结构化留痕并回读自增 pending_id（与 chat_message_insert 同形态）。
+pub fn SqliteStore::chat_pending_insert(
+  self : SqliteStore,
+  group_id~ : String,
+  msg_id~ : Int32,
+  hint~ : String,
+  created_at~ : String,
+) -> Result[Int32, String] {
+  match self.db {
+    None => Err("sqlite store 未打开")
+    Some(db) => {
+      let sql = "INSERT INTO chat_pending_struct (group_id, msg_id, hint, status, task_title, created_at, resolved_at) VALUES (?, ?, ?, 'pending', '', ?, '')"
+      match db.prepare(sql) {
+        None => Err("chat_pending_insert prepare failed")
+        Some(stmt) => {
+          ignore(
+            stmt.bind(
+              1,
+              @sqlite.SqlValue::Text(@encoding.encode(UTF8, group_id)),
+            ),
+          )
+          ignore(stmt.bind(2, @sqlite.SqlValue::Int(msg_id)))
+          ignore(
+            stmt.bind(3, @sqlite.SqlValue::Text(@encoding.encode(UTF8, hint))),
+          )
+          ignore(
+            stmt.bind(
+              4,
+              @sqlite.SqlValue::Text(@encoding.encode(UTF8, created_at)),
+            ),
+          )
+          let ok = stmt.execute()
+          stmt.finalize()
+          if !ok {
+            return Err("chat_pending_insert execute failed")
+          }
+          match db.prepare("SELECT MAX(pending_id) FROM chat_pending_struct") {
+            None => Err("chat_pending_insert 回读 pending_id 失败")
+            Some(stmt2) => {
+              let id = if stmt2.step() { stmt2.column_int(0) } else { 0 }
+              stmt2.finalize()
+              Ok(id)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+/// 按 pending_id 取待结构化行；未命中返回 None。
+pub fn SqliteStore::chat_pending_get(
+  self : SqliteStore,
+  pending_id : Int32,
+) -> ChatPendingStructRecord? {
+  match self.db {
+    None => None
+    Some(db) => {
+      let sql = "SELECT pending_id, group_id, msg_id, hint, status, task_title, created_at, resolved_at FROM chat_pending_struct WHERE pending_id = ?"
+      match db.prepare(sql) {
+        None => None
+        Some(stmt) => {
+          ignore(stmt.bind(1, @sqlite.SqlValue::Int(pending_id)))
+          if stmt.step() {
+            let rec = ChatPendingStructRecord::{
+              pending_id: stmt.column_int(0),
+              group_id: str_from_bytes(stmt.column_text(1)),
+              msg_id: stmt.column_int(2),
+              hint: str_from_bytes(stmt.column_text(3)),
+              status: str_from_bytes(stmt.column_text(4)),
+              task_title: str_from_bytes(stmt.column_text(5)),
+              created_at: str_from_bytes(stmt.column_text(6)),
+              resolved_at: str_from_bytes(stmt.column_text(7)),
+            }
+            stmt.finalize()
+            Some(rec)
+          } else {
+            stmt.finalize()
+            None
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+/// 待结构化清单（pending_id 升序）：`status` 空串 = 全部，否则按状态过滤。
+pub fn SqliteStore::chat_pending_list(
+  self : SqliteStore,
+  status~ : String,
+) -> Array[ChatPendingStructRecord] {
+  let out : Array[ChatPendingStructRecord] = []
+  match self.db {
+    None => out
+    Some(db) => {
+      let sql = "SELECT pending_id, group_id, msg_id, hint, status, task_title, created_at, resolved_at FROM chat_pending_struct ORDER BY pending_id ASC"
+      match db.prepare(sql) {
+        None => out
+        Some(stmt) => {
+          while stmt.step() {
+            let rec = ChatPendingStructRecord::{
+              pending_id: stmt.column_int(0),
+              group_id: str_from_bytes(stmt.column_text(1)),
+              msg_id: stmt.column_int(2),
+              hint: str_from_bytes(stmt.column_text(3)),
+              status: str_from_bytes(stmt.column_text(4)),
+              task_title: str_from_bytes(stmt.column_text(5)),
+              created_at: str_from_bytes(stmt.column_text(6)),
+              resolved_at: str_from_bytes(stmt.column_text(7)),
+            }
+            // 状态过滤在应用层做（pending 量级 = 未命中消息数，全扫代价可忽略）
+            if status == "" || rec.status == status {
+              out.push(rec)
+            }
+          }
+          stmt.finalize()
+          out
+        }
+      }
+    }
+  }
+}
+
+///|
+/// 标记待结构化行的终态（structured / discarded）：回填成功记 task_title。
+/// 已终态行再标 → 覆盖（调用方 server 层负责拒绝已 structured 的重复回填）。
+pub fn SqliteStore::chat_pending_mark(
+  self : SqliteStore,
+  pending_id~ : Int32,
+  status~ : String,
+  task_title~ : String,
+  resolved_at~ : String,
+) -> Result[Unit, String] {
+  match self.db {
+    None => Err("sqlite store 未打开")
+    Some(db) => {
+      let sql = "UPDATE chat_pending_struct SET status = ?, task_title = ?, resolved_at = ? WHERE pending_id = ?"
+      match db.prepare(sql) {
+        None => Err("chat_pending_mark prepare failed")
+        Some(stmt) => {
+          ignore(
+            stmt.bind(1, @sqlite.SqlValue::Text(@encoding.encode(UTF8, status))),
+          )
+          ignore(
+            stmt.bind(
+              2,
+              @sqlite.SqlValue::Text(@encoding.encode(UTF8, task_title)),
+            ),
+          )
+          ignore(
+            stmt.bind(
+              3,
+              @sqlite.SqlValue::Text(@encoding.encode(UTF8, resolved_at)),
+            ),
+          )
+          ignore(stmt.bind(4, @sqlite.SqlValue::Int(pending_id)))
+          let ok = stmt.execute()
+          stmt.finalize()
+          if ok {
+            Ok(())
+          } else {
+            Err("chat_pending_mark execute failed")
+          }
+        }
+      }
+    }
+  }
+}

@@ -9426,6 +9426,185 @@ pub async fn run_server() -> Unit {
       )
     },
   )
+  // ── 聊天群定案 M2：消息→结构化任务转换（模板路由三态 + 待结构化留痕）──────────
+  s1 = instrumented_tool(
+    s1,
+    "chat_to_task",
+    "**聊天群定案 M2 to_task**：模板路由三态转换（裁决 4 混合转换的「模板路由」半）。唯一模板命中 ⇒ 确定性任务草稿(hit)；未命中 ⇒ 写待结构化留痕并返回 need_llm+pending_id（编排层执行 LLM 兜底后走 chat_struct_resolve 回填——「LLM 兜底失败 ⇒ 显式待结构化态留群账本，绝不静默降级成空任务」）；多模板命中 ⇒ ambiguous 列表（编排层收窄模板后重试，不写留痕）。业务模板不硬编码进引擎：templates 参数注入覆盖，缺省用内置通用模板。参数：group_id(必填)、content(必填)、msg_id(可选，need_llm 留痕随行落库)、templates(可选数组)。返回 {verdict, ...}：hit 带 task{title,description,priority,source_kind}；need_llm 带 pending_id/hint/model_hint；ambiguous 带 matched[]。",
+    chat_to_task_schema(),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let group_id = get_str(args, "group_id", default="")
+      if group_id.is_empty() {
+        return Err(@mcp_types.ToolError("chat_to_task: group_id 必填"))
+      }
+      let content = get_str(args, "content", default="")
+      if content.is_empty() {
+        return Err(@mcp_types.ToolError("chat_to_task: content 必填"))
+      }
+      if engine.chat_group_get(group_id) is None {
+        return Err(
+          @mcp_types.ToolError("chat_to_task: 群不存在：" + group_id),
+        )
+      }
+      let msg_id = get_int(args, "msg_id", default=0)
+      let tarr = get_array(args, "templates")
+      let templates = if tarr.length() > 0 {
+        chat_templates_parse(tarr)
+      } else {
+        @engine.chat_default_templates()
+      }
+      match @engine.chat_to_task(content~, templates~) {
+        @engine.ChatTaskHit(d) =>
+          Ok(
+            @mcp.ToolResult::text(
+              Json::object({
+                "verdict": Json::string("hit"),
+                "group_id": Json::string(group_id),
+                "task": chat_task_draft_to_json(d),
+              }).stringify(),
+            ),
+          )
+        @engine.ChatTaskNeedLlm(hint) =>
+          match
+            engine.chat_pending_insert(
+              group_id~,
+              msg_id~,
+              hint~,
+              created_at=now_default(),
+            ) {
+            Err(e) => Err(@mcp_types.ToolError("chat_to_task: " + e))
+            Ok(pid) =>
+              Ok(
+                @mcp.ToolResult::text(
+                  Json::object({
+                    "verdict": Json::string("need_llm"),
+                    "pending_id": Json::number(pid.to_double()),
+                    "group_id": Json::string(group_id),
+                    "msg_id": Json::number(msg_id.to_double()),
+                    "hint": Json::string(hint),
+                    "model_hint": Json::string(
+                      "编排层请调 model_route 工具（project_dir 必填，dry_run=true 只问不消耗）获取免费档模型；LLM 抽取结果走 chat_struct_resolve 回填",
+                    ),
+                  }).stringify(),
+                ),
+              )
+          }
+        @engine.ChatTaskAmbiguous(titles) => {
+          let items : Array[Json] = []
+          for t in titles {
+            items.push(Json::string(t))
+          }
+          Ok(
+            @mcp.ToolResult::text(
+              Json::object({
+                "verdict": Json::string("ambiguous"),
+                "group_id": Json::string(group_id),
+                "matched": Json::array(items),
+                "note": Json::string(
+                  "多模板同时命中：收窄 templates 或改写消息后重试；本态不写留痕",
+                ),
+              }).stringify(),
+            ),
+          )
+        }
+      }
+    },
+  )
+  s1 = instrumented_tool(
+    s1,
+    "chat_struct_resolve",
+    "**聊天群定案 M2 struct_resolve**：待结构化留痕的 LLM 抽取回填（入池前格式校验层）。校验过 ⇒ 标 structured 并返回任务草稿 JSON（编排层拿去走 publish 入池，claim→execute 链由既有 audit_execute_gate 预执行审计门兜底）；校验不过 ⇒ 回执 invalid（留痕保持 pending，可改后重试）。参数：pending_id(必填)、task(必填，LLM 抽取的任务 JSON 字符串：title 必填非占位符、ns 必填 [A-Za-z0-9_-]、priority ∈ low/medium/high、depends_on 可选字符串数组)。返回 {verdict: structured|invalid, ...}。",
+    chat_struct_resolve_schema(),
+    async fn(args : Json) -> Result[@mcp.ToolResult, @mcp_types.MCPError] {
+      let pending_id = get_int(args, "pending_id", default=0)
+      if pending_id < 1 {
+        return Err(
+          @mcp_types.ToolError(
+            "chat_struct_resolve: pending_id 必填（≥1）",
+          ),
+        )
+      }
+      let task_str = get_str(args, "task", default="")
+      if task_str.is_empty() {
+        return Err(@mcp_types.ToolError("chat_struct_resolve: task 必填"))
+      }
+      let pending = match engine.chat_pending_get(pending_id) {
+        None =>
+          return Err(
+            @mcp_types.ToolError(
+              "chat_struct_resolve: 留痕不存在：" + pending_id.to_string(),
+            ),
+          )
+        Some(p) => p
+      }
+      if pending.status != "pending" {
+        return Err(
+          @mcp_types.ToolError(
+            "chat_struct_resolve: 留痕已终态 [" +
+            pending.status +
+            "]，拒绝重复回填",
+          ),
+        )
+      }
+      let parsed = @mcp.parse_json(task_str) catch {
+        _ =>
+          return Err(
+            @mcp_types.ToolError("chat_struct_resolve: task 不是合法 JSON"),
+          )
+      }
+      let title = get_str(parsed, "title", default="")
+      let ns = get_str(parsed, "ns", default="")
+      let prio = get_str(parsed, "priority", default="medium")
+      let depends : Array[Json] = get_array(parsed, "depends_on")
+      match @engine.chat_struct_validate(title~, ns~, priority=prio) {
+        Err(e) =>
+          Ok(
+            @mcp.ToolResult::text(
+              Json::object({
+                "verdict": Json::string("invalid"),
+                "pending_id": Json::number(pending_id.to_double()),
+                "error": Json::string(e),
+              }).stringify(),
+            ),
+          )
+        Ok(_) => {
+          let dl : Array[Json] = []
+          for d in depends {
+            match d {
+              String(s) => if !s.is_empty() { dl.push(Json::string(s)) }
+              _ => ()
+            }
+          }
+          match
+            engine.chat_pending_mark(
+              pending_id~,
+              status="structured",
+              task_title=title,
+              resolved_at=now_default(),
+            ) {
+            Err(e) => Err(@mcp_types.ToolError("chat_struct_resolve: " + e))
+            Ok(_) =>
+              Ok(
+                @mcp.ToolResult::text(
+                  Json::object({
+                    "verdict": Json::string("structured"),
+                    "pending_id": Json::number(pending_id.to_double()),
+                    "group_id": Json::string(pending.group_id),
+                    "msg_id": Json::number(pending.msg_id.to_double()),
+                    "task": Json::object({
+                      "title": Json::string(title),
+                      "ns": Json::string(ns),
+                      "priority": Json::string(prio),
+                      "depends_on": Json::array(dl),
+                    }),
+                  }).stringify(),
+                ),
+              )
+          }
+        }
+      }
+    },
+  )
   // ── BUG-430 / S3 第四段：公钥登记（让 agent 真的能通过挑战认证）──────────
   s1 = instrumented_tool(
     s1,

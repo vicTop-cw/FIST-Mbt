@@ -55,7 +55,13 @@ pub fn ch_desc(String, String, String) -> String
 
 pub fn challenge_strategies() -> Array[String]
 
+pub fn chat_default_templates() -> Array[ChatTaskTemplate]
+
 pub fn chat_resolve_mentions(String, Array[String]) -> Array[String]
+
+pub fn chat_struct_validate(title~ : String, ns~ : String, priority~ : String) -> Result[Unit, String]
+
+pub fn chat_to_task(content~ : String, templates~ : Array[ChatTaskTemplate]) -> ChatTaskVerdict
 
 pub fn check_scope_permission(String, String) -> ScopeVerdict
 
@@ -169,6 +175,26 @@ pub fn AuthMode::not_equal(Self, Self) -> Bool
 pub fn AuthMode::to_repr(Self) -> @debug.Repr
 pub fn AuthMode::to_string(Self) -> String
 
+pub struct ChatTaskDraft {
+  title : String
+  description : String
+  priority : String
+  source_kind : String
+}
+
+pub(all) struct ChatTaskTemplate {
+  kind : String
+  keywords : Array[String]
+  title : String
+  priority : String
+}
+
+pub enum ChatTaskVerdict {
+  ChatTaskHit(ChatTaskDraft)
+  ChatTaskNeedLlm(String)
+  ChatTaskAmbiguous(Array[String])
+}
+
 #derive(@debug.Debug)
 pub struct DepsReport {
   state : DepsState
@@ -233,6 +259,10 @@ pub fn FistEngine::chat_group_list(Self) -> Array[@store.ChatGroupRecord]
 pub fn FistEngine::chat_group_upsert(Self, group_id~ : String, title~ : String, members~ : String, created_by~ : String, created_at~ : String, updated_at~ : String) -> Result[Unit, String]
 pub fn FistEngine::chat_message_insert(Self, group_id~ : String, sender~ : String, content~ : String, mentions~ : String, delivered~ : Int32, created_at~ : String) -> Result[Int32, String]
 pub fn FistEngine::chat_message_list(Self, group_id~ : String, since_id~ : Int32, limit~ : Int32) -> Array[@store.ChatMessageRecord]
+pub fn FistEngine::chat_pending_get(Self, Int32) -> @store.ChatPendingStructRecord?
+pub fn FistEngine::chat_pending_insert(Self, group_id~ : String, msg_id~ : Int32, hint~ : String, created_at~ : String) -> Result[Int32, String]
+pub fn FistEngine::chat_pending_list(Self, status~ : String) -> Array[@store.ChatPendingStructRecord]
+pub fn FistEngine::chat_pending_mark(Self, pending_id~ : Int32, status~ : String, task_title~ : String, resolved_at~ : String) -> Result[Unit, String]
 pub fn FistEngine::children_index(Self) -> Map[String, Array[String]]
 pub fn FistEngine::children_of(Self, String) -> Array[@core.Task]
 pub fn FistEngine::circuit_fail(Self, ns? : String, circuit~ : String, now_secs~ : Int64, window_secs? : Int32, threshold? : Int32, recovery_secs? : Int32) -> @json.Json

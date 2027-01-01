@@ -50,6 +50,14 @@ pub fn chat_group_send_schema() -> @json.Json
 
 pub fn chat_members_parse(String) -> Array[String]
 
+pub fn chat_struct_resolve_schema() -> @json.Json
+
+pub fn chat_task_draft_to_json(@engine.ChatTaskDraft) -> @json.Json
+
+pub fn chat_templates_parse(Array[@json.Json]) -> Array[@engine.ChatTaskTemplate]
+
+pub fn chat_to_task_schema() -> @json.Json
+
 pub fn distill_principle_goal(String) -> String
 
 pub fn do_evolve_asset_register_with_search(String, String, String, Double, String, runner? : ((String, Array[String]) -> Result[String, String])?) -> Result[@json.Json, String]

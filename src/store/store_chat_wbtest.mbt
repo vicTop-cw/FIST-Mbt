@@ -180,3 +180,87 @@ test "chat_messages: insert 回读自增 msg_id（连插递增）+ list 升序�
     }
   }
 }
+
+///|
+test "chat_pending_struct: insert 回读自增 + get/list 往返 + mark 状态迁移" {
+  match SqliteStore::open(bug462_unique_db("chat_pending_wb")) {
+    None => fail("sqlite open 失败：判据没跑到被测面")
+    Some(s) => {
+      // 变异对照：回读若不是「刚插那行」的自增 id，此格必红
+      match
+        s.chat_pending_insert(
+          group_id="g1",
+          msg_id=1,
+          hint="hint-1",
+          created_at="2027-01-01T00:00:01Z",
+        ) {
+        Err(msg) => fail("insert 失败：" + msg)
+        Ok(id) => assert_eq(id, 1)
+      }
+      match
+        s.chat_pending_insert(
+          group_id="g1",
+          msg_id=2,
+          hint="hint-2",
+          created_at="2027-01-01T00:00:02Z",
+        ) {
+        Err(msg) => fail("insert 失败：" + msg)
+        Ok(id) => assert_eq(id, 2)
+      }
+      // get 往返：字段逐列断言（默认 pending 态、空 task_title）
+      match s.chat_pending_get(1) {
+        None => fail("登记后 chat_pending_get 必须命中")
+        Some(r) => {
+          assert_eq(r.group_id, "g1")
+          assert_eq(r.msg_id, 1)
+          assert_eq(r.hint, "hint-1")
+          assert_eq(r.status, "pending")
+          assert_eq(r.task_title, "")
+          assert_eq(r.created_at, "2027-01-01T00:00:01Z")
+          assert_eq(r.resolved_at, "")
+        }
+      }
+      // 未命中返回 None
+      match s.chat_pending_get(999) {
+        None => ()
+        Some(_) => fail("不存在的 pending_id 必须返回 None")
+      }
+      // list 全量 + 按状态过滤
+      assert_eq(s.chat_pending_list(status="").length(), 2)
+      assert_eq(s.chat_pending_list(status="structured").length(), 0)
+      // mark：pending→structured 记 task_title
+      assert_eq(
+        s.chat_pending_mark(
+          pending_id=1,
+          status="structured",
+          task_title="修复登录超时",
+          resolved_at="2027-01-01T00:01:00Z",
+        ),
+        Ok(()),
+      )
+      match s.chat_pending_get(1) {
+        None => fail("mark 后必须仍命中")
+        Some(r) => {
+          assert_eq(r.status, "structured")
+          assert_eq(r.task_title, "修复登录超时")
+          assert_eq(r.resolved_at, "2027-01-01T00:01:00Z")
+        }
+      }
+      assert_eq(s.chat_pending_list(status="structured").length(), 1)
+      // 二次 mark 覆盖（store 层允许覆盖；终态拒绝在 server 层做）
+      assert_eq(
+        s.chat_pending_mark(
+          pending_id=1,
+          status="discarded",
+          task_title="",
+          resolved_at="2027-01-01T00:02:00Z",
+        ),
+        Ok(()),
+      )
+      match s.chat_pending_get(1) {
+        None => fail("覆盖后必须仍命中")
+        Some(r) => assert_eq(r.status, "discarded")
+      }
+    }
+  }
+}
