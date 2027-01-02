@@ -16495,3 +16495,28 @@ src/engine/omega_strong_test.mbt 本次改动：
 - summary: TNR debug 解释器深层嵌套布尔表达式栈溢出，TQL 已用分步 mask 变量规避
 - detail: T0r9 两例：NOT(c2<100 AND NOT(c0=1)) 与多层括号 OR，在 target/debug/tnr.exe 均 0xC00000FD；release 返回0。最小证据 tql/out/stackprobe/query_gen.tnr、stackprobe2/query_gen.tnr，以及 tql/out/predicate_stack/probe_debug.log。TQL 生成层 Convert-TqlPredicateToMaskStatements 已拆成 pm1..pmN 并恢复17/17，无需把此规避当成核心修复。后续核心应定位 debug 表达式递归/求值栈限制并加最小回归；不得据此宣称 release 与 debug 语义完全等价。
 - reported_by: exec_commander
+## BUG-663 [2026-12-24T01:42:32Z] [low] FALSE_POSITIVE
+- summary: [探测-将删除] report_bug 落点探测
+- reported_by: human_steward
+
+- false_positive(2026-12-24T01:42:58Z): 监工探测 report_bug 落点用，非真实缺陷；确认落点钉死引擎树 E:/IDEProjects/AI/FIST-Mbt（即 F6 待登记缺陷本身）
+## BUG-664 [2026-12-24T01:43:14Z] [medium] FIXED
+- summary: report_bug\bug_list 的 project_dir 落账路径钉死在引擎树：vq 项目登记缺陷时账本只能落到 E;D:\Program Files\Git\IDEProjects\AI\FIST-Mbt\memory\bugs.md，无法落到调用方项目
+- detail: 实测（2026-12-24 vq-resolve23 批次）：report_bug(project_dir=".") 的 resolved_path 与 server_cwd 同为 E:/IDEProjects/AI/FIST-Mbt。工具拒绝绝对路径/盘符/..，相对路径又只认 server 进程 cwd，⇒ 跨项目（如 vq）调用方无法把缺陷登记到自己的台账，只能堆在引擎树。这与 K-P7 系列登记的「FIST project_dir 落账路径」是同一缺陷。出路需引擎侧支持：允许绝对 project_dir（带白名单）或网关传调用方 cwd 并据此解析。本次 vq 23 项收口的 F 批次登记因此只能写在 vq 自己的 deliverables 文档而非 FIST 台账。
+- reported_by: human_steward
+
+### FIXED(2026-12-31T02:30:45Z / BUG-664)
+- evidence: 修复态四点实证：① 专用回归锁 src/server/bugreport_caller_cwd_wbtest.mbt 格3（L241-279，BUG-664 绝对路径落点，含 .. /盘符相对拒绝反向格）② tool_cov_lane_b_test.mbt:498 与 model_router_ops_wbtest.mbt:125 两处引用测试同证绝对路径放行③ 全量 moon test --target js 2204/2204（2026-12-30 实测，含上述锁）④ 2026-12-31 端到端 MCP 真调 report_bug(project_dir=绝对路径 temp/bug664-probe) 回执 resolved_path 精确落该目录（path=…/temp/bug664-probe/memory/bugs.md），与 server_cwd 同批回显无歧义
+## BUG-665 [2026-12-24T01:50:44Z] [high] FIXED
+- summary: 批次E（前端 Monaco 瘦身+Playwright E2E）deveco 执行失败：账号额度/余额不足（quota），任务未完成需重派
+- detail: 2026-12-24 vq-resolve23 批次E 经 actus ai.run vendor=deveco 派发，deveco 在探查 monaco 结构阶段返回 data.status=failed, error.code=quota（hint: 账号额度/余额不足，链路是通的，充值或换 key 后重试）。外层 exec exit=0 是假象（ai.run 契约：业务结果看 data.status）。apps/web 工作树干净未留半成品。待额度恢复或换执行通道后重派 T0r6。
+- reported_by: human_steward
+
+
+### FIXED(2026-12-24T06:33:48Z / BUG-665)
+- evidence: 批次E 已由监工兜底完成并提交 492127eeb：Monaco 按需导入瘦身（3913→2324kB）+ Playwright E2E 接入。回归锁：apps/web/e2e/smoke.spec.ts（playwright 2 passed）+ vitest 78 passed + vue-tsc 0 error + build 成功，全部门禁见 deliverables/round25-resolve23-final-report.md §五。本项为执行通道/额度问题非代码缺陷，修复即任务本身完成，无需额外代码锁
+## BUG-666 [2026-12-29T10:07:26Z] [medium] OPEN
+- summary: 热重载漏判 interval 周期变更：event_names_of 不含 interval 名，旧定时器按旧周期继续触发
+- detail: cmd/main/main.mbt reattach 的触发形状快照用 @scheduler.event_names_of(r)，该函数对 "interval:<ms>" 返回 None 而丢弃条目（interval-only 规则形状为 []）。热重载把 rules 的 interval:5000 改为 interval:10000 时 old/new 形状均为 []，reshaped=false → 旧 @rx.interval(5000) 订阅既不 dispose 也不重挂，动作按旧周期继续触发。修复：scheduler 新增 rule_shape_of（event_names_of + interval 有效毫秒）与 trigger_shape_changed 纯函数，main.mbt 快照与比较改用它。回归锁：scheduler_test.mbt 新增 2 例。
+- reported_by: deveco
+- watchdog 核验（第434发 2026-12-29）：报告引用的代码在本仓不存在——`event_names_of`/`reshaped`/`@rx.interval` 在 src/ 与 cmd/ 零匹配；src/engine/scheduler.mbt 为任务分级调度（schedule_task/schedule_json，L1-L4 拆分参数），无触发订阅管理；cmd/main/main.mbt 无 reattach/触发形状快照/rules 热重载代码。⇒ 报告描述的缺陷形状无落点，疑为模型后端降级下（复杂 prompt 空响应，2026-12-25 实测）的幻觉报告。不动状态（留登记方核验：若代码在兄弟仓如 fist-models 或依赖包内，请补真实路径后重述；若确为本仓缺陷，请给出可复现的文件:行号）。
