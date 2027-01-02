@@ -26,14 +26,14 @@
 | 根因 | mcp-watcher 的 `index` 包是 `supported_targets = "native"`——**JS 权威轨不能库内 import**（watch_index.mbt:4 + store_watch_index.mbt:4 双注释锁证据）；故 FIST-Mbt 自写只读 SQL 访问面 + `norm_dir`/`index_covers` 对齐语义（normalize_slash 内部未导出） |
 | 缺口 | ① 索引**写入/更新/事件订阅**面完全没用（events.mbt 的事件流、batch.mbt 的批量索引）；② action 包（fs_list/crypto）没用；③ native-only 限制使 JS 轨永远只能只读——**库侧需导出可跨轨 API 或 FIST-Mbt 侧需 native 子进程桥** |
 
-### 0.3 vsql-mbt（vsql-mbt@0.1.4）——spike 孤立未接入
+### 0.3 vsql-mbt（发布版本见 BACKLOG.md 的 vsql-mbt 条目）——spike 孤立未接入
 
 | 维度 | 读数 |
 |---|---|
-| 库能力面 | preflight/emit-plan/emit-plan-db/lint/deps/graph/dialect 全链（0.1.4 已发布） |
+| 库能力面 | preflight/emit-plan/emit-plan-db/lint/deps/graph/dialect 全链（已发布，版本见 BACKLOG.md） |
 | FIST-Mbt 实际用 | **仅 spike/vsql_preflight**（scan_task/preflight_gate/GateResult 3 函数 + 5 测试）——**src/ 零 import**，publish 主流程（engine.mbt:77 publish 等 5 个 publish 函数）**未调 preflight** |
 | 根因 | spike 是 W3 验收探针（「fist-mbt 能拦住一个非法注解任务」）——验收过后**未接进 publish 门禁**；spike 包无人 import（grep 零命中） |
-| 缺口 | ① publish/publish_parallel/publish_with_deps 等 5 个发布入口未挂 vsql preflight 门；② SQL 任务（description 含 annotated-SQL）发布时无编译期校验；③ 0.1.4 的 emit-plan-db/severity/credential_refs 新能力未消费 |
+| 缺口 | ① publish/publish_parallel/publish_with_deps 等 5 个发布入口未挂 vsql preflight 门；② SQL 任务（description 含 annotated-SQL）发布时无编译期校验；③ 最新发布版的 emit-plan-db/severity/credential_refs 新能力未消费 |
 
 ### 0.4 mcpconftest——嵌入层有、独立测试面缺
 
@@ -93,7 +93,7 @@
 
 - **D3-1 publish 挂 preflight 门**：engine.mbt 的 5 个 publish 入口（publish/publish_next_round/cold_publish/publish_parallel/publish_with_deps）→ SQL 任务（description 含 annotated-SQL 标记）发布前调 vsql `preflight`（spike 的 preflight_gate 提升为正式包，或 src/ 直接 import vsql-mbt）。
 - **D3-2 spike 转正**：spike/vsql_preflight → src/ops/ 或 src/engine/ 正式包（spike 是验收探针，验收过后转正接入主流程）。
-- **D3-3 0.1.4 新能力消费**：emit-plan-db（plan.db 物化）/ severity 配置 / credential_refs 在 FIST-Mbt 任务发布链的消费点评估。
+- **D3-3 最新发布版新能力消费**：emit-plan-db（plan.db 物化）/ severity 配置 / credential_refs 在 FIST-Mbt 任务发布链的消费点评估。
 
 ### D4 · mcpconftest 测试面补强（中优先，契约对账闭环）
 
@@ -102,7 +102,7 @@
     - `d4_scaffold_output_keys_within_mcp_standard`：scaffold 产出 server_conf 七键（command/args/cwd/toolCallTimeoutMs/failOnStartupError/reconnect/env）⊆ MCP 标准集 + mcpServers 顶层包裹——防 scaffold 私自加键消费端不认。
     - `d4_scaffold_return_body_keys_fixed`：返回体五键固定（project_dir/target_file/json/unknown_keys/notes）——消费链断言。
     - `d4_scaffold_server_name_lands_in_mcp_servers_key`：serverName 落 mcpServers 键位（消费端按 name 寻址）。
-    - 门禁：server 655/655 全绿。**注**：完整 e2e（scaffold 生成→嵌入层加载→fist_ops 执行）需 MCPServer 实例 + 真库 IO，本期以**键集/结构对账**替代（纯函数可测，IO 链留 integration 候选）。
+    - 门禁：moon test src/server 包级全绿（**包级读数，非全量总数**）。**注**：完整 e2e（scaffold 生成→嵌入层加载→fist_ops 执行）需 MCPServer 实例 + 真库 IO，本期以**键集/结构对账**替代（纯函数可测，IO 链留 integration 候选）。
 - **D4-2 嵌入层集成测试扩展**：mcpcf_embed 当前只测 bug583/t0r783 两点 → 补 mcpconftest@e474d8c 上游能力的集成测试面（fist_ops 全函数对账）。
   - **评估（2026-12-23）：工具面已对账一致——上游与 vendored 同为 7 工具**（mcpcf.circuit/ops_init/report/review/run_batch/verify/watchdog）。现有 bug583（4 例）+ t0r783（1 例）覆盖 circuit 态一致性/db 路径单源/data_dir 改道——**工具注册完整性已被 D4-1 键集对账 + 现有 wbtest 覆盖**。fist_ops 全函数对账留 integration 候选（需真库 IO）。
 - **D4-3 上游版本对账**：mcpcf_embed vendored from e474d8c → 对账上游 mcpconftest 是否有新版（漂移检测）。

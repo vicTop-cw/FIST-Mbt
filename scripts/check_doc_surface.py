@@ -221,21 +221,42 @@ def tool_registry():
             end = starts[i + 1][1] if i + 1 < len(starts) else len(txt)
             region = txt[pos:end]
             props = set(RE_PROP.findall(region))
-            m = RE_SCHEMA_OPEN.search(region)
-            if m:
-                blob = obj_span(region, m.end() - 1)
+            req_m = None
+            sm = RE_SCHEMA_OPEN.search(region)
+            if sm:
+                blob = obj_span(region, sm.end() - 1)
                 if blob:
                     props |= set(top_level_keys(blob))
             elif chained:
-                m2 = RE_PROPERTIES_OPEN.search(region)
-                if m2:
-                    blob = obj_span(region, m2.end() - 1)
+                pm = RE_PROPERTIES_OPEN.search(region)
+                if pm:
+                    blob = obj_span(region, pm.end() - 1)
                     if blob:
                         props |= set(top_level_keys(blob))
-            m = RE_REQUIRED.search(region)
+            else:
+                # 工具块也可以调用同文件的 `<name>_schema()` 辅助函数（如
+                # longrun_baton_schema）。只看当前工具块会把这类 schema 读成空集，
+                # 进而把 USAGE 里真实存在的参数误报为「文档多写」。
+                head = region.split("fn(args", 1)[0]
+                hm = re.search(r"\b([a-z_][a-z0-9_]*_schema)\(\)", head)
+                if hm:
+                    fn_re = re.compile(
+                        r"(?m)^fn\s+" + re.escape(hm.group(1)) + r"\(\)[^\n]*\{"
+                    )
+                    fm = fn_re.search(txt)
+                    if fm:
+                        next_marker = txt.find("\n///|", fm.end())
+                        fn_region = txt[fm.start():next_marker if next_marker >= 0 else len(txt)]
+                        hsm = RE_SCHEMA_OPEN.search(fn_region)
+                        if hsm:
+                            blob = obj_span(fn_region, hsm.end() - 1)
+                            if blob:
+                                props |= set(top_level_keys(blob))
+                        req_m = RE_REQUIRED.search(fn_region)
+            req_m = RE_REQUIRED.search(region) or req_m
             req = set()
-            if m:
-                req = {x.strip().strip('"') for x in m.group(1).split(",") if x.strip()}
+            if req_m:
+                req = {x.strip().strip('"') for x in req_m.group(1).split(",") if x.strip()}
             reg[name] = {"props": props, "required": req}
     return reg
 
@@ -1776,6 +1797,9 @@ def j_selftest():
         fails.append("J19 注册表缺 supervisor/hat_hexa/mcpcf 的工具（读面没扩到 src/server/*.mbt 全家）")
     if "project_dir" not in j19_reg.get("publish", {}).get("props", set()):
         fails.append("J19 注册表解析不到 publish.project_dir（属性提取失效）")
+    if not {"task_id", "baton_json", "namespace", "agent"} <= j19_reg.get(
+            "fist_longrun_baton", {}).get("props", set()):
+        fails.append("J19 解析不到 fist_longrun_baton 的独立 schema 辅助函数属性")
     _j19_props = {"project_dir", "description", "created_by", "namespace", "level"}
     _j19_reg = {"publish": {"props": _j19_props, "required": set()}}
     if j19_usage_param_problems([(193, "publish", ["project_dir", "description"])],

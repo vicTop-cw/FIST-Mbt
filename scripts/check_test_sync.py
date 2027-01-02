@@ -236,7 +236,7 @@ QUICKSTART_DOCS = ["README.md", "README_EN.md"]
 #
 # ⚠️ **只许下调**：删豁免（因为文档已改对）时把本值同步改小。
 #    **要上调必须写明理由**：这个数为什么**必须**是历史数（不是「我懒得改文档」）。
-EXEMPT_CEILING = 32
+EXEMPT_CEILING = 31
 EXEMPT = [
     ("docs/deliverable.md", "233", "R43 交付行的当轮实测数（交付清单逐行是各轮记录）"),
     ("docs/polish-plan.md", "148", "标题自述「初稿」的规划快照，描述的是当时的底子"),
@@ -324,8 +324,8 @@ EXEMPT = [
     ("docs/warning-ledger.md", "97",
      "L78「覆盖率 97/97 = 100.0%」的 **warnings 面读数**（`check_warning_ledger` 现算核对面，非测试总数声明）——"
      "97/97 是 Warning 块计数，与 `moon test` 测试总数两个量纲"),
-    ("PLAN_DEP_REUSE_20261223.md", "655",
-     "L105 门禁「server 655/655 全绿」是**单包读数**（`moon test src/server` 局部，同 BACKLOG 86/50/62 族）"),
+    # PLAN_DEP_REUSE_20261223.md 的 655 条目已随门禁行改写（「包级读数，非全量总数」措辞，
+    # N/N 声明消失）一并下线——豁免失效必被 R4 判死，同批删除；棘轮 32→31。
     ("PLAN_TRIGGER_ORCHESTRATION_20261224.md", "83",
      "L252 基线「vsql 83/83 终态率 100%」是**跨仓读数**（vsql-mbt 兄弟仓包级，非本仓全量总数声明）"),
     ("docs/known-boundaries.md", "2067",
@@ -860,7 +860,6 @@ def selftest() -> int:
         # docs/AGENTS-mcp-inventory 的 count_total=10 不写夹具：它任何文档都不命中（前导排除），
         # 豁免已随 R4 死条目一并删除（见 EXEMPT 表注释）。
         "docs/warning-ledger.md": "moon check 测试 warnings 面合计 97/97（check_warning_ledger 现算核对）",
-        "PLAN_DEP_REUSE_20261223.md": "门禁：moon test src/server 包级全绿（655/655 全绿，包级读数非全量总数）",
         "PLAN_TRIGGER_ORCHESTRATION_20261224.md": "基线：vsql 包测试 83/83 全绿（跨仓读数，非本仓全量总数）",
         "docs/known-boundaries.md": "moon test 全绿（2067 全绿）——2026-10 冲刺期历史叙述快照，红的是工程纪律面守卫",
         "docs/other.md": "无关文字：测试 105/104 是引文，1986/1997 是年份",
