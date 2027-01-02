@@ -5,7 +5,7 @@
 
 ///|
 test "watch_index: norm_dir 反斜杠/尾斜杠归一" {
-  assert_eq(norm_dir("E:\\IDEProjects\\ai"), "E:/IDEProjects/ai")
+  assert_eq(norm_dir("E:\\Work\\ai"), "E:/Work/ai")
   assert_eq(norm_dir("/tmp/a/"), "/tmp/a")
   assert_eq(norm_dir("/"), "/")
   assert_eq(norm_dir("a"), "a")
