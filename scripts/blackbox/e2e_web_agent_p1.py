@@ -21,6 +21,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent.parent  # scripts/blackbox/ → 仓根
 BIN = ROOT / "services" / "fist-web-agent" / "fist-web-agent.exe"

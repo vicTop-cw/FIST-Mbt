@@ -32,6 +32,8 @@ import os
 import re
 import sys
 import tarfile
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # ---------------------------------------------------------------------------
 # 内嵌自解压代码（python3 优先；bash + base64/gzip/tar 兜底）

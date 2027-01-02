@@ -27,6 +27,8 @@ import sqlite3
 import sys
 import time
 from datetime import datetime, timezone
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 WORKDIR = os.path.join(".fist-mbt", "tmp", "git_pool_bridge")
 INBOX_DIR = "remote-inbox"

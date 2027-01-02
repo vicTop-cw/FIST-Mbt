@@ -26,6 +26,8 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 POLL_INTERVAL_MS = 500
 # MCP server 入口（serve-launcher.cjs serve；.mcp.json 配置同源）

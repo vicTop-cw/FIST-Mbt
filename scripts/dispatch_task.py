@@ -18,6 +18,8 @@ import os
 import subprocess
 import sys
 import time
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # AI 根由脚本自身位置推导（scripts/ 上溯两级到 AI 根），不硬编码本机盘符路径
 # （check_hardcoded_paths A 面：当前面不得写出本机身份路径 E:\IDEProjects\AI）。
