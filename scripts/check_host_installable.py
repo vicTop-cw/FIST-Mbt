@@ -35,7 +35,12 @@
        （`.mcp.json` / `.mcp.dev.json`）—— **宽松档**：Claude / VS Code 这类客户端
        按**项目根**解析相对路径，故：
          ① JSON 可解析；② `mcpServers` 非空；③ 每个 server 的 `command` 非空；
-         ④ `args` 若存在必须含 `serve` 子命令；⑤ 无 `${未定义占位符}` 残留。
+         ④ **本仓条目**（server 名含 `fist`）的 `args` 若存在必须含 `serve` 子命令
+            —— 扫描面里还有**外部 server**（`actus` = `python -m vools.actus.cli mcp`），
+            它本来就没有 `serve` 子命令；一刀切要求所有条目带 `serve` 是把另一套 CLI 的
+            合法子命令判成缺陷（2026-12-25 实测）。名字不含 `fist` 却带 `*.js` argv 的
+            条目打 info WARN（疑似本仓条目改名后逃出判定，不判红）；
+         ⑤ 无 `${未定义占位符}` 残留。
          相对路径**不判**；`timeout_ms` 只打 **WARN（信息级）**，**不计入 exit 1**
          （是否改真源由人终审）。
          **reconnect 键名按 Claude Code schema 判**：`intervalMs` / `maxRetries` /
@@ -278,11 +283,27 @@ def cfg_problems(cfg: dict, problems: list[str]) -> None:
 
 
 # ── 宽松档 / 默认模板 ────────────────────────────────────────────────────────
+SELF_SERVER_RE = re.compile(r"fist", re.I)
+
+
+def self_entry_warns(name: str, val: dict) -> list[str]:
+    """名字不含 fist、argv 却指向 `*.js` ⇒ 疑似本仓条目改了名（serve 判定会跳过）——info 级。"""
+    if SELF_SERVER_RE.search(str(name)):
+        return []
+    args = val.get("args")
+    if isinstance(args, list) and any(
+            isinstance(a, str) and a.strip().lower().endswith(".js") for a in args):
+        return ["%s 的 argv 指向 `*.js` 但名字不含 `fist`：serve 判定已跳过"
+                "（若这是本仓条目改名，请改回带 fist 的名字，info 级）" % name]
+    return []
+
+
 def lenient_json_problems(text: str, label: str,
                           require_serve: bool = True,
                           check_reconnect: bool = True) -> tuple[list[str], list[str]]:
     """宽松档：返回 (违例列表, 信息级 WARN 列表)。
-    require_serve=True（D2：.mcp.json/.mcp.dev.json/plugins）时 args 必须含 `serve`；
+    require_serve=True（D2：.mcp.json/.mcp.dev.json/plugins）时**本仓条目**（名含 `fist`）
+    的 args 必须含 `serve`；外部 server（如 actus 的 `mcp` 子命令）不受此约束。
     require_serve=False（D3：默认模板，设计如此）不判 serve。
     check_reconnect=True（D2：Claude 宿主）时 reconnect 按 Claude Code schema 判：
     `intervalMs/maxRetries/delayMs` 合法；混入 DSH 键名只打 info WARN。
@@ -311,8 +332,10 @@ def lenient_json_problems(text: str, label: str,
         if args is not None:
             if not isinstance(args, list):
                 problems.append("%s/%s 的 `args` 不是数组" % (label, sname))
-            elif require_serve and "serve" not in args:
+            elif require_serve and SELF_SERVER_RE.search(str(sname)) and "serve" not in args:
                 problems.append("%s/%s 的 `args` 不含 `serve` 子命令" % (label, sname))
+            elif require_serve:
+                warns.extend("%s/%s" % (label, w) for w in self_entry_warns(sname, sval))
         if "timeout_ms" in sval:
             warns.append("%s/%s 用 `timeout_ms`：部分客户端按自身 schema 忽略该字段"
                          "（信息级，是否改真源由人终审）" % (label, sname))
@@ -504,6 +527,32 @@ def selftest() -> list[str]:
         fails.append("T4f 混合 reconnect schema 被判红（应只 info WARN 不 exit 1）：%s" % probs)
     if not any("混入 DSH 键名" in w for w in warns):
         fails.append("T4f2 混合 reconnect schema 不打 info WARN")
+
+    # T4g 外部 server（不是本仓 CLI）没有 `serve` 子命令 → 不许判红
+    #     实测形状：`.mcp.dev.json` 的 actus = `python -m vools.actus.cli mcp`
+    ext_cfg = ('{\n  "mcpServers": {\n    "actus": {\n'
+               '      "command": "python",\n'
+               '      "args": ["-m", "vools.actus.cli", "mcp"]\n    }\n  }\n}\n')
+    probs, _ = lenient_json_problems(ext_cfg, "ext.json")
+    if probs:
+        fails.append("T4g 把外部 server（无 serve 子命令）误判红 → 一刀切误报：%s" % probs)
+
+    # T4g2 变异对照：同一个外部条目**改名成 fist-xxx** 却不带 serve → 必须红
+    #      （证明 T4g 的放行是「按名字豁免外部 CLI」，不是「serve 判定被摘掉」）
+    ext_renamed = ext_cfg.replace('"actus"', '"fist-xxx"')
+    probs, _ = lenient_json_problems(ext_renamed, "ext-renamed.json")
+    if not any("不含 `serve`" in p for p in probs):
+        fails.append("T4g2 本仓条目改名后缺 serve 不再判红 → serve 判定被削掉了")
+
+    # T4g3 名字不含 fist、argv 却是 `*.js` → 只打 info WARN（改名逃逸可见，不判红）
+    js_alias = ('{\n  "mcpServers": {\n    "mbt-cli-alias": {\n'
+                '      "command": "node",\n'
+                '      "args": ["E:/repo/_build/x/cli.js"]\n    }\n  }\n}\n')
+    probs, warns = lenient_json_problems(js_alias, "alias.json")
+    if probs:
+        fails.append("T4g3 `*.js` argv 但名字不含 fist 被误判红（应只 info WARN）：%s" % probs)
+    if not any("serve 判定已跳过" in w for w in warns):
+        fails.append("T4g3-2 改名逃逸不打 info WARN → 盲区不可见")
 
     # T5 输入面退化 → 自拒（exit 2）：判据必须真的会报缺失
     #   - 用合成清单验证：全缺时必须报缺失（判据不静默绿）
