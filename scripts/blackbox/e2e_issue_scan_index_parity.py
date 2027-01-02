@@ -74,6 +74,11 @@ def call_issue_scan(env_extra, tree_rel):
     """真起 server（stdio JSON-RPC）调 issue_scan，返回 (parsed, elapsed)。"""
     env = dict(os.environ)
     env.pop("FIST_INDEX_MODE", None)
+    # BUG-122/BUG-124：spawn `serve` 的脚本必须把台账改道，否则裸跑会往仓库根
+    # 自举台账 fist-mbt.db 写演示行。显式设置优先，缺省落 temp/（判据 I1 形状）。
+    env.setdefault(
+        "FIST_DB_PATH", os.path.join(ROOT, "temp", "e2e_issue_scan_index_parity.db")
+    )
     env.update(env_extra)
     proc = subprocess.Popen(
         ["node", CLI, "serve"],
