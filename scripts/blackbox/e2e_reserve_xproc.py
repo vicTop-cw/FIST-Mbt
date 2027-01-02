@@ -174,6 +174,11 @@ class Sess:
                 "moon build --target js cmd/cli && python scripts/patch_esm_main.py <该产物>")
         env = dict(os.environ)
         env["FIST_DB_PATH"] = DB
+        # 本探针测的是预订互斥/续期/夺回的**自述面**（BUG-136），不是认证面；
+        # soft 档（2026-11-13 默认）会把无 pubkey/challenge 的 agent 降权成 Executor，
+        # 锚点 scope（moon.mod, allowed_roles=["HumanSteward"]）的 reserve 即被拒 ⇒
+        # 显式回落 off（无钥匙自报放行 = 判据 2026-10-31 用 release 产物实测时的基线）。
+        env["FIST_AUTH_MODE"] = "off"
         self.p = subprocess.Popen(
             ["node", CLI, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, cwd=BOX, env=env, bufsize=0)
